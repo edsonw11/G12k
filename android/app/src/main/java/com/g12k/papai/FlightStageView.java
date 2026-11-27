@@ -1,0 +1,342 @@
+package com.g12k.papai;
+
+import android.graphics.Canvas;
+
+/** Draws the flight: sky, three parallax layers, the ground strip, the obstacles, the aircraft and the HUD. */
+final class FlightStageView implements StageView {
+    private static final int GRAY = 0xFF4A4D55;
+
+    @Override
+    public void draw(Canvas c, Pix px, Stage s) {
+        FlightStage f = (FlightStage) s;
+        int w = f.viewW;
+        float t = f.time;
+        sky(c, px, f, w);
+        far(c, px, f, w);
+        mid(c, px, f, w, t);
+        ground(c, px, f, w);
+        airport(c, px, f, w, t);
+        objects(c, px, f, w, t);
+        aircraft(c, px, f, t);
+        for (FlightStage.Pop p : f.pops) {
+            float sx = p.x - f.dist;
+            px.sparkle(c, sx, p.y, p.age / 0.6f);
+            if (p.star) px.sparkle(c, sx, p.y, p.age / 0.6f * 0.5f);
+        }
+        for (FlightStage.Obj o : f.objs) {
+            if (o.bolt()) {
+                c.drawColor(0x40FFFFFF);
+                break;
+            }
+        }
+        label(c, px, f, w);
+        hud(c, px, f, w);
+        arrows(c, px, f, w);
+    }
+
+    private void sky(Canvas c, Pix px, FlightStage f, int w) {
+        px.rect(c, 0, 0, w, 60, 0xFF63BEF2);
+        px.rect(c, 0, 60, w, 40, 0xFF86D0F6);
+        px.rect(c, 0, 100, w, 80, 0xFFB2E3FA);
+        px.ball(c, w - 52, 38, 9, 0xFFFFE680);
+        // slow clouds
+        float off = f.dist * 0.12f;
+        for (int i = (int) Math.floor(off / 90f) - 1; i < off / 90f + w / 90f + 2; i++) {
+            int h = FlightArt.hash(i * 31);
+            float x = i * 90f - off + h % 40;
+            float y = 24 + h % 50;
+            px.oval(c, x, y, 18, 6, 0xCCFFFFFF);
+            px.oval(c, x + 9, y - 4, 10, 6, 0xCCFFFFFF);
+        }
+    }
+
+    private void far(Canvas c, Pix px, FlightStage f, int w) {
+        final int cell = 24;
+        float off = f.dist * 0.25f;
+        for (int i = (int) Math.floor(off / cell); i * cell - off < w + cell; i++) {
+            float x = i * cell - off;
+            int h = FlightArt.hash(i);
+            int z = f.zoneAt(x + f.dist);
+            float base = FlightStage.GY - 4;
+            switch (z) {
+                case FlightStage.CITY:
+                    px.rect(c, x, base - 22 - h % 30, cell - 2, 40, 0xFF9DB4D2);
+                    break;
+                case FlightStage.FOREST:
+                    px.circle(c, x + 10, base - 4, 14 + h % 6, 0xFF5BA866);
+                    break;
+                case FlightStage.BEACH:
+                    px.rect(c, x, 120, cell, 40, 0xFF4FB0E6);
+                    if (h % 3 == 0) px.rect(c, x + 6, 122 + h % 9, 8, 1, 0xFFBFE9FB);
+                    break;
+                case FlightStage.FARM:
+                    px.oval(c, x + 12, base + 4, 30, 14 + h % 10, 0xFFA8D664);
+                    break;
+                default:
+                    px.poly(c, 0xFF9AA4C4, x - 12, base + 6, x + 12, base - 38 - h % 30, x + 36, base + 6);
+                    px.poly(c, 0xFFFFFFFF, x + 12, base - 38 - h % 30, x + 18, base - 28 - h % 30, x + 12, base - 31 - h % 30, x + 6, base - 28 - h % 30);
+            }
+        }
+    }
+
+    private void mid(Canvas c, Pix px, FlightStage f, int w, float t) {
+        final int cell = 40;
+        float off = f.dist * 0.55f;
+        float base = FlightStage.GY + 2;
+        for (int i = (int) Math.floor(off / cell) - 1; i * cell - off < w + cell; i++) {
+            float x = i * cell - off;
+            int h = FlightArt.hash(i + 777);
+            int z = f.zoneAt(x + f.dist);
+            switch (z) {
+                case FlightStage.CITY:
+                    float bh = 16 + h % 26;
+                    px.box(c, x + 4, base - bh, 24, bh, 0xFF7C93B6);
+                    for (float wy = base - bh + 4; wy < base - 4; wy += 6) {
+                        px.rect(c, x + 8, wy, 3, 3, 0xFFFFF2A0);
+                        px.rect(c, x + 19, wy, 3, 3, 0xFFD7E3F5);
+                    }
+                    break;
+                case FlightStage.FOREST:
+                    px.rect(c, x + 14, base - 8, 3, 8, 0xFF7A4E2C);
+                    px.ball(c, x + 15, base - 14 - h % 6, 9, 0xFF3C9A48);
+                    break;
+                case FlightStage.BEACH:
+                    px.rect(c, x, base - 22, cell, 22, 0xFF5FBDF0);
+                    for (int k = 0; k < 3; k++) {
+                        float wx = x + k * 13 + (float) Math.sin(t * 2 + k + i) * 2;
+                        px.rect(c, wx, base - 14 + k * 4, 7, 1, 0xFFFFFFFF);
+                    }
+                    if (h % 6 == 0) boat(c, px, x + 12, base - 20 + (float) Math.sin(t * 2 + i) * 1.5f);
+                    if (h % 6 == 3) surfer(c, px, x + 14, base - 12 + (float) Math.sin(t * 3 + i) * 1.5f);
+                    break;
+                case FlightStage.FARM:
+                    if (h % 4 == 0) {
+                        px.box(c, x + 6, base - 20, 26, 20, 0xFFD2574A);
+                        px.poly(c, 0xFF9C3A32, x + 4, base - 20, x + 19, base - 30, x + 34, base - 20);
+                    } else {
+                        px.rect(c, x, base - 6, cell, 2, 0xFF8A5A32);
+                        for (int k = 0; k < 4; k++) px.rect(c, x + k * 10, base - 9, 2, 9, 0xFF8A5A32);
+                    }
+                    break;
+                default:
+                    px.poly(c, 0xFF3F7A4E, x + 12, base, x + 18, base - 18 - h % 8, x + 24, base);
+                    px.poly(c, 0xFF2F6A40, x + 5, base, x + 10, base - 12, x + 15, base);
+            }
+        }
+    }
+
+    private void boat(Canvas c, Pix px, float x, float y) {
+        px.poly(c, Pix.OUTLINE, x - 8, y, x + 9, y, x + 6, y + 5, x - 5, y + 5);
+        px.poly(c, 0xFFE8503A, x - 7, y + 1, x + 8, y + 1, x + 5, y + 4, x - 4, y + 4);
+        px.rect(c, x, y - 10, 1, 10, Pix.OUTLINE);
+        px.poly(c, 0xFFFFFFFF, x + 2, y - 10, x + 8, y - 1, x + 2, y - 1);
+    }
+
+    private void surfer(Canvas c, Pix px, float x, float y) {
+        px.oval(c, x, y + 3, 9, 2, 0xFFF5B342);
+        px.rect(c, x - 1, y - 4, 2, 6, 0xFFE8503A);
+        px.ball(c, x, y - 6, 2, 0xFFF6CCA6);
+    }
+
+    private void ground(Canvas c, Pix px, FlightStage f, int w) {
+        float gy = FlightStage.GY;
+        for (int sx = 0; sx < w; sx += 4) {
+            float wx = sx + f.dist;
+            int z = f.zoneAt(wx);
+            int col, top;
+            switch (z) {
+                case FlightStage.CITY:
+                    col = 0xFF6B6F7A;
+                    top = 0xFF8A8E99;
+                    break;
+                case FlightStage.FOREST:
+                    col = 0xFF3E8E41;
+                    top = 0xFF58B05A;
+                    break;
+                case FlightStage.BEACH:
+                    col = 0xFFF0D58C;
+                    top = 0xFFFBE8A8;
+                    break;
+                case FlightStage.FARM:
+                    col = ((int) Math.floor(wx / 24f) % 2 == 0) ? 0xFF8CC152 : 0xFFD9B84A;
+                    top = 0xFF9ED35E;
+                    break;
+                default:
+                    col = 0xFF6E8F5A;
+                    top = 0xFF8AAE72;
+            }
+            px.rect(c, sx, gy, 4, 30, col);
+            px.rect(c, sx, gy, 4, 3, top);
+            if (z == FlightStage.CITY && ((int) Math.floor(wx / 16f)) % 2 == 0) px.rect(c, sx, gy + 15, 4, 1, 0xFFFFE680);
+            if (z == FlightStage.FOREST) {
+                float rv = gy + 16 + (float) Math.sin(wx * 0.05f) * 4;
+                px.rect(c, sx, rv, 4, 7, 0xFF3DA9F5);
+                px.rect(c, sx, rv, 4, 1, 0xFFBFE9FB);
+            }
+            if (z == FlightStage.BEACH) px.rect(c, sx, gy - 3, 4, 3, 0xFF6FC6F5);
+        }
+        px.rect(c, 0, gy + 29, w, 1, Pix.OUTLINE);
+    }
+
+    private void airport(Canvas c, Pix px, FlightStage f, int w, float t) {
+        if (f.helicopter) {
+            pad(c, px, 70f - f.dist, w, t);
+            pad(c, px, f.padX - f.dist, w, t);
+            return;
+        }
+        runway(c, px, -400f - f.dist, 650f - f.dist, w);
+        runway(c, px, f.runwayX - f.dist, f.runwayX + 700f - f.dist, w);
+    }
+
+    private void runway(Canvas c, Pix px, float x0, float x1, int w) {
+        float gy = FlightStage.GY;
+        if (x1 < 0 || x0 > w) return;
+        float a = Math.max(x0, -10), b = Math.min(x1, w + 10);
+        px.rect(c, a, gy - 1, b - a, 12, GRAY);
+        px.rect(c, a, gy - 1, b - a, 1, 0xFFFFFFFF);
+        for (float x = x0 + 8; x < x1 - 10; x += 26) {
+            if (x > -20 && x < w) px.rect(c, x, gy + 5, 12, 2, 0xFFFFFFFF);
+        }
+        for (float x = x0; x < x1; x += 40) {
+            if (x > -10 && x < w) px.rect(c, x, gy + 11, 2, 2, 0xFFFFE04A);
+        }
+    }
+
+    private void pad(Canvas c, Pix px, float cx, int w, float t) {
+        if (cx < -60 || cx > w + 60) return;
+        float top = FlightStage.PAD_TOP;
+        px.box(c, cx - 36, top, 72, FlightStage.GY + 3 - top, 0xFFB8A6C9);
+        for (float wy = top + 8; wy < FlightStage.GY - 6; wy += 9) {
+            for (float wx = cx - 30; wx < cx + 28; wx += 12) px.rect(c, wx, wy, 6, 4, 0xFFFFF2A0);
+        }
+        px.rect(c, cx - 36, top - 2, 72, 3, 0xFF8A8E99);
+        px.oval(c, cx, top - 1, 20, 3, 0xFF4A4D55);
+        px.rect(c, cx - 8, top - 3, 2, 5, 0xFFFFFFFF);
+        px.rect(c, cx + 6, top - 3, 2, 5, 0xFFFFFFFF);
+        px.rect(c, cx - 6, top - 1, 12, 1, 0xFFFFFFFF);
+        px.rect(c, cx + 30, top - 8, 1, 7, Pix.OUTLINE);
+        px.rect(c, cx + 29, top - 10, 3, 3, ((int) (t * 3) % 2 == 0) ? 0xFFFF4040 : 0xFF7A2020);
+    }
+
+    private void objects(Canvas c, Pix px, FlightStage f, int w, float t) {
+        for (int pass = 0; pass < 3; pass++) {
+            for (FlightStage.Obj o : f.objs) {
+                float sx = o.x - f.dist;
+                if (sx < -50 || sx > w + 50 || o.taken) continue;
+                boolean deco = o.kind >= FlightStage.K_COW;
+                boolean pick = o.kind >= FlightStage.K_COIN && !deco;
+                if (pass == 0 && !deco) continue;
+                if (pass == 1 && deco) continue;
+                if (pass == 1 && !o.ground()) continue;
+                if (pass == 2 && (o.ground() || deco)) continue;
+                one(c, px, o, sx, t, pick);
+            }
+        }
+    }
+
+    private void one(Canvas c, Pix px, FlightStage.Obj o, float sx, float t, boolean pick) {
+        float top = o.y - o.hh;
+        switch (o.kind) {
+            case FlightStage.K_BUILDING:
+                FlightArt.building(c, px, sx - o.hw - 2, top, o.hw * 2 + 4, o.len, o.variant, t);
+                break;
+            case FlightStage.K_TREE:
+                FlightArt.tree(c, px, sx, top - 2, o.len, o.variant);
+                break;
+            case FlightStage.K_PALM:
+                FlightArt.palm(c, px, sx, top - 4, o.len, t);
+                break;
+            case FlightStage.K_SILO:
+                FlightArt.silo(c, px, sx - o.hw, top - 4, o.hw * 2);
+                break;
+            case FlightStage.K_BARN:
+                FlightArt.barn(c, px, sx - o.hw - 2, top - 4, o.hw * 2 + 4);
+                break;
+            case FlightStage.K_PEAK:
+                FlightArt.peak(c, px, sx, top - 2, o.len, o.hw * 2 + 14);
+                break;
+            case FlightStage.K_BIRD:
+            case FlightStage.K_GULL:
+                FlightArt.bird(c, px, sx, o.y, t + o.ph, o.kind == FlightStage.K_GULL);
+                break;
+            case FlightStage.K_BALLOON:
+                FlightArt.balloon(c, px, sx, o.y, o.variant);
+                break;
+            case FlightStage.K_KITE:
+                FlightArt.kite(c, px, sx, o.y, o.variant, FlightStage.GY, t);
+                break;
+            case FlightStage.K_STORM:
+                FlightArt.storm(c, px, o, sx);
+                break;
+            case FlightStage.K_COIN:
+                px.sprite(c, px.coin, sx - px.coin.getWidth() / 2f, o.y - px.coin.getHeight() / 2f, 1);
+                break;
+            case FlightStage.K_FRUIT:
+                FlightArt.bubbleFruit(c, px, sx, o.y, o.variant, t);
+                break;
+            case FlightStage.K_STAR:
+                FlightArt.goldStar(c, px, sx, o.y, t);
+                break;
+            case FlightStage.K_COW:
+                FlightArt.cow(c, px, sx, o.y);
+                break;
+            case FlightStage.K_UMBRELLA:
+                FlightArt.umbrella(c, px, sx, o.y, o.variant);
+                break;
+            case FlightStage.K_BUSH:
+                FlightArt.bush(c, px, sx, o.y, o.variant);
+                break;
+            default:
+                FlightArt.car(c, px, sx, o.y, o.variant);
+        }
+    }
+
+    private void aircraft(Canvas c, Pix px, FlightStage f, float t) {
+        if (f.blink > 0 && ((int) (f.blink * 12) % 2 == 0)) return;
+        float wob = f.wobble > 0 ? (float) Math.sin(t * 30) * 0.18f * f.wobble / 1.5f : 0f;
+        float tilt = f.onGround() ? 0f : FlightStage.clamp(f.vy / 160f, -0.3f, 0.3f);
+        float ay = f.y + (f.wobble > 0 ? (float) Math.sin(t * 25) * 1.5f : 0f);
+        if (f.invincible > 0) {
+            px.sparkle(c, FlightStage.PX - 14, ay - 8, (t * 2f) % 1f);
+            px.sparkle(c, FlightStage.PX + 14, ay + 6, (t * 2f + 0.5f) % 1f);
+        }
+        float spin = f.phase == FlightStage.GROUND && !f.helicopter ? 0f : t;
+        if (f.helicopter) {
+            FlightArt.helicopter(c, px, f.game, FlightStage.PX, ay, tilt + wob, f.onGround(), 0xFFF28C38, t);
+        } else {
+            FlightArt.plane(c, px, f.game, FlightStage.PX, ay, tilt + wob, f.onGround() || f.phase == FlightStage.CLIMB, 0xFFE8503A, t + spin);
+        }
+        float shadow = FlightStage.GY + 6;
+        px.oval(c, FlightStage.PX, shadow, 14 - (FlightStage.GY - f.y) / 14f, 2, 0x33000000);
+    }
+
+    private void label(Canvas c, Pix px, FlightStage f, int w) {
+        if (f.labelT <= 0) return;
+        float u = f.labelT / 2.6f;
+        float y = 38 + (1f - u) * -8f;
+        px.text(c, FlightStage.EN[f.labelKind], w / 2f, y, 2, 0xFFFFFFFF);
+        px.text(c, FlightStage.ES[f.labelKind], w / 2f, y + 17, 1, 0xFFFFE04A);
+    }
+
+    private void hud(Canvas c, Pix px, FlightStage f, int w) {
+        px.sprite(c, px.coin, 4, 3, 1);
+        px.text(c, "x" + f.game.coins, 28, 4, 1, 0xFFFFE04A);
+        float bw = Math.min(150, w - 130);
+        float bx = (w - bw) / 2f - 10;
+        px.box(c, bx, 6, bw, 5, 0xFF3C4A63);
+        px.rect(c, bx, 6, bw * f.progress(), 5, 0xFF59C36A);
+        px.rect(c, bx + bw - 1, 3, 2, 11, 0xFFFFFFFF);
+        float mx = bx + bw * f.progress();
+        px.ball(c, mx, 8.5f, 3, f.helicopter ? 0xFFF28C38 : 0xFFE8503A);
+    }
+
+    private void arrows(Canvas c, Pix px, FlightStage f, int w) {
+        if (!f.showArrows()) return;
+        float pulse = (float) Math.sin(f.time * 6);
+        float x = w - 28;
+        FlightArt.arrow(c, px, x, 52, -1, pulse);
+        FlightArt.arrow(c, px, x, 128, 1, -pulse);
+        float hy = (f.time % 2f) < 1f ? 62 : 118;
+        px.hand(c, x + 24 > w - 6 ? x - 22 : x + 24, hy);
+    }
+}
