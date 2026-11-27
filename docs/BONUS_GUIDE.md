@@ -1,0 +1,68 @@
+# Writing a bonus screen
+
+A bonus screen is a short mini game between parts of the journey. The player is a 4 to 5 year old boy who **cannot read**.
+Every bonus is 3 new files and nothing else:
+
+| File | What |
+| --- | --- |
+| `android/app/src/main/java/com/g12k/papai/XxxBonus.java` | rules, `extends Bonus`, **no `android.*` imports** |
+| `android/app/src/main/java/com/g12k/papai/XxxBonusView.java` | drawing, `implements BonusView`, uses only `Pix` |
+| `tests/XxxBonusTest.java` | plain JVM test with `main`, uses `tests/BonusKit.java` |
+
+**Never edit any other file.** Other people are editing other bonuses at the same time. The registration in
+`Bonuses.java` / `BonusViews.java` is done afterwards by the lead.
+
+## Read first
+
+- `Bonus.java`: the base class and its rules (hint after 4 s idle, auto help after 18 s, never fail for good).
+- `TeethBonus.java` + `TeethBonusView.java` + `tests/TeethBonusTest.java`: the reference bonus. Copy its shape.
+- `Pix.java`: the drawing kit (rect, box, roundBox, ball, oval, poly, line, text, sprite, hand, sparkle) and the sprites
+  you may use: `kid0 kid1 kidJump coin star heart dog0 dog1 cat0 cat1 fruit[0..3]` (apple, banana, orange, strawberry)
+  and `comp[companion][0..2]`. Sprites are small (about 12x16): draw them with scale 2 or 3.
+
+## Rules
+
+- Screen: `viewW` (240 to 420) x 180 virtual pixels, 1 virtual pixel = 6 real pixels. Everything you place must fit
+  in 240 wide: center on `viewW / 2`. The top `Bonus.TOP` (24) pixels are the title bar: draw nothing important there.
+- Touch targets at least 24x24 virtual pixels. Taps and drags only (`onDown`, `onMove`, `onUp`, coordinates already
+  virtual).
+- Lasts about 20 to 40 s for a child who plays, never more than 150 s for one who does nothing.
+- Call `progressed()` every time the child makes progress. `progress()` goes from 0 to 1 and never goes back.
+- `help()` does one small step for the child (the base class calls it when the child is stuck).
+- `showHint()` true means: draw `px.hand(c, x, y)` pointing at what to touch next (wiggle it with `Math.sin(b.time * 8)`).
+- Wrong answers never punish: a soft `S_BOING` and a shake, then try again. Right answers: `S_FRUIT`, `S_COIN` or
+  `S_UNLOCK`, sparkles. The base class plays `S_HOORAY` at the end and the game draws "MUITO BEM!".
+- Use `rnd` (seeded) for every random choice, so each time it looks different: random items, positions, order, colors.
+- Text: Portuguese for the title (upper case, at most 38 letters). The font has only
+  `A-Z 0-9 ! ? : x + - . , ' ^ ~` and the accented `À Á Â Ã É Ê Í Ó Ô Õ Ú Ç Ñ` (no `¿ ¡`, no lower case).
+- Voice: `say("en", "DOG")`, `say("es", "PERRO")`, `say("pt", "CACHORRO")` speaks a word aloud (phone text to speech).
+  Use it for every English or Spanish word, and to repeat the word when the child taps the speaker or the picture.
+- Sounds (`sound(Game.S_X)`): S_COIN S_FRUIT S_JUMP S_BUMP S_BUTTON S_HOORAY S_BOING S_STOMP S_DASH S_UNLOCK S_HONK
+  S_WHOOSH S_BEEP S_TWEET S_TALK_LO S_TALK_HI S_DOORBELL S_MEOW.
+- `reward()` returns `Game.POWER_NONE` unless your brief says otherwise.
+- Code, comments and names in English. Comments use `:` and never ` - ` dashes. No copyrighted characters or brands.
+- Pixel art look: flat colors, 1 pixel dark outline (`px.box`, `px.ball`, `px.roundBox` add it), bright and friendly.
+
+## The test
+
+Your `XxxBonusTest.main` must:
+
+```java
+BonusKit k = new BonusKit();
+k.contract("name", XxxBonus::new);   // idle child finishes, progress never goes back, title fits, works on 240/320/420
+// + tests of your own rules: a right action makes progress, a wrong one does not, etc.
+k.finish("XxxBonusTest");
+```
+
+## Compile and run (use your own temp folders, never `build/`)
+
+```bash
+cd /home/edson-silva/Documents/DowJones/ProjetosPollux/tasks/active/G12k
+S=android/app/src/main/java/com/g12k/papai
+o=$(mktemp -d); javac -d $o $S/Game.java $S/Drive.java $S/Bonus.java $S/Bonuses.java $S/TeethBonus.java \
+  $S/XxxBonus.java tests/BonusKit.java tests/XxxBonusTest.java && java -cp $o com.g12k.papai.XxxBonusTest
+o2=$(mktemp -d); javac -nowarn -cp ~/Android/Sdk/platforms/android-36/android.jar:$o -d $o2 \
+  $S/Pix.java $S/PixelFont.java $S/FontOrder.java $S/BonusView.java $S/XxxBonusView.java && echo VIEW_OK
+```
+
+Both must pass. Do not run `scripts/test.sh`, gradle or the emulator.
