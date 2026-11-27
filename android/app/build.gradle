@@ -1,0 +1,37 @@
+apply plugin: 'com.android.application'
+
+// Version shown on the phone. Bump both numbers for every APK you share (scripts/build-apk.sh reads them).
+def gameVersionCode = 7
+def gameVersionName = '4.3'
+
+android {
+    namespace 'com.g12k.papai'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.g12k.papaiescola'
+        minSdk 21
+        targetSdk 36
+        versionCode gameVersionCode
+        versionName gameVersionName
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            // Personal sideloaded build: signed with this machine's debug key so new versions install over old ones.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}

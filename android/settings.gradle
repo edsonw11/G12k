@@ -1,0 +1,2 @@
+rootProject.name = 'PapaiEscola'
+include ':app'
