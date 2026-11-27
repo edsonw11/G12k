@@ -3,3 +3,5 @@ android/.gradle/
 android/app/build/
 android/local.properties
 dist/preview/
+dist/
+__pycache__/
