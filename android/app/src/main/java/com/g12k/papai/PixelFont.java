@@ -1,0 +1,75 @@
+package com.g12k.papai;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
+import android.util.SparseArray;
+
+/** Draws text with the 5x7 pixel font (font.png), including the Portuguese accents. */
+final class PixelFont {
+    private static final String ACCENTED = "ÀÁÂÃÉÊÍÓÔÕÚÇÑ";
+    private static final String BASE = "AAAAEEIOOOUCN";
+    private static final String MARK = "`'^~'^''^~' ~";
+
+    private final Bitmap atlas;
+    private final SparseArray<Paint> paints = new SparseArray<>();
+    private final Rect src = new Rect();
+    private final Rect dst = new Rect();
+
+    PixelFont(Bitmap atlas) {
+        this.atlas = atlas;
+    }
+
+    static int width(String text, int scale) {
+        return text.length() * 6 * scale - scale;
+    }
+
+    void drawCentered(Canvas c, String text, float cx, float y, int scale, int color, int shadow) {
+        draw(c, text, cx - width(text, scale) / 2f, y, scale, color, shadow);
+    }
+
+    void draw(Canvas c, String text, float x, float y, int scale, int color, int shadow) {
+        if (shadow != 0) drawRaw(c, text, x + scale, y + scale, scale, shadow);
+        drawRaw(c, text, x, y, scale, color);
+    }
+
+    private void drawRaw(Canvas c, String text, float x, float y, int scale, int color) {
+        Paint p = paint(color);
+        int px = Math.round(x);
+        int py = Math.round(y);
+        for (int i = 0; i < text.length(); i++) {
+            char ch = Character.toUpperCase(text.charAt(i));
+            if (ch == 'X' && text.charAt(i) == 'x') ch = 'x';
+            int a = ACCENTED.indexOf(ch);
+            if (a >= 0) {
+                glyph(c, BASE.charAt(a), px, py, scale, p);
+                if (MARK.charAt(a) != ' ') glyph(c, MARK.charAt(a), px, py - 8 * scale, scale, p);
+            } else if (ch != ' ') {
+                glyph(c, ch, px, py, scale, p);
+            }
+            px += 6 * scale;
+        }
+    }
+
+    private void glyph(Canvas c, char ch, int x, int y, int scale, Paint p) {
+        int idx = FontOrder.CHARS.indexOf(ch);
+        if (idx < 0) return;
+        src.set(idx * 6, 0, idx * 6 + 5, 7);
+        dst.set(x, y, x + 5 * scale, y + 7 * scale);
+        c.drawBitmap(atlas, src, dst, p);
+    }
+
+    private Paint paint(int color) {
+        Paint p = paints.get(color);
+        if (p == null) {
+            p = new Paint();
+            p.setFilterBitmap(false);
+            p.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            paints.put(color, p);
+        }
+        return p;
+    }
+}

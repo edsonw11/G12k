@@ -1,0 +1,624 @@
+package com.g12k.papai;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Plain JVM tests for Game and Drive (no Android, no JUnit dependency).
+ * Run with: bash scripts/test.sh
+ */
+public final class GameTest {
+    private static final float DT = 1f / 60f;
+    private static int failures;
+    private static final List<String> report = new ArrayList<>();
+
+    public static void main(String[] args) {
+        titleTapStartsTheGame();
+        muteDoesNotStartTheGame();
+        botPlaysTheWholeJourney();
+        childWhoNeverTapsStillReachesTheSchool();
+        withoutEnoughFruitsTheyRunToSchool();
+        tapsOnRedNeverCrossTheRoad();
+        driveNeverPassesTheRedLight();
+        withTicketsThePickupStopsAtTheAirport();
+        withoutTicketsThePickupGoesToSchool();
+        planeTakesOffFliesAndLands();
+        jeepDrivesToTheSchool();
+        everyCompanionReachesTheSchool();
+        newRideMeansTheCatchphrase();
+        policeChaseCanBeEscaped();
+        policeStopsTheCarAndTheFuscaComes();
+        pedroAndTheBoyGetUpToMischief();
+        theThreeCousinsMakeTwiceTheMess();
+        holdingBackWalksBack();
+        grandmaGetsScaredAndGrandpaHurtsHisBack();
+        stompBouncesAndGivesCoins();
+        springLaunchesHigh();
+        thiefStealsWhenNotDodged();
+        bumpScattersCoinsThatComeBack();
+        replayButtonRestarts();
+        layoutFitsEveryScreenWidth();
+        for (String line : report) System.out.println(line);
+        if (failures > 0) {
+            System.out.println("FAILED: " + failures);
+            System.exit(1);
+        }
+        System.out.println("ALL TESTS PASSED");
+    }
+
+    // ------------------------------------------------------------------ tests
+
+    static void titleTapStartsTheGame() {
+        Game g = new Game();
+        check(g.mode == Game.Mode.TITLE, "starts on the title screen");
+        g.onDown(100, 100);
+        check(g.mode == Game.Mode.PICK, "a tap anywhere on the title opens the picker");
+        float[] r = g.pickRect(3);
+        g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
+        check(g.mode == Game.Mode.PICK, "the picker ignores taps in the first moment");
+        for (int i = 0; i < 30; i++) g.update(DT);
+        g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
+        check(g.mode == Game.Mode.PLAY && g.companion == Game.C_VOVO_B, "a tap on a card starts the game with that companion");
+    }
+
+    static void muteDoesNotStartTheGame() {
+        Game g = new Game();
+        float[] m = g.muteRect();
+        g.onDown(m[0] + 5, m[1] + 5);
+        check(g.muted && g.mode == Game.Mode.TITLE, "the sound button mutes and does not start the game");
+        g.onDown(m[0] + 5, m[1] + 5);
+        check(!g.muted, "the sound button unmutes");
+    }
+
+    static void botPlaysTheWholeJourney() {
+        Game g = started();
+        Run r = run(g, true);
+        check(r.finished, "bot: reaches the school");
+        check(r.drove, "bot: unlocks the pickup and drives");
+        check(r.flew && g.flew, "bot: collects " + Game.TICKETS_FOR_PLANE + " tickets and takes the plane (tickets=" + g.tickets + ")");
+        check(g.cameByTruck && g.cameByJeep, "bot: lands and arrives at school by jeep");
+        check(!r.crossedOnRed, "bot: never steps on the road with a red light");
+        check(r.seconds > 90 && r.seconds < 240, "bot: journey lasts 1.5 to 4 minutes (" + (int) r.seconds + " s)");
+        check(r.bumps == 0, "bot: timed jumps clear every obstacle on foot (bumps=" + r.bumps + ")");
+        check(r.vehicleHits <= 2, "bot: lane changes avoid cones, cars, mountains, birds and rocks (hits=" + r.vehicleHits + ")");
+        check(g.thiefDodged && g.stolen == 0, "bot: the raccoon does not get the coins");
+        check(g.crossRewarded, "bot: gets the crossing reward");
+        report.add("  bot result: coins=" + g.coins + " fruits=" + g.fruits + " tickets=" + g.tickets + " run=" + (int) r.runSeconds + "s pickup="
+                + (int) r.courseSeconds[0] + "s plane=" + (int) r.courseSeconds[1] + "s jeep=" + (int) r.courseSeconds[2] + "s total=" + (int) r.seconds + "s");
+    }
+
+    static void childWhoNeverTapsStillReachesTheSchool() {
+        Game g = started();
+        Run r = run(g, false);
+        check(r.finished, "no taps: still reaches the school (no game over)");
+        check(!r.crossedOnRed, "no taps: the light opens by itself and the pair waits for green");
+        check(r.bumps > 0, "no taps: obstacles bump the pair gently (bumps=" + r.bumps + ")");
+        check(r.minCoins >= 0, "no taps: coins never go below zero");
+        check(g.truckUnlocked, "no taps: ground and spring fruits are enough for the pickup (" + g.fruits + ")");
+        check(r.seconds < 240, "no taps: still under 4 minutes (" + (int) r.seconds + " s)");
+        report.add("  idle result: coins=" + g.coins + " fruits=" + g.fruits + " bumps=" + r.bumps + " stolen=" + g.stolen
+                + " tickets=" + g.tickets + " flew=" + g.flew + " police stops=" + g.policeStops + " vehicle hits=" + r.vehicleHits + " total=" + (int) r.seconds + "s");
+    }
+
+    static void withoutEnoughFruitsTheyRunToSchool() {
+        Game g = started();
+        for (Thing t : g.things) if (t.kind == Game.FRUIT) t.gone = true;
+        Run r = run(g, true);
+        check(r.finished && !r.drove && !g.cameByTruck, "without 12 fruits there is no pickup: they run to school");
+        check(r.seconds < 240, "the run to school also stays under 4 minutes (" + (int) r.seconds + " s)");
+    }
+
+    static void tapsOnRedNeverCrossTheRoad() {
+        Game g = started();
+        while (g.cross == Game.Cross.BEFORE) g.update(DT);
+        check(g.x == Game.CURB_X, "the pair stops at the curb");
+        boolean moved = false;
+        boolean jumped = false;
+        float waited = 0;
+        while (!g.lightIsGreen()) {
+            g.onDown(150, 100); // the child taps again and again
+            g.onUp();
+            g.update(DT);
+            waited += DT;
+            if (g.x > Game.CURB_X) moved = true;
+            if (!g.grounded) jumped = true;
+        }
+        check(!moved, "tapping on red never moves the pair onto the road");
+        check(!jumped, "tapping at the curb presses the button instead of jumping");
+        check(waited >= Game.GREEN_DELAY, "the light waits a moment before turning green (" + String.format("%.1f", waited) + " s)");
+    }
+
+    static void driveNeverPassesTheRedLight() {
+        Game g = started();
+        g.drive = new Drive(g);
+        g.phase = Game.Phase.DRIVE;
+        Drive d = g.drive;
+        boolean passedOnRed = false;
+        float waited = 0;
+        for (int i = 0; i < 60 * 120 && !d.lightGreen; i++) {
+            g.update(DT);
+            if (d.z + Drive.PLAYER_Z > d.lightSeg * Drive.SEG) passedOnRed = true;
+            if (d.waiting) waited += DT;
+        }
+        check(d.lightGreen, "drive: the light turns green after the pickup stops");
+        check(!passedOnRed, "drive: the pickup never passes the red light");
+        check(waited > 1.0f, "drive: it waits stopped before green (" + String.format("%.1f", waited) + " s)");
+        int lane = d.lane;
+        g.onDown(10, 100);
+        check(d.lane == Math.max(0, lane - 1), "drive: a tap on the left moves one lane left");
+        g.onDown(g.viewW - 40, 100);
+        check(d.lane == lane, "drive: a tap on the right moves one lane right");
+    }
+
+    /** Drives one course with the smart bot until it finishes; returns the seconds it took. */
+    static float driveCourse(Game g, Drive d, boolean smart) {
+        g.drive = d;
+        g.phase = Game.Phase.DRIVE;
+        float t = 0;
+        for (int i = 0; i < 60 * 180 && !d.finished; i++) {
+            if (smart) steer(g);
+            d.update(DT);
+            t += DT;
+        }
+        return t;
+    }
+
+    static void withTicketsThePickupStopsAtTheAirport() {
+        Game g = started();
+        g.tickets = Game.TICKETS_FOR_PLANE;
+        Drive d = new Drive(g);
+        float t = driveCourse(g, d, true);
+        check(d.finished && d.result == Drive.R_AIRPORT, "pickup: with " + Game.TICKETS_FOR_PLANE + " tickets it stops at the airport (" + (int) t + " s)");
+        float pz = d.z + Drive.PLAYER_Z;
+        check(Math.abs(pz - d.airportSeg * Drive.SEG) < 2 * Drive.SEG, "pickup: it stops right at the airport door");
+        g.drive = d;
+        g.update(DT);
+        check(g.phase == Game.Phase.DRIVE && g.drive.kind == Drive.PLANE && g.musicTrack() == 2, "airport: the plane starts, with the flight music");
+    }
+
+    static void withoutTicketsThePickupGoesToSchool() {
+        Game g = started();
+        Drive d = new Drive(g);
+        for (Drive.Seg s : d.segs) for (Drive.Item it : s.items) if (it.kind == Drive.I_TICKET) it.gone = true;
+        float t = driveCourse(g, d, true);
+        check(d.finished && d.result == Drive.R_SCHOOL && g.tickets == 0, "pickup: without tickets it drives past the airport to the school (" + (int) t + " s)");
+        int placed = 0;
+        for (Drive.Seg s : new Drive(g).segs) for (Drive.Item it : s.items) if (it.kind == Drive.I_TICKET) placed++;
+        check(placed >= Game.TICKETS_FOR_PLANE + 4, "pickup: the road has more tickets than needed (" + placed + ")");
+    }
+
+    static void planeTakesOffFliesAndLands() {
+        Game g = started();
+        Drive d = new Drive(g, Drive.PLANE);
+        g.drive = d;
+        g.phase = Game.Phase.DRIVE;
+        boolean onGroundAtStart = d.altitude == 0, cruised = false, obstacleOnRunway = false;
+        float t = 0, minAirSpeed = Float.MAX_VALUE;
+        for (Drive.Seg s : d.segs) {
+            if (!d.isRunway(s.index)) continue;
+            for (Drive.Item it : s.items) if (it.kind < Drive.I_TREE && it.kind != Drive.I_COIN) obstacleOnRunway = true;
+        }
+        for (int i = 0; i < 60 * 180 && !d.finished; i++) {
+            steer(g);
+            d.update(DT);
+            t += DT;
+            if (d.altitude >= Drive.CRUISE) cruised = true;
+            if (d.altitude > 0) minAirSpeed = Math.min(minAirSpeed, d.speed);
+        }
+        check(onGroundAtStart && cruised, "plane: starts on the runway and climbs to cruise height");
+        check(!obstacleOnRunway, "plane: nothing to hit on the runways");
+        check(d.finished && d.result == Drive.R_LANDED && d.altitude == 0, "plane: lands on the runway and stops (" + (int) t + " s)");
+        check(minAirSpeed > 1500, "plane: never too slow while in the air (" + (int) minAirSpeed + ")");
+        check(t > 25 && t < 70, "plane: the flight lasts 25 to 70 s (" + (int) t + " s)");
+        check(d.hits <= 1, "plane: the bot dodges mountains, birds and balloons (hits=" + d.hits + ")");
+        // the same flight without any tap: bumps are gentle and it still lands
+        Game idle = started();
+        Drive di = new Drive(idle, Drive.PLANE);
+        driveCourse(idle, di, false);
+        check(di.finished && di.result == Drive.R_LANDED, "plane: without taps it still lands (hits=" + di.hits + ")");
+        g.update(DT);
+        check(g.drive.kind == Drive.JEEP, "landing: the jeep starts");
+    }
+
+    static void jeepDrivesToTheSchool() {
+        Game g = started();
+        Drive d = new Drive(g, Drive.JEEP);
+        float t = driveCourse(g, d, true);
+        check(d.finished && d.result == Drive.R_SCHOOL, "jeep: reaches the school (" + (int) t + " s)");
+        check(d.hits <= 1, "jeep: the bot dodges the rocks (hits=" + d.hits + ")");
+        g.update(DT);
+        check(g.phase == Game.Phase.ENDING && g.cameByJeep, "jeep: the ending shows the jeep at school");
+        Game idle = started();
+        Drive di = new Drive(idle, Drive.JEEP);
+        driveCourse(idle, di, false);
+        check(di.finished, "jeep: without taps it still reaches the school (hits=" + di.hits + ")");
+    }
+
+    static void everyCompanionReachesTheSchool() {
+        for (int who = 0; who < Game.COMPANIONS; who++) {
+            Game g = started(who);
+            Run r = run(g, true);
+            check(r.finished && g.companion == who && r.seconds < 240,
+                    "with " + Companions.get(who).name + " the bot reaches the school (" + (int) r.seconds + " s)");
+        }
+    }
+
+    static void newRideMeansTheCatchphrase() {
+        Game g = started(Game.C_PAPAI);
+        boolean asked = false, answered = false;
+        for (int i = 0; i < 60 * 200 && g.phase != Game.Phase.DRIVE; i++) {
+            if (shouldJump(g)) g.onDown(150, 100);
+            else g.onUp();
+            g.update(DT);
+            Speech.Line l = g.currentLine();
+            if (l != null && l.text.equals("É ISSO AÍ, NÉ FILHO?")) asked = true;
+            if (l != null && l.text.equals("NÉÉÉ, PAPAI!")) answered = true;
+        }
+        check(asked && answered, "new ride: dad says É ISSO AÍ, NÉ FILHO? and the boy answers NÉÉÉ, PAPAI!");
+        Game v = started(Game.C_VOVO);
+        v.vehicleTalk();
+        check(v.speech.get(0).text.equals("É ISSO AÍ, NÉ NETINHO?") && v.speech.get(1).text.equals("NÉÉÉ, VOVÔ!"),
+                "new ride: grandpa calls him NETINHO and the boy answers NÉÉÉ, VOVÔ!");
+    }
+
+    static Drive cityDrive(Game g) {
+        g.drive = new Drive(g);
+        g.phase = Game.Phase.DRIVE;
+        return g.drive;
+    }
+
+    static void bumpThreeTimes(Drive d) {
+        for (int k = 0; k < Drive.HITS_FOR_POLICE; k++) {
+            d.hit();
+            for (int i = 0; i < 60; i++) d.update(DT); // a second between the bumps
+        }
+    }
+
+    static void policeChaseCanBeEscaped() {
+        Game g = started();
+        Drive d = cityDrive(g);
+        for (int i = 0; i < 60 * 3; i++) d.update(DT);
+        bumpThreeTimes(d);
+        check(d.police == Drive.P_CHASE && g.sirenOn(), "police: three bumps in a short time and the police comes, siren on");
+        float t = 0;
+        for (int i = 0; i < 60 * 40 && d.police == Drive.P_CHASE; i++) {
+            steer(g);
+            d.update(DT);
+            t += DT;
+        }
+        check(d.police == Drive.P_NONE && d.escapes == 1 && !g.sirenOn(), "police: driving well gets away and the siren stops (" + (int) t + " s)");
+        check(!d.finished, "police: after getting away the drive goes on");
+    }
+
+    static void policeStopsTheCarAndTheFuscaComes() {
+        Game g = started();
+        g.truckUnlocked = true;
+        Drive d = cityDrive(g);
+        for (int i = 0; i < 60 * 3; i++) d.update(DT);
+        bumpThreeTimes(d);
+        int coins = g.coins = 15;
+        for (int k = 0; k < 3 && d.police == Drive.P_CHASE; k++) {
+            d.hit();
+            for (int i = 0; i < 60; i++) d.update(DT);
+        }
+        check(d.police == Drive.P_STOPPED && g.coins <= coins - 10, "police: bumping again while chased means a ticket (10 coins)");
+        for (int i = 0; i < 60 * 6 && g.phase == Game.Phase.DRIVE; i++) g.update(DT);
+        check(g.phase == Game.Phase.RUN && g.truckLost && g.x > Game.GARAGE_X, "police: the pickup is taken away, they go on foot");
+        Run r = run(g, true);
+        check(g.fuscaUsed && r.drove, "police: with " + Game.FRUITS_FOR_FUSCA + " more fruits the little green car comes and they drive again");
+        check(r.finished, "police: still reaches the school (" + (int) r.seconds + " s more)");
+    }
+
+    static void pedroAndTheBoyGetUpToMischief() {
+        Game g = started(Game.C_PEDRO);
+        boolean shirts = false, neighbor = false;
+        int frames = 0;
+        for (int i = 0; i < 60 * 600 && g.mode == Game.Mode.PLAY; i++) {
+            if (g.phase == Game.Phase.DRIVE) steer(g);
+            else if (shouldJump(g)) g.onDown(150, 100);
+            else g.onUp();
+            g.update(DT);
+            frames++;
+            if (g.pranks.shirtTime > 0) shirts = true;
+            if (g.pranks.neighborTime > 0) neighbor = true;
+        }
+        check(g.mode == Game.Mode.END, "Pedro: the cousins reach the school (" + frames / 60 + " s)");
+        check(g.pranks.count >= 8 && g.pranks.bells >= 2 && g.pranks.balls >= 1 && g.pranks.hoses >= 1 && g.pranks.pigeons >= 2,
+                "Pedro: doorbells, trash cans, balls into windows, the hose, pigeons (pranks=" + g.pranks.count + " bells=" + g.pranks.bells + " balls=" + g.pranks.balls + " hoses=" + g.pranks.hoses + " pigeons=" + g.pranks.pigeons + " car=" + g.cameByTruck + ")");
+        check(neighbor, "Pedro: a neighbor opens the door after the doorbell");
+        check(shirts, "Pedro: the shirt helicopter happens");
+        check(g.pranks.trikeRidden, "Pedro: they ride the tricycle together");
+        Game w = started(Game.C_PEDRO);
+        for (int i = 0; i < 60 * 30 && w.pranks.target == null; i++) w.update(DT);
+        check(w.pranks.target != null && w.runSpeed() >= 0, "Pedro: they stop in front of a prank and wait");
+        float wx = w.x;
+        for (int i = 0; i < 60; i++) w.update(DT);
+        check(w.x == wx && w.pranks.target != null, "Pedro: they wait for the tap");
+        int before = w.pranks.count;
+        w.onDown(150, 100);
+        check(w.pranks.count == before + 1 && w.pranks.target == null, "Pedro: a tap does the prank");
+    }
+
+    static void theThreeCousinsMakeTwiceTheMess() {
+        int[] mess = new int[2];
+        boolean biaTalks = false;
+        int puddleBumps = 0;
+        for (int k = 0; k < 2; k++) {
+            Game g = started(k == 0 ? Game.C_PEDRO : Game.C_TRIO);
+            for (int i = 0; i < 60 * 600 && g.mode == Game.Mode.PLAY; i++) { // a child who never taps walks into every puddle
+                int before = g.bumpKind;
+                g.update(DT);
+                Speech.Line l = g.currentLine();
+                if (k == 1 && l != null && l.who == 2) biaTalks = true;
+                if (k == 1 && g.bumpTime > 0 && g.bumpKind == Game.PUDDLE && before != Game.PUDDLE) puddleBumps++;
+            }
+            check(g.mode == Game.Mode.END, (k == 0 ? "Pedro" : "the trio") + ": an idle child still reaches the school");
+            mess[k] = g.pranks.count;
+        }
+        check(mess[1] * 2 >= mess[0] * 3, "the trio makes at least one and a half times the mess of Pedro alone (" + mess[1] + " vs " + mess[0] + ")");
+        check(puddleBumps == 0, "the trio jumps into the puddles on purpose instead of slipping");
+        check(biaTalks, "Beatriz has her own speech bubble in the trio");
+        check(Companions.get(Game.C_TRIO).label.equals("OS 3") && Companions.get(Game.C_BIA).name.equals("BIA"), "the picker has BIA and OS 3");
+    }
+
+    static void holdingBackWalksBack() {
+        Game g = started(Game.C_PAPAI);
+        for (int i = 0; i < 60 * 6; i++) g.update(DT);
+        float x0 = g.x;
+        float[] b = g.backRect();
+        g.onDown(b[0] + b[2] / 2, b[1] + b[3] / 2);
+        for (int i = 0; i < 60; i++) g.update(DT);
+        check(g.x < x0 - 30 && g.walkingBack, "holding the back arrow walks back (" + (int) (x0 - g.x) + " px)");
+        check(g.grounded, "pressing the back arrow does not jump");
+        for (int i = 0; i < 60 * 20; i++) g.update(DT);
+        check(g.x >= g.backLimit() - 0.01f, "they never walk back behind the house");
+        g.onUp();
+        float x1 = g.x;
+        for (int i = 0; i < 60; i++) g.update(DT);
+        check(g.x > x1 + 40 && !g.walkingBack, "letting go, they run forward again");
+        check(b[0] >= 0 && b[1] + b[3] <= Game.H, "the back arrow fits the screen");
+    }
+
+    static void grandmaGetsScaredAndGrandpaHurtsHisBack() {
+        Game g = started(Game.C_VOVO_A);
+        boolean scared = false;
+        for (int i = 0; i < 60 * 60 && !scared; i++) {
+            if (shouldJump(g)) g.onDown(150, 100);
+            else g.onUp();
+            g.update(DT);
+            if (g.fearTime > 0) scared = true;
+        }
+        check(scared, "grandma: a spring or a boost scares her");
+        Game v = started(Game.C_VOVO);
+        boolean back = false;
+        for (int i = 0; i < 60 * 60 && !back; i++) { // no taps: a bump comes
+            v.update(DT);
+            if (v.backTime > 0) back = true;
+        }
+        check(back, "grandpa: a bump hurts his back (AI, MINHAS COSTAS!)");
+    }
+
+    static void stompBouncesAndGivesCoins() {
+        Game g = started();
+        Thing z = null;
+        for (Thing t : g.things) if (t.kind == Game.ZOMBIE && z == null) z = t;
+        g.introTime = Game.INTRO_TIME;
+        z.active = true;
+        z.vx = 0;
+        g.x = z.x - 2;
+        g.feetY = Game.GROUND - 40;
+        g.grounded = false;
+        g.vy = 150;
+        int before = g.coins;
+        for (int i = 0; i < 30 && z.state != Game.POOFED; i++) g.update(DT);
+        check(z.state == Game.POOFED, "landing on the zombie makes it puff into stars");
+        check(g.vy < 0 && g.coins > before, "the stomp bounces the pair up and gives coins (" + (g.coins - before) + ")");
+        check(g.bumpTime <= 0, "a stomp is not a bump");
+    }
+
+    static void springLaunchesHigh() {
+        Game g = started();
+        Thing s = null;
+        for (Thing t : g.things) if (t.kind == Game.SPRING && s == null) s = t;
+        g.introTime = Game.INTRO_TIME;
+        g.x = s.x - 30;
+        float top = Game.GROUND;
+        for (int i = 0; i < 120; i++) {
+            g.update(DT);
+            top = Math.min(top, g.feetY);
+        }
+        check(Game.GROUND - top > 90, "the spring launches the pair high (" + (int) (Game.GROUND - top) + " px)");
+    }
+
+    static void thiefStealsWhenNotDodged() {
+        Game g = started();
+        Thing thief = null;
+        for (Thing t : g.things) if (t.kind == Game.THIEF) thief = t;
+        for (Thing t : g.things) if (t != thief && t.kind != Game.COIN) t.gone = true;
+        g.x = thief.x - 300;
+        g.introTime = Game.INTRO_TIME;
+        g.coins = 9;
+        for (int i = 0; i < 60 * 10 && thief.state != Game.T_GOT_COINS; i++) g.update(DT);
+        check(thief.state == Game.T_GOT_COINS, "the raccoon grabs coins when the pair does not jump");
+        check(g.stolen == 5, "it takes only 5 coins");
+        float before = thief.x;
+        for (int i = 0; i < 30; i++) g.update(DT);
+        check(thief.x < before, "then it runs away");
+    }
+
+    static void bumpScattersCoinsThatComeBack() {
+        Game g = started();
+        Thing box = null;
+        for (Thing t : g.things) if (t.kind == Game.BOX && box == null) box = t;
+        for (Thing t : g.things) if (t.kind == Game.COIN) t.gone = true;
+        g.introTime = Game.INTRO_TIME;
+        g.x = box.x - 30;
+        g.coins = 10;
+        for (int i = 0; i < 60 && g.bumpTime <= 0; i++) g.update(DT);
+        check(g.bumpTime > 0, "walking into a crate bumps the pair");
+        check(g.coins == 7, "a bump costs at most 3 coins (" + g.coins + ")");
+        for (int i = 0; i < 60 * 3; i++) g.update(DT);
+        check(g.coins > 7, "the scattered coins can be caught again (" + g.coins + ")");
+        check(g.x > box.x + box.w, "after a short pause the run goes on past the crate");
+    }
+
+    static void replayButtonRestarts() {
+        Game g = started();
+        run(g, true);
+        check(g.mode == Game.Mode.END, "the end screen shows after the school");
+        float[] b = g.buttonRect();
+        g.onDown(b[0] + 5, b[1] + 5);
+        check(g.mode == Game.Mode.END, "the replay button ignores taps in the first second (celebration)");
+        for (int i = 0; i < 70; i++) g.update(DT);
+        g.onDown(10, 10);
+        check(g.mode == Game.Mode.END, "a tap outside the replay button does nothing");
+        g.onDown(b[0] + b[2] / 2, b[1] + b[3] / 2);
+        check(g.mode == Game.Mode.PLAY && g.phase == Game.Phase.RUN && g.coins == 0 && g.fruits == 0
+                && g.x == Game.START_X && !g.truckUnlocked, "JOGAR NOVAMENTE restarts from the house");
+    }
+
+    static void layoutFitsEveryScreenWidth() {
+        for (int w : new int[]{240, 270, 320, 360, 400, 420}) {
+            Game g = new Game();
+            g.viewW = w;
+            float[] m = g.muteRect();
+            float[] tb = g.buttonRect();
+            g.mode = Game.Mode.END;
+            float[] eb = g.buttonRect();
+            boolean ok = m[0] >= 0 && m[0] + m[2] <= w && tb[0] >= 0 && tb[0] + tb[2] <= w && eb[0] >= 0 && eb[0] + eb[2] <= w
+                    && eb[1] + eb[3] <= Game.H && tb[1] + tb[3] <= Game.H;
+            check(ok, "buttons fit a " + w + "x180 screen");
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    static final class Run {
+        boolean finished, crossedOnRed, drove, flew;
+        int bumps, vehicleHits, minCoins = Integer.MAX_VALUE;
+        float seconds, runSeconds, driveSeconds;
+        final float[] courseSeconds = new float[4];
+    }
+
+    static Game started() {
+        return started(Game.C_PAPAI);
+    }
+
+    static Game started(int who) {
+        Game g = new Game();
+        g.onDown(100, 100);
+        for (int i = 0; i < 30; i++) g.update(DT);
+        float[] r = g.pickRect(who);
+        g.bonuses.on = false; // the journey tests skip the bonus screens (they have their own tests)
+        g.stagesOn = false; // and the special stages (StageJourneyTest plays them)
+        g.varyTracks = false; // the same roads every time
+        g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
+        return g;
+    }
+
+    /** Plays until the end screen. smart=true plays like a child who got it. */
+    static Run run(Game g, boolean smart) {
+        Run r = new Run();
+        boolean wasBumped = false;
+        Drive last = null;
+        for (int i = 0; i < 60 * 600 && g.mode == Game.Mode.PLAY; i++) {
+            if (g.phase == Game.Phase.DRIVE) {
+                if (g.drive != last) {
+                    if (last != null) r.vehicleHits += last.hits;
+                    last = g.drive;
+                }
+                r.drove = true;
+                if (g.drive.kind == Drive.PLANE) r.flew = true;
+                r.driveSeconds += DT;
+                r.courseSeconds[g.drive.kind] += DT;
+                if (smart) steer(g);
+            } else {
+                if (g.phase == Game.Phase.RUN) r.runSeconds += DT;
+                if (smart && shouldJump(g)) g.onDown(150, 100);
+                else g.onUp();
+            }
+            g.update(DT);
+            r.seconds += DT;
+            if (g.phase == Game.Phase.RUN && g.x > Game.CURB_X && g.x < Game.ROAD_END && !g.lightIsGreen()) r.crossedOnRed = true;
+            boolean bumped = g.bumpTime > 0;
+            if (bumped && !wasBumped) r.bumps++;
+            wasBumped = bumped;
+            r.minCoins = Math.min(r.minCoins, g.coins);
+        }
+        if (last != null) r.vehicleHits += last.hits;
+        r.finished = g.mode == Game.Mode.END;
+        return r;
+    }
+
+    static boolean shouldJump(Game g) {
+        if (!g.grounded || g.introTime < Game.INTRO_TIME || g.cross == Game.Cross.WAIT || g.cross == Game.Cross.PRESSED) return false;
+        float right = g.x + 13;
+        for (Thing t : g.things) {
+            if (t.gone || t.hit || !t.active) continue;
+            if (t.kind == Game.COIN || t.kind == Game.FRUIT || t.kind == Game.LOOSE || t.kind == Game.SPRING || t.kind == Game.BOOST) continue;
+            if (t.state == Game.POOFED) continue;
+            if (t.kind == Game.THIEF && t.state != Game.T_RUN && t.state != Game.T_PEEK) continue;
+            float gap = Game.hitbox(t)[0] - right;
+            if (t.kind == Game.TRASH || t.kind == Game.DOORBELL || t.kind == Game.TRIKE) continue;
+            float closing = Math.max(g.runSpeed(), Game.AIR_RUN) - t.vx;
+            if (gap > 0 && gap / closing < 0.2f) return true;
+        }
+        return false;
+    }
+
+    static boolean isObstacle(int kind) {
+        return kind == Drive.I_CONE || kind == Drive.I_ROCK || kind == Drive.I_MOUNTAIN || kind == Drive.I_BIRD || kind == Drive.I_BALLOON;
+    }
+
+    /** Looks a few segments ahead and moves to a lane without an obstacle; with a free road, goes for the tickets. */
+    static void steer(Game g) {
+        Drive d = g.drive;
+        if (Math.abs(d.playerX - Drive.LANES[d.lane]) > 0.05f) return;
+        int here = d.segIndex(d.z + Drive.PLAYER_Z);
+        boolean[] blocked = new boolean[3];
+        int ticketLane = -1;
+        for (int s = here; s < Math.min(d.segs.size(), here + 22); s++) {
+            for (Drive.Item it : d.segs.get(s).items) {
+                if (it.gone) continue;
+                if (it.kind == Drive.I_TICKET && ticketLane < 0 && s < here + 16) {
+                    for (int l = 0; l < 3; l++) if (Math.abs(Drive.LANES[l] - it.offset) < 0.1f) ticketLane = l;
+                }
+                if (!isObstacle(it.kind)) continue;
+                if (it.kind == Drive.I_BIRD) { // a bird swings over its lane and the next one
+                    for (int l = 0; l < 3; l++) {
+                        float lo = Math.min(it.base, it.base + (it.base > 0 ? -1 : 1) * Drive.LANES[2]);
+                        float hi = Math.max(it.base, it.base + (it.base > 0 ? -1 : 1) * Drive.LANES[2]);
+                        if (Drive.LANES[l] > lo - 0.1f && Drive.LANES[l] < hi + 0.1f) blocked[l] = true;
+                    }
+                    continue;
+                }
+                for (int l = 0; l < 3; l++) if (Math.abs(Drive.LANES[l] - it.offset) < 0.1f) blocked[l] = true;
+            }
+        }
+        for (Drive.Traffic t : d.traffic) {
+            float dz = t.z - (d.z + Drive.PLAYER_Z);
+            if (dz > -150 && dz < 22 * Drive.SEG) for (int l = 0; l < 3; l++) if (Math.abs(Drive.LANES[l] - t.offset) < 0.1f) blocked[l] = true;
+        }
+        if (!blocked[d.lane]) {
+            if (ticketLane >= 0 && ticketLane != d.lane) {
+                int dir = ticketLane > d.lane ? 1 : -1;
+                if (!blocked[d.lane + dir]) d.tap(dir);
+            }
+            return;
+        }
+        for (int dist = 1; dist <= 2; dist++) {
+            for (int dir : new int[]{-1, 1}) {
+                int l = d.lane + dir * dist;
+                if (l >= 0 && l < 3 && !blocked[l]) {
+                    d.tap(dir);
+                    return;
+                }
+            }
+        }
+    }
+
+    static void check(boolean ok, String what) {
+        report.add((ok ? "PASS " : "FAIL ") + what);
+        if (!ok) failures++;
+    }
+}
