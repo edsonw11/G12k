@@ -13,9 +13,9 @@ final class Sounds {
         R.raw.sfx_green, R.raw.sfx_hooray, R.raw.sfx_boing, R.raw.sfx_stomp, R.raw.sfx_dash, R.raw.sfx_unlock,
         R.raw.sfx_honk, R.raw.sfx_skid, R.raw.sfx_break, R.raw.sfx_whoosh, R.raw.sfx_beep, R.raw.sfx_go,
         R.raw.sfx_ticket, R.raw.sfx_tweet, R.raw.sfx_talk_lo, R.raw.sfx_talk_hi, R.raw.sfx_doorbell, R.raw.sfx_meow,
-        R.raw.sfx_crash, R.raw.sfx_ticket_police,
+        R.raw.sfx_crash, R.raw.sfx_ticket_police, R.raw.sfx_laugh,
     };
-    private static final float[] VOLUME = {0.5f, 0.6f, 0.4f, 0.6f, 0.7f, 0.6f, 0.8f, 0.8f, 0.6f, 0.6f, 0.6f, 0.8f, 0.5f, 0.4f, 0.6f, 0.35f, 0.6f, 0.7f, 0.6f, 0.5f, 0.55f, 0.55f, 0.7f, 0.6f, 0.6f, 0.7f};
+    private static final float[] VOLUME = {0.5f, 0.6f, 0.4f, 0.6f, 0.7f, 0.6f, 0.8f, 0.8f, 0.6f, 0.6f, 0.6f, 0.8f, 0.5f, 0.4f, 0.6f, 0.35f, 0.6f, 0.7f, 0.6f, 0.5f, 0.55f, 0.55f, 0.7f, 0.6f, 0.6f, 0.7f, 0.7f};
 
     private final SoundPool pool;
     private final int[] ids = new int[RAW.length];
@@ -41,7 +41,7 @@ final class Sounds {
         for (MediaPlayer m : music) {
             if (m == null) continue;
             m.setLooping(true);
-            m.setVolume(0.4f, 0.4f);
+            m.setVolume(0.28f, 0.28f);
         }
     }
 

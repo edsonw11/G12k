@@ -6,6 +6,8 @@ public final class TeethBonusTest {
         BonusKit k = new BonusKit();
         k.contract("teeth", TeethBonus::new);
         brushingCleansTheTeeth(k);
+        rinseComesAfterBrushing(k);
+        helpOnlyWorksWhenAutoHelpIsOn(k);
         gameStartsWithARoutineBonus(k);
         screensDoNotRepeat(k);
         middleOfTheJourneyTeachesAndGivesAPower(k);
@@ -31,12 +33,58 @@ public final class TeethBonusTest {
         k.check(far.progress() == 0, "brushing outside the mouth does nothing");
     }
 
+    /** Cleans every tooth by brushing, the way a child does. */
+    static void brushAll(TeethBonus b) {
+        for (int i = 0; i < b.dirt.length; i++) {
+            float x = b.toothX(i) + TeethBonus.TOOTH_W / 2, y = b.toothY(i) + TeethBonus.TOOTH_H / 2;
+            b.onDown(x, y);
+            for (int n = 0; n < 80 && b.dirt[i] > 0; n++) b.onMove(x + (n % 2 == 0 ? 6 : -6), y);
+            b.onUp(x, y);
+        }
+    }
+
+    static void rinseComesAfterBrushing(BonusKit k) {
+        TeethBonus b = new TeethBonus(BonusKit.game(320), 7);
+        k.check(b.stage == TeethBonus.STAGE_BRUSH && !b.rinsed, "the screen starts with the brushing");
+        brushAll(b);
+        k.check(b.dirtLeft() == 0 && b.stage == TeethBonus.STAGE_RINSE, "when every tooth shines the rinse starts");
+        k.check(b.progress() < 1f && !b.done(), "clean teeth are not enough: the rinse is still to do");
+        b.onDown(b.glassX, b.glassY);
+        b.onMove(20, 170);
+        b.onUp(20, 170);
+        k.check(!b.rinsed, "dropping the glass away from the mouth does not rinse");
+        b.onDown(b.glassX, b.glassY);
+        b.onMove(b.cx, TeethBonus.MOUTH_Y);
+        b.onUp(b.cx, TeethBonus.MOUTH_Y);
+        k.check(b.rinsed && b.progress() >= 1f, "dragging the glass to the mouth rinses and finishes the screen");
+        b.update(BonusKit.DT);
+        k.check(b.done(), "the bonus is done after the rinse");
+        TeethBonus early = new TeethBonus(BonusKit.game(320), 7);
+        early.onDown(early.glassX, early.glassY);
+        early.onMove(early.cx, TeethBonus.MOUTH_Y);
+        k.check(!early.rinsed, "the glass does nothing before the teeth are brushed");
+    }
+
+    static void helpOnlyWorksWhenAutoHelpIsOn(BonusKit k) {
+        boolean saved = Bonus.autoHelp;
+        Bonus.autoHelp = false;
+        TeethBonus b = new TeethBonus(BonusKit.game(320), 7);
+        float p = b.progress();
+        b.help();
+        k.check(b.progress() == p, "help() does not do the task for the child in the real game");
+        Bonus.autoHelp = true;
+        b.help();
+        k.check(b.progress() > p, "help() does one step when autoHelp is on (tests)");
+        Bonus.autoHelp = saved;
+    }
+
     static void gameStartsWithARoutineBonus(BonusKit k) {
         Game g = new Game();
         g.onDown(100, 100);
         for (int i = 0; i < 30; i++) g.update(BonusKit.DT);
         float[] r = g.pickRect(Game.C_PAPAI);
         g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
+        for (int i = 0; i < 120; i++) g.update(BonusKit.DT); // the passage to the first screen
         k.check(g.phase == Game.Phase.BONUS && g.bonuses.current != null, "after the picker the day starts with a routine bonus");
         k.check(Bonuses.in(Bonuses.ROUTINE, g.bonuses.history.get(0)), "the first screen is a routine one");
         float x0 = g.x;

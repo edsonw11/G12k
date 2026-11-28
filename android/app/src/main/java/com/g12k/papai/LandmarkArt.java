@@ -11,14 +11,13 @@ final class LandmarkArt {
     static final int SKY = 0xFF4EC0CA;
     private static final int LIGHT = 0xFFFFE066;
 
-    private final Canvas cv;
-    private final Pix px;
-    private final boolean night;
+    /** One reused painter: drawing runs on the UI thread only, so no object is made per frame. */
+    private static final LandmarkArt SHARED = new LandmarkArt();
+    private Canvas cv;
+    private Pix px;
+    private boolean night;
 
-    private LandmarkArt(Canvas cv, Pix px, boolean night) {
-        this.cv = cv;
-        this.px = px;
-        this.night = night;
+    private LandmarkArt() {
     }
 
     /** Draws landmark id with its left edge at x and its base on groundY, scaled by k. */
@@ -27,7 +26,10 @@ final class LandmarkArt {
         c.save();
         c.translate(x, groundY);
         c.scale(k, k);
-        LandmarkArt a = new LandmarkArt(c, px, night);
+        LandmarkArt a = SHARED;
+        a.cv = c;
+        a.px = px;
+        a.night = night;
         switch (id) {
             case Landmarks.EIFFEL_TOWER: a.eiffel(); break;
             case Landmarks.COLOSSEUM: a.colosseum(); break;

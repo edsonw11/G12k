@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the APK (the full log shows in the terminal) and sends dist/papai-escola-v<version>.apk to Telegram
+# Builds the APKs (the full log shows in the terminal) and sends dist/papai-escola-v<version>.apk and -dev.apk to Telegram
 # (same bot and .env as FINANCE-GOAL-1300K).
 #   bash scripts/send-apk.sh             builds, shows the chat and the caption, asks [y/N], then sends
 #   bash scripts/send-apk.sh --no-build  sends the APK already in dist/ without building
@@ -17,7 +17,8 @@ if [ "$build" = 1 ]; then
   bash scripts/build-apk.sh
 fi
 version=$(sed -n "s/^def gameVersionName = '\(.*\)'/\1/p" android/app/build.gradle)
-apk="$(pwd)/dist/papai-escola-v${version}.apk"
-[ -f "$apk" ] || { echo "ERROR: $apk not found" >&2; exit 1; }
-echo "==> sending $apk"
-exec node tools/send-apk.mjs --file "$apk" "${args[@]+"${args[@]}"}"
+for apk in "$(pwd)/dist/papai-escola-v${version}.apk" "$(pwd)/dist/papai-escola-v${version}-dev.apk"; do
+  [ -f "$apk" ] || { echo "ERROR: $apk not found" >&2; exit 1; }
+  echo "==> sending $apk"
+  node tools/send-apk.mjs --file "$apk" "${args[@]+"${args[@]}"}"
+done

@@ -8,6 +8,8 @@ public final class HairBonusTest {
         combingFlattensATuftInTwoStrokes(k);
         combingAwayFromTheHairDoesNothing(k);
         tuftsAreRandomAndCountedRight(k);
+        mirrorIsTheLastStep(k);
+        helpOnlyWorksWhenAutoHelpIsOn(k);
         k.finish("HairBonusTest");
     }
 
@@ -48,5 +50,40 @@ public final class HairBonusTest {
         }
         k.check(allInRange, "every seed gives 8 to 12 tufts");
         k.check(firstDifferent > 0, "different seeds place the tufts at different random angles");
+    }
+
+    /** Combs every tuft the way a child does. */
+    static void combAll(HairBonus b) {
+        for (HairBonus.Tuft t : b.tufts) {
+            b.onDown(b.midX(t), b.midY(t));
+            for (int n = 0; n < 120 && t.strokes > 0; n++) b.onMove(b.midX(t) + (n % 2 == 0 ? 6 : -6), b.midY(t));
+            b.onUp(0, 0);
+        }
+    }
+
+    static void mirrorIsTheLastStep(BonusKit k) {
+        HairBonus b = new HairBonus(BonusKit.game(320), 7);
+        b.onDown(b.mirrorX(), HairBonus.MIRROR_Y);
+        k.check(!b.mirrored, "the mirror does nothing while there are messy tufts");
+        combAll(b);
+        k.check(b.combed() && b.progress() < 1f && !b.done(), "when every tuft is flat the mirror is still to do");
+        b.onDown(20, 170);
+        k.check(!b.mirrored, "tapping away from the mirror does nothing");
+        b.onDown(b.mirrorX(), HairBonus.MIRROR_Y);
+        k.check(b.mirrored && b.progress() >= 1f, "tapping the mirror makes him smile and finishes the screen");
+        b.update(BonusKit.DT);
+        k.check(b.done(), "the bonus is done after the mirror");
+    }
+
+    static void helpOnlyWorksWhenAutoHelpIsOn(BonusKit k) {
+        boolean saved = Bonus.autoHelp;
+        Bonus.autoHelp = false;
+        HairBonus b = new HairBonus(BonusKit.game(320), 7);
+        b.help();
+        k.check(b.progress() == 0, "help() does not comb the hair for the child in the real game");
+        Bonus.autoHelp = true;
+        b.help();
+        k.check(b.progress() > 0, "help() does one step when autoHelp is on (tests)");
+        Bonus.autoHelp = saved;
     }
 }

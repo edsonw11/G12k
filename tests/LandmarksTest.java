@@ -46,6 +46,9 @@ public class LandmarksTest {
         Set<Integer> first = new HashSet<>();
         for (int t = 0; t < 50; t++) first.add(Landmarks.pick(r, 1)[0]);
         check("pick varies", first.size() > 5);
+        boolean themed = true;
+        for (int i = 0; i < Landmarks.COUNT; i++) themed &= PlaceTheme.of(i) != null;
+        check("every landmark has a place theme", themed);
         if (failed) {
             System.out.println("LandmarksTest FAILED");
             System.exit(1);

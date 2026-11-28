@@ -22,48 +22,30 @@ public final class BoatStageTest {
         return false;
     }
 
-    /** Bot: dodges the obstacles of the next stretch and prefers the lane with coins. Returns {seconds, coins, hits}. */
+    /** Bot: taps (a jump) when a solid obstacle is about to reach the boat. Returns {seconds, coins, hits}. */
     private static float[] play(int kind, long seed, boolean bot) {
         BoatStage s = make(kind, seed, 20);
-        float t = 0;
-        boolean down = false;
+        float t = 0, cool = 0;
         for (; t < Stage.MAX_IDLE + 5 && !s.finished(); t += DT) {
-            if (bot) {
-                int target = pick(s);
-                if (target != s.lane) {
-                    if (!down) {
-                        s.onDown(1, target < s.lane ? 30 : 160);
-                        down = true;
-                    }
-                } else if (down) {
-                    s.onUp(1, 100);
-                    down = false;
-                }
+            cool -= DT;
+            if (bot && cool <= 0 && s.height < 2f && ahead(s)) {
+                s.onDown(1, 100);
+                s.onUp(1, 100);
+                cool = 0.5f;
             }
             s.update(DT);
         }
         return new float[]{s.finished() ? t : -1, s.game.coins, s.hits};
     }
 
-    private static int pick(BoatStage s) {
+    private static boolean ahead(BoatStage s) {
         float wx = s.worldX();
-        int best = s.lane;
-        float bestScore = -1e9f;
-        for (int l = 0; l < 3; l++) {
-            float score = -Math.abs(l - s.lane) * 2f;
-            for (BoatStage.Obj o : s.objs) {
-                if (o.lane != l || o.taken || o.friend() || o.kind == BoatStage.K_WAVE) continue;
-                float d = o.x - wx;
-                if (d < -20 || d > 95) continue;
-                if (o.solid()) score -= 100;
-                else score += 3;
-            }
-            if (score > bestScore) {
-                bestScore = score;
-                best = l;
-            }
+        for (BoatStage.Obj o : s.objs) {
+            if (o.taken || !o.solid()) continue;
+            float c = o.x - wx;
+            if (c > 0 && c < s.speedNow * 0.62f) return true;
         }
-        return best;
+        return false;
     }
 
     public static void main(String[] args) {
@@ -77,41 +59,35 @@ public final class BoatStageTest {
             k.check(s.title().equals(BoatStage.TITLES[kind]) && s.music() == 1, names[kind] + " title and music");
             k.check(s.engine() == (kind != BoatStage.SAILBOAT), names[kind] + " engine only for speedboat and ferry");
 
-            // lanes
-            k.check(s.lane == 1, names[kind] + " starts in the middle lane");
-            s.onDown(100, 30);
-            s.onUp(100, 30);
-            k.check(s.lane == 0, names[kind] + " top half goes up a lane");
-            s.onDown(100, 30);
-            s.onUp(100, 30);
-            k.check(s.lane == 0, names[kind] + " cannot go above the top lane");
+            // floats on the surface when idle
+            k.check(s.height == 0 && s.vh == 0, names[kind] + " floats on the water when idle");
             run(s, 1f);
-            k.check(Math.abs(s.by - BoatStage.LANE_Y[0]) < 0.5f, names[kind] + " glides to the lane");
-            s.onDown(100, 160);
-            run(s, 1.3f);
-            k.check(s.lane == 2, names[kind] + " holding the bottom half keeps going down to the last lane");
-            s.onUp(100, 160);
-            s.onDown(100, 100);
-            s.onMove(100, 140);
-            s.onMove(100, 40);
-            s.onUp(100, 40);
-            k.check(s.lane == 0, names[kind] + " dragging up reaches the top lane");
+            k.check(s.height == 0, names[kind] + " stays on the surface with no taps");
 
-            // hits cost coins, never below zero
-            BoatStage h = make(kind, 4, 10);
-            h.objs.clear();
-            BoatStage.Obj rock = h.make(BoatStage.K_ROCK, h.lane, h.worldX());
-            rock.variant = 1;
-            h.objs.add(rock);
-            h.update(DT);
-            k.check(h.game.coins == 7 && h.hits == 1 && h.wobble > 0, names[kind] + " a crab rock costs 3 coins and wobbles");
-            h.update(DT);
-            k.check(h.game.coins == 7 && !h.finished(), names[kind] + " the same hit is not charged twice");
-            BoatStage z = make(kind, 4, 0);
-            z.objs.clear();
-            z.objs.add(z.make(BoatStage.K_BUOY, z.lane, z.worldX()));
-            z.update(DT);
-            k.check(z.game.coins == 0 && z.hits == 1 && !z.finished(), names[kind] + " a hit with no coins never goes below 0");
+            // a tap jumps, gravity lowers, the fall is capped
+            s.onDown(100, 100);
+            s.onUp(100, 100);
+            k.check(s.vh > 50 && s.flaps == 1, names[kind] + " a tap flaps up (" + s.vh + ")");
+            float top = 0, fall = 0;
+            boolean up = false;
+            for (float t = 0; t < 4 && !(s.height == 0 && up); t += DT) {
+                s.update(DT);
+                top = Math.max(top, s.height);
+                fall = Math.min(fall, s.vh);
+                if (s.height > 5) up = true;
+            }
+            k.check(top > 25 && top < 50, names[kind] + " the jump goes up and gravity brings it back (" + top + ")");
+            k.check(s.height == 0 && fall >= -BoatStage.FALL_MAX - 0.01f, names[kind] + " lands on the water, fall speed capped (" + fall + ")");
+
+            // tapping in the air goes higher; the sky ceiling only bumps (1 coin)
+            BoatStage up2 = make(kind, 4, 20);
+            float c0 = 0;
+            for (float t = 0; t < 6; t += DT) {
+                if (((int) (t * 60)) % 15 == 0) up2.onDown(1, 100);
+                up2.update(DT);
+            }
+            k.check(up2.height <= BoatStage.CEIL_H + 0.01f && up2.bumps >= 1 && !up2.finished(), names[kind] + " the ceiling bumps (" + up2.bumps + ")");
+            k.check(up2.game.coins >= 20 - up2.bumps - up2.hits * 3 && up2.game.coins >= 0, names[kind] + " a bump costs 1 coin");
 
             // chest and coin
             BoatStage ch = make(kind, 4, 5);
@@ -123,29 +99,58 @@ public final class BoatStageTest {
             ch.update(DT);
             k.check(ch.game.coins == 10 && ch.bottles == 1, names[kind] + " a bottle with a message gives a star (2 coins)");
 
-            // a big wave makes it jump over an obstacle
+            // jumping over a log costs nothing, not jumping costs a coin
             BoatStage j = make(kind, 4, 10);
             j.objs.clear();
-            BoatStage.Obj w = j.make(BoatStage.K_WAVE, 1, j.worldX() - 2);
-            j.objs.add(w);
-            j.update(DT);
-            k.check(j.airborne(), names[kind] + " a big wave makes the boat jump");
-            j.objs.add(j.make(BoatStage.K_LOG, j.lane, j.worldX() + 8));
-            run(j, 0.4f);
-            k.check(j.hits == 0 && j.game.coins == 10, names[kind] + " flying over a log costs nothing");
+            j.objs.add(j.make(BoatStage.K_LOG, 1, j.worldX() + 40));
+            j.onDown(1, 100);
+            j.onUp(1, 100);
+            run(j, 1.0f);
+            k.check(j.hits == 0 && j.game.coins == 10 && j.nearMisses >= 1, names[kind] + " jumping over a log costs nothing");
+            BoatStage nj = make(kind, 4, 10);
+            nj.objs.clear();
+            nj.objs.add(nj.make(BoatStage.K_LOG, 1, nj.worldX() + 40));
+            run(nj, 1.0f);
+            k.check(nj.hits == 1 && nj.game.coins == 9 && !nj.finished(), names[kind] + " a log in the way bumps and costs a coin");
 
-            // a dolphin tap
+            // a coin in the air needs a jump
+            BoatStage ca = make(kind, 4, 10);
+            ca.objs.clear();
+            BoatStage.Obj air = ca.make(BoatStage.K_COIN, 1, ca.worldX() + 30);
+            air.y = BoatStage.SURF - 30f;
+            ca.objs.add(air);
+            run(ca, 1f);
+            k.check(ca.game.coins == 10, names[kind] + " a coin high in the air is not taken from the water");
+            ca.onDown(1, 100);
+            ca.onUp(1, 100);
+            ca.objs.add(ca.make(BoatStage.K_COIN, 1, ca.worldX() + 1));
+            ca.objs.get(ca.objs.size() - 1).y = ca.boatY();
+            run(ca, 0.2f);
+            k.check(ca.game.coins > 10, names[kind] + " a jump catches a coin in the air");
+
+            // a leaping dolphin is caught with a jump
             BoatStage d = make(kind, 4, 5);
             d.objs.clear();
             BoatStage.Obj dol = new BoatStage.Obj();
             dol.kind = BoatStage.K_DOLPHIN;
-            dol.x = d.dist + 150;
-            dol.y = BoatStage.HORIZON + 24;
+            dol.x = d.worldX();
+            dol.y = 128;
+            dol.ph = (float) (Math.PI / 2 / 2.6f);        // at the top of the leap
             d.objs.add(dol);
-            int lane0 = d.lane;
-            d.onDown(150, d.friendY(dol));
-            k.check(d.friendsTapped == 1 && d.lane == lane0 && !d.touching, names[kind] + " tapping a dolphin sparkles and does not steer");
+            d.onDown(1, 100);
+            d.onUp(1, 100);
+            run(d, 0.3f);
+            k.check(d.friendsTapped == 1 && d.game.coins == 7, names[kind] + " a jump catches the leaping dolphin (+2)");
             k.check(d.game.sounds.contains(Game.S_BOING), names[kind] + " the dolphin boings");
+
+            // the auto pilot hops over obstacles after 4 s without taps and the trip is never over
+            BoatStage ap = make(kind, 4, 10);
+            ap.objs.clear();
+            run(ap, BoatStage.AUTO_AFTER + 0.5f);
+            ap.objs.add(ap.make(BoatStage.K_LOG, 1, ap.worldX() + 40));
+            int f0 = ap.flaps;
+            run(ap, 1.2f);
+            k.check(ap.auto && ap.flaps > f0 && ap.hits == 0, names[kind] + " the auto pilot hops over the log after 4 s");
         }
 
         // variety: all three boats show up for different seeds, and the scenery changes

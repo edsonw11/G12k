@@ -291,4 +291,37 @@ final class BossArt {
             px.line(c, gx - 4, ground - 3, gx + 2, ground - 6, 2, 0xFFB0B0B8);
         }
     }
+
+    /** A big toy ball with a stripe, spinning: the slow projectile of the first phase. */
+    static void toyBall(Canvas c, Pix px, float x, float y, float t) {
+        px.ball(c, x, y, 8, 0xFFE0443A);
+        float w = 6 * (float) Math.abs(Math.cos(t * 6));
+        px.oval(c, x, y, Math.max(1, w), 7.5f, 0xFFFFFFFF);
+        px.circle(c, x - 3, y - 4, 2, 0xFFFF9A8A);
+    }
+
+    /** A big gear with eight fat teeth, turning: the falling projectile of the second phase. */
+    static void bigGear(Canvas c, Pix px, float x, float y, float t) {
+        for (int i = 0; i < 8; i++) {
+            double an = t * 4 + i * Math.PI / 4;
+            px.ball(c, x + (float) Math.cos(an) * 8, y + (float) Math.sin(an) * 8, 2.6f, METAL_D);
+        }
+        px.ball(c, x, y, 7, METAL);
+        px.circle(c, x, y, 3, BRASS);
+        px.circle(c, x, y, 1.2f, Pix.OUTLINE);
+    }
+
+    /** The landing ring on the ground: where it will land, filling up as it gets close (k 0..1). */
+    static void ring(Canvas c, Pix px, float x, float groundY, float radius, float k, boolean on) {
+        px.oval(c, x, groundY + 4, radius + 1.5f, radius * 0.26f + 1.5f, Pix.OUTLINE);
+        px.oval(c, x, groundY + 4, radius, radius * 0.26f, on ? 0xFFFFE14A : 0xFFFFFFFF);
+        px.oval(c, x, groundY + 4, Math.max(1, radius * k), Math.max(0.5f, radius * 0.26f * k), 0xFFE0443A);
+    }
+
+    /** A round yellow warning sign with a big exclamation mark. */
+    static void warningSign(Canvas c, Pix px, float x, float y) {
+        px.ball(c, x, y, 9, YELLOW);
+        px.rect(c, x - 1.5f, y - 6, 3, 8, Pix.OUTLINE);
+        px.rect(c, x - 1.5f, y + 4, 3, 3, Pix.OUTLINE);
+    }
 }

@@ -59,7 +59,7 @@ final class Game {
     static final float GREEN_DELAY = 1.5f;
     static final float END_PANEL_AT = 3.4f;
 
-    enum Mode { TITLE, PICK, PLAY, END }
+    enum Mode { TITLE, PICK, PLAY, END, DEV }
 
     enum Phase { BONUS, STAGE, RUN, BOARD, DRIVE, ENDING }
 
@@ -80,7 +80,7 @@ final class Game {
     static final int S_COIN = 0, S_FRUIT = 1, S_JUMP = 2, S_BUMP = 3, S_STEAL = 4, S_BUTTON = 5, S_GREEN = 6, S_HOORAY = 7,
             S_BOING = 8, S_STOMP = 9, S_DASH = 10, S_UNLOCK = 11, S_HONK = 12, S_SKID = 13, S_BREAK = 14, S_WHOOSH = 15,
             S_BEEP = 16, S_GO = 17, S_TICKET = 18, S_TWEET = 19,
-            S_TALK_LO = 20, S_TALK_HI = 21, S_DOORBELL = 22, S_MEOW = 23, S_CRASH = 24, S_POLICE = 25;
+            S_TALK_LO = 20, S_TALK_HI = 21, S_DOORBELL = 22, S_MEOW = 23, S_CRASH = 24, S_POLICE = 25, S_LAUGH = 26;
 
     static final class Car {
         float y;
@@ -103,8 +103,15 @@ final class Game {
     long tripSeed = 11;
     boolean varyTracks = true; // tests turn it off to get the same roads
     boolean bossDone;
-    /** Adventures played lately: the next phases avoid them. Kept across replays. */
-    final List<Integer> recentStages = new ArrayList<>();
+    /** The -dev build: a MENU chip on the title opens the validation menu. */
+    boolean dev;
+    final DevMenu devMenu = new DevMenu();
+    /** Something was started from the validation menu: go back to it when it ends. */
+    boolean devReturn;
+    /** The passage between two screens (circle closes, caption, circle opens). */
+    final Transition transition = new Transition();
+    /** The exit option: a house chip while playing and a confirm; the game is frozen only while it shows. */
+    final Exit exit = new Exit();
     /** Famous places far away behind the houses, different every trip; they move at LANDMARK_PARALLAX of the camera. */
     static final float LANDMARK_PARALLAX = 0.3f;
     int[] landmarks = new int[0];
@@ -235,11 +242,11 @@ final class Game {
         bossDone = false;
         chapterSign = 0;
         signShown = false;
-        chapter = Chapter.make(chapterNo, bonuses.rnd, recentStages);
-        landmarks = Landmarks.pick(bonuses.rnd, 4);
+        chapter = Chapter.of(chapterNo);
+        landmarks = chapter.landmarks;
         landmarkAt = new float[landmarks.length];
         landmarkSaid = new boolean[landmarks.length];
-        for (int i = 0; i < landmarks.length; i++) landmarkAt[i] = 330 + i * 540 + bonuses.rnd.nextInt(120);
+        for (int i = 0; i < landmarks.length; i++) landmarkAt[i] = 330 + i * 540;
         landmarkShown = -1;
         landmarkSign = 0;
         weather = new Weather(stagesOn ? chapter.weather : Weather.DAY, bonuses.rnd.nextLong());
@@ -249,6 +256,49 @@ final class Game {
 
     void start() {
         start(companion);
+    }
+
+    /** The MENU chip on the title screen of the -dev build. */
+    float[] devRect() {
+        return new float[]{safeL + 4, 48, 56, 18};
+    }
+
+    /** Validation menu: one bonus screen, then back to the menu. */
+    void devPlayBonus(int kind) {
+        startFromMenu();
+        bonuses.show(new int[]{kind}, Phase.RUN);
+    }
+
+    /** Validation menu: one special stage, then back to the menu. */
+    void devPlayStage(int kind) {
+        startFromMenu();
+        stage(kind, "", () -> phase = Phase.RUN);
+    }
+
+    /** Validation menu: one car drive (Drive.TRUCK, FUSCA or JEEP) with its weather and tunnels, then back to the menu. */
+    void devPlayDrive(int kind) {
+        startFromMenu();
+        transition.start(kind == Drive.JEEP ? "VAMOS DE JIPE!" : "VAMOS DE CARRO!", () -> {
+            courseStart = 0.55f;
+            courseSpan = 0.45f;
+            drive = new Drive(this, kind);
+            phase = Phase.DRIVE;
+        });
+    }
+
+    /** Validation menu: a whole phase from the start. */
+    void devPlayChapter(int n) {
+        chapterNo = n;
+        devReturn = false;
+        start(companion);
+    }
+
+    private void startFromMenu() {
+        reset();
+        stage = null;
+        mode = Mode.PLAY;
+        devReturn = true;
+        introTime = INTRO_TIME;
     }
 
     /** The end button: the next phase, or back to the first after the last one. */
@@ -288,6 +338,7 @@ final class Game {
 
     /** Plays a special stage on the whole screen; `then` goes on with the journey when it is finished. */
     void startStage(Stage s, Runnable then) {
+        drive = null; // the car stays on screen while the passage closes, it goes away only here
         stage = s;
         afterStage = then;
         phase = Phase.STAGE;
@@ -296,13 +347,21 @@ final class Game {
     }
 
     private void stage(int kind, Runnable then) {
+        stage(kind, "RUMO À ESCOLA!", then);
+    }
+
+    /** A special stage behind a passage with its name; `back` is the caption when it ends. */
+    private void stage(int kind, String back, Runnable then) {
         Stage s = Stages.create(kind, this, bonuses.rnd.nextLong());
         if (s == null) {
             then.run();
             return;
         }
-        startStage(s, then);
+        afterCaption = back;
+        transition.start(s.title(), () -> startStage(s, then));
     }
+
+    private String afterCaption = "";
 
     /** Back on foot after a stage, right where they were. */
     private void backToRun() {
@@ -318,11 +377,19 @@ final class Game {
         stage.update(dt);
         if (stage.finished() && stage.finishedTime >= STAGE_CELEBRATION) {
             Runnable then = afterStage;
-            stage = null;
-            afterStage = null;
-            flash = 0.5f;
-            then.run();
+            transition.start(afterCaption, () -> {
+                stage = null;
+                afterStage = null;
+                then.run();
+            });
         }
+    }
+
+    /** Pixels per game pixel: 1 in the 16 bit look, 2 in the 32 bit look, 4 on the close up screens of the 32 bit look. */
+    int detail() {
+        if (!hd) return 1;
+        boolean closeUp = mode == Mode.TITLE || (mode == Mode.PLAY && phase == Phase.BONUS && !transition.active());
+        return closeUp ? 4 : 2;
     }
 
     boolean inStage() {
@@ -448,6 +515,7 @@ final class Game {
     }
 
     float[] buttonRect() {
+        if (mode == Mode.TITLE && hd) return new float[]{viewW / 2f - 46, 70, 92, 22}; // over the big cartoon family heads
         if (mode == Mode.TITLE) return new float[]{viewW / 2f - 50, 80, 100, 28}; // above the house roofs: never covers dad and son
         float w = Math.min(200, viewW - 20);
         return new float[]{(viewW - w) / 2f, 153, w, 24};
@@ -457,7 +525,46 @@ final class Game {
         return px >= r[0] && px <= r[0] + r[2] && py >= r[1] && py <= r[1] + r[3];
     }
 
+    /** The Android back button. Returns true when the app must close (back on the title). */
+    boolean onBack() {
+        switch (exit.onBack(mode)) {
+            case OPEN: openExit(); return false;
+            case CONTINUE: exit.resume(); return false;
+            case EXIT_APP: return true;
+            case TO_TITLE: toTitle(); return false;
+            default: return false;
+        }
+    }
+
+    private void openExit() {
+        onUp(-99, -99); // the finger is let go: no jump or drag stays on while the confirm shows
+        exit.show();
+        sounds.add(S_BUTTON);
+    }
+
+    /** SAIR: back to the title screen from anywhere. */
+    private void toTitle() {
+        exit.close();
+        transition.finishNow();
+        reset();
+        stage = null;
+        afterStage = null;
+        devReturn = false;
+        mode = Mode.TITLE;
+    }
+
     void onDown(float px, float py) {
+        if (exit.freezing()) {
+            Exit.Action a = exit.tap(px, py, viewW);
+            if (a == Exit.Action.CONTINUE) exit.resume();
+            else if (a == Exit.Action.LEAVE) toTitle();
+            if (a != Exit.Action.NONE) sounds.add(S_BUTTON);
+            return;
+        }
+        if (Exit.chipVisible(mode) && inside(Exit.chipRect(viewW, safeR), px, py)) {
+            openExit();
+            return;
+        }
         if (inside(muteRect(), px, py)) {
             muted = !muted;
             return;
@@ -466,6 +573,11 @@ final class Game {
             case TITLE:
                 if (inside(hdRect(), px, py)) {
                     hd = !hd;
+                    sounds.add(S_BUTTON);
+                    return;
+                }
+                if (dev && inside(devRect(), px, py)) {
+                    mode = Mode.DEV;
                     sounds.add(S_BUTTON);
                     return;
                 }
@@ -497,12 +609,14 @@ final class Game {
                     return;
                 }
                 if (phase == Phase.DRIVE) {
+                    if (drive == null || transition.active()) return;
+                    if (drive.tapAt(px, py)) return; // the headlight bulb
                     drive.tap(px < viewW / 2f ? -1 : 1);
                     return;
                 }
                 if (phase != Phase.RUN || introTime < INTRO_TIME) return;
                 if (pranks.target != null) { // stopped in front of a prank: any tap does it
-                    pranks.doIt();
+                    pranks.doIt(px, py);
                     return;
                 }
                 if (backAllowed() && inside(backRect(), px, py)) {
@@ -523,6 +637,10 @@ final class Game {
                     fx.dust(x + 6, GROUND, 3);
                 }
                 break;
+            case DEV:
+                if (devMenu.onDown(this, px, py)) return;
+                sounds.add(S_BUTTON);
+                break;
             case END:
                 if (endPanelTime > 1.0f && inside(buttonRect(), px, py)) nextChapter();
                 break;
@@ -535,12 +653,14 @@ final class Game {
     }
 
     void onUp(float px, float py) {
+        if (exit.freezing()) return;
         bonuses.onUp(px, py);
         if (inStage()) stage.onUp(px, py);
         onUp();
     }
 
     void onMove(float px, float py) {
+        if (exit.freezing()) return;
         bonuses.onMove(px, py);
         if (inStage()) stage.onMove(px, py);
     }
@@ -554,7 +674,13 @@ final class Game {
     // ------------------------------------------------------------------ update
 
     void update(float dt) {
+        exit.tick(dt);
+        if (exit.freezing()) return; // the exit confirm (and its short grace) stops the whole game
         time += dt;
+        if (transition.active()) { // the game waits while the screen changes
+            transition.update(dt);
+            return;
+        }
         shake = Math.max(0, shake - dt);
         squash = Math.max(0, squash - dt);
         flash = Math.max(0, flash - dt);
@@ -568,6 +694,10 @@ final class Game {
             titleScroll += RUN * dt;
             walkAnim += dt;
             pickTime += dt;
+        } else if (mode == Mode.PLAY && devReturn && phase == Phase.RUN && stage == null) { // back to the validation menu
+            devReturn = false;
+            reset();
+            mode = Mode.DEV;
         } else if (mode == Mode.PLAY) {
             weather.update(dt);
             chapterSign = Math.max(0, chapterSign - dt);
@@ -605,10 +735,7 @@ final class Game {
 
     float engineRate() {
         if (inStage()) return stage.engineRate();
-        if (phase == Phase.DRIVE && drive != null) {
-            float k = drive.speed / drive.boostSpeed;
-            return drive.kind == Drive.PLANE ? 1.0f + 0.7f * k : 0.7f + 0.9f * k;
-        }
+        if (phase == Phase.DRIVE && drive != null) return drive.engineRate(); // the motorbike has its own higher pitch
         return 0.8f + Math.min(1f, truckV / 300f) * 0.6f;
     }
 
@@ -664,7 +791,6 @@ final class Game {
         if (speed < 0 && bumpTime <= 0) x = Math.max(x, backLimit());
         walkingBack = speed < 0 && bumpTime <= 0;
         if (mischief() && bumpTime <= 0) pranks.lookAhead();
-        pranks.waitTarget(dt);
         if (speed > 0) pranks.ride(speed * dt);
         if (speed != 0) {
             walkAnim += dt * Math.abs(speed) / RUN;
@@ -1109,7 +1235,6 @@ final class Game {
         if (drive.result == Drive.R_AIRPORT && stagesOn) { // the side view flight: up and down over cities, forests, beaches
             courseStart += courseSpan * drive.progress();
             courseSpan = (1 - courseStart) * 0.6f;
-            drive = null;
             flew = true;
             vehicleTalk();
             stage(bonuses.rnd.nextInt(10) < 4 ? Stages.HELICOPTER : Stages.FLIGHT, () -> {
@@ -1146,11 +1271,11 @@ final class Game {
     private void loseRide() {
         boolean wasFusca = drive.kind == Drive.FUSCA;
         policeStops++;
-        drive = null;
         if (stagesOn) { // the fine as a scene: everybody gets out, the tow truck takes the car away
-            stage(wasFusca ? Stages.FINE_FUSCA : Stages.FINE, () -> onFoot(wasFusca));
+            stage(wasFusca ? Stages.FINE_FUSCA : Stages.FINE, "VAMOS A PÉ!", () -> onFoot(wasFusca));
             return;
         }
+        drive = null;
         onFoot(wasFusca);
     }
 
@@ -1203,9 +1328,10 @@ final class Game {
             bossDone = true;
             speech.clear();
             speech.say(0, "OLHA QUEM ESTÁ NO PORTÃO!", 1.4f);
-            stage(Stages.BOSS, () -> startEnding(byTruck));
+            stage(Stages.BOSS, "PORTÃO ABERTO!", () -> startEnding(byTruck));
             return;
         }
+        if (bonuses.lunch(() -> startEnding(byTruck))) return; // lunch at the school, after the boss in the last phase
         phase = Phase.ENDING;
         endTime = 0;
         kidOffset = 0;
@@ -1226,6 +1352,7 @@ final class Game {
             fx.particle(P_HEART, kidX() + 4, GROUND - 34, 0, -16, 1.6f, 0);
             fx.particle(P_HEART, x + 4, GROUND - 46, 0, -16, 1.6f, 0);
         }
+        if (endTime >= END_PANEL_AT && !hasNextChapter() && bonuses.dinner(() -> phase = Phase.ENDING)) return; // dinner at home with the family
         if (endTime >= END_PANEL_AT) {
             chapterWon();
             mode = Mode.END;

@@ -1,11 +1,9 @@
 package com.g12k.papai;
 
-import java.util.List;
-import java.util.Random;
-
 /**
- * One of the 5 phases of the journey to school. Every time a phase is played it draws two adventures on foot from the
- * whole pool (never the ones just played), a weather and gets a bit harder than the one before. No Android classes.
+ * One of the 5 phases of the journey to school. Each phase is always the same story, in the same order (a small child
+ * needs to know what comes next): its two adventures on foot, its weather and its famous places. Only the bonus
+ * screens are drawn at random. Each phase is a bit harder than the one before. No Android classes.
  */
 final class Chapter {
     static final int COUNT = 5;
@@ -15,59 +13,49 @@ final class Chapter {
     /** The two special stages on the way on foot: the first near the park, the second in the last neighborhood. */
     final int first, second;
     final int weather;
+    /** The famous places far behind the houses, in this order. */
+    final int[] landmarks;
     /** 1 in the first phase, up to 2 in the last: more traffic, more obstacles. */
     final float difficulty;
     /** The last phase: the boss is waiting at the school gate. */
     final boolean boss;
 
-    private Chapter(int number, int first, int second, int weather) {
+    private Chapter(int number, String name, int first, int second, int weather, int... landmarks) {
         this.number = number;
+        this.name = name;
         this.first = first;
         this.second = second;
         this.weather = weather;
+        this.landmarks = landmarks;
         this.difficulty = 1f + (number - 1) * 0.25f;
         this.boss = number == COUNT;
-        this.name = boss ? "O GRANDE DESAFIO" : name(first);
     }
 
-    /** The phase is named after its first adventure. */
-    static String name(int stage) {
-        switch (stage) {
-            case Stages.BOTTLE: return "A HORA DO LANCHE";
-            case Stages.TAXI: return "O PEQUENO TAXISTA";
-            case Stages.POLICE_CAR: return "A PATRULHA";
-            case Stages.FARM_RIDE: return "A FAZENDA";
-            case Stages.CITY_RIDE: return "A CIDADE";
-            case Stages.BRIDGE: return "A PONTE DO RIO";
-            case Stages.MONSTERS: return "A INVASÃO DOS MONSTROS";
-            case Stages.BOAT: return "O MAR";
-            case Stages.DIVE: return "O FUNDO DO MAR";
-            case Stages.SPACE: return "VIAGEM AO ESPAÇO";
-            case Stages.MOON: return "PASSEIO NA LUA";
-            default: return "A AVENTURA";
+    /** Phase `number` (clamped to 1..5). */
+    static Chapter of(int number) {
+        switch (Math.max(1, Math.min(COUNT, number))) {
+            case 1:
+                return new Chapter(1, "O BAIRRO", Stages.BOTTLE, Stages.TAXI, Weather.DAY,
+                        Landmarks.CHRIST_REDEEMER, Landmarks.NEW_YORK_SKYLINE, Landmarks.EIFFEL_TOWER, Landmarks.BIG_BEN);
+            case 2:
+                return new Chapter(2, "A FAZENDA", Stages.FARM_RIDE, Stages.BRIDGE, Weather.SUNSET,
+                        Landmarks.WINDMILLS_HOLLAND, Landmarks.LEANING_TOWER_PISA, Landmarks.COLOSSEUM, Landmarks.MOUNT_FUJI);
+            case 3:
+                return new Chapter(3, "A PRAIA", Stages.BOAT, Stages.DIVE, Weather.DAY,
+                        Landmarks.STATUE_OF_LIBERTY, Landmarks.SYDNEY_OPERA, Landmarks.GOLDEN_GATE, Landmarks.SAGRADA_FAMILIA);
+            case 4:
+                return new Chapter(4, "CIDADE GRANDE", Stages.CITY_RIDE, Stages.MONSTERS, Weather.NIGHT,
+                        Landmarks.NEW_YORK_SKYLINE, Landmarks.ARC_DE_TRIOMPHE, Landmarks.TAJ_MAHAL, Landmarks.BIG_BEN);
+            default:
+                return new Chapter(5, "O ESPAÇO", Stages.SPACE, Stages.MOON, Weather.SNOW,
+                        Landmarks.PYRAMIDS, Landmarks.GREAT_WALL, Landmarks.EIFFEL_TOWER, Landmarks.CHRIST_REDEEMER);
         }
     }
 
-    /**
-     * Phase `number` (1..5). `recent` are the adventures played lately (oldest first): they are avoided, so phase after
-     * phase the child sees new things. The two picks are added to `recent`.
-     */
-    static Chapter make(int number, Random rnd, List<Integer> recent) {
-        int n = Math.max(1, Math.min(COUNT, number));
-        int first = pick(rnd, recent, -1), second = pick(rnd, recent, first);
-        recent.add(first);
-        recent.add(second);
-        while (recent.size() > Stages.ON_FOOT.length - 3) recent.remove(0);
-        return new Chapter(n, first, second, Weather.random(rnd, n));
-    }
-
-    private static int pick(Random rnd, List<Integer> recent, int not) {
-        int[] pool = Stages.ON_FOOT;
-        for (int tries = 0; tries < 40; tries++) {
-            int k = pool[rnd.nextInt(pool.length)];
-            if (k != not && !recent.contains(k)) return k;
-        }
-        for (int k : pool) if (k != not) return k;
-        return pool[0];
+    /** What the phase shows, in order, for the validation menu of the dev build. */
+    String[] plan() {
+        return new String[]{"ROTINA EM CASA: BÔNUS", "CORRIDA NO BAIRRO", "QUEBRA-CABEÇA: BÔNUS", Stages.label(first),
+                "TRAVESSIA", "LETRAS OU IDIOMA: BÔNUS", "CARRO, AVIÃO OU JIPE", Stages.label(second), "MATEMÁTICA: BÔNUS",
+                boss ? "O VILÃO NO PORTÃO" : "CHEGADA NA ESCOLA"};
     }
 }

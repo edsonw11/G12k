@@ -4,101 +4,106 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Feed the pets: a dog, a cat, or both. Each pet has a food bowl and a water bowl.
- * Drag the food bag onto a food bowl: it pours in 3 steps. Drag the water bottle onto a water bowl: one drop fills it.
- * When a pet has food and water, it eats, with a sound and hearts.
+ * Feed the dog while the cat drinks its milk. The dog sits and looks at its empty bowl. Drag the food bag over the dog's
+ * bowls: it pours in 3 steps. Drag the water bottle over them: one pour fills the water bowl. Then the dog eats (the cat
+ * drinks), and the last step is a tap on the dog: the boy pets it and it jumps and barks.
+ * The boy does it himself: the bag is in his right hand and the bottle in his left hand. When the child drags one of
+ * them he walks along, then tips it over the bowl. The drop area is the whole space around the dog and its bowls.
  * Rules only, no Android classes. The drawing lives in FeedPetsBonusView.
  */
 final class FeedPetsBonus extends Bonus {
-    static final int DOG = 0, CAT = 1, BOTH = 2;
     static final int FOOD_STEPS = 3;
-    static final float EAT_TIME = 1.6f;
-    static final float BOWL_Y = 146f;
-    static final float PET_BOTTOM = 136f;
-    static final float BOWL_OFFSET = 16f; // a pet's food bowl is this far left of it, its water bowl this far right
-    static final float BOWL_HIT = 18f;    // an item dropped this close (each axis) to a bowl center lands in it
-    static final float ITEM_HIT = 20f;    // an item is grabbed this close (each axis) to its center
-    static final float ZONE_LEFT = 6f;
-    static final float SHAKE = 0.4f;      // seconds an item shakes after a wrong drop
+    static final int STEPS = FOOD_STEPS + 3;  // 3 pours, the water, the meal, the petting
+    static final float EAT_TIME = 2.4f, PET_TIME = 1.8f, PERK_TIME = 0.6f;
+    static final float BOWL_Y = 154f, DOG_FEET = 146f;
+    static final float BOWL_OFFSET = 20f;     // the food bowl is this far left of the dog, the water bowl this far right
+    static final float DROP_PAD = 34f;        // the drop area reaches this far beyond the two bowls, sideways
+    static final float DROP_TOP = 62f, DROP_BELOW = 26f; // and from this high above the floor bowls to this far below
+    static final float ITEM_HIT = 20f;        // an item is grabbed this close (each axis) to its center
+    static final float DOG_HIT_X = 36f, DOG_TOP = 72f, DOG_BOTTOM = 156f; // the area of a tap on the dog
+    static final float BOY_FEET = 170f, BOY_H = 100f; // see BoyArt.figure
+    static final float BOY_HOME_X = 38f, BOY_MIN_X = 28f, BOY_SPEED = 240f;
+    static final float BAG_DX = 27f, BOTTLE_DX = -27f, HAND_Y = 132f; // what he holds, relative to the middle of the boy
+    static final float POUR_TIME = 0.8f;      // seconds the bag or the bottle stays over the bowl while it pours
+    static final float SHAKE = 0.4f;          // seconds an item shakes after a wrong drop
+    static final float HOME_AFTER = 0.5f;     // the boy walks back home this long after pouring
     static final int NONE = -1, BAG = 0, BOTTLE = 1;
 
-    final int pets;
-    final int[] kind;      // DOG or CAT for each pet
-    final float[] petX;    // center x of each pet
-    final int[] food;      // pours so far, 0 to FOOD_STEPS
-    final boolean[] water, eaten;
-    final float[] eatT;    // seconds left in the eating animation
-    final float bagHomeX, bagHomeY, bottleHomeX, bottleHomeY;
+    final float dogX, catX, milkX;
+    int food;                                  // pours so far, 0 to FOOD_STEPS
+    boolean water, eaten, petted;
+    float eatT, petT, perkT, wordT, catT;     // seconds left of the meal, the petting, an ear perk, the DOG PERRO word, the cat lapping
+    float boyX = BOY_HOME_X, walk;             // the boy's middle x, and a phase that grows while he walks
     float bagX, bagY, bottleX, bottleY;
+    int pouring = NONE;                        // BAG or BOTTLE while it is over a bowl
+    float pourT, homeT;
+    boolean walking;
     float bagShake, bottleShake;
     final List<float[]> hearts = new ArrayList<>(); // x, y, life
-    private final String heading;
-    private int held = NONE;
+    int held = NONE;
     private float grabX, grabY;
 
     FeedPetsBonus(Game game, long seed) {
         super(game, seed);
-        int mode = rnd.nextInt(3);
-        pets = mode == BOTH ? 2 : 1;
-        kind = mode == BOTH ? new int[]{DOG, CAT} : new int[]{mode};
-        heading = mode == DOG ? "DAR COMIDA PARA O CACHORRO" : mode == CAT ? "DAR COMIDA PARA O GATO" : "DAR COMIDA PARA OS DOIS";
-        food = new int[pets];
-        water = new boolean[pets];
-        eaten = new boolean[pets];
-        eatT = new float[pets];
-        petX = new float[pets];
-        float zoneW = viewW - 48f - ZONE_LEFT;
-        for (int p = 0; p < pets; p++) petX[p] = ZONE_LEFT + zoneW * (2 * p + 1) / (2 * pets);
-        bagHomeX = viewW - 36f;
-        bagHomeY = 104f;
-        bottleHomeX = viewW - 36f;
-        bottleHomeY = 146f;
-        bagX = bagHomeX;
-        bagY = bagHomeY;
-        bottleX = bottleHomeX;
-        bottleY = bottleHomeY;
+        dogX = 142f + (viewW - 240f) * 0.6f;
+        catX = Math.max(dogX + 52f, viewW - 60f);
+        milkX = Math.min(catX + 22f, viewW - 14f);
+        bagX = bagHomeX();
+        bagY = HAND_Y;
+        bottleX = bottleHomeX();
+        bottleY = HAND_Y;
     }
 
     @Override
     String title() {
-        return heading;
+        return "DAR COMIDA PARA O CACHORRO";
     }
 
-    /** Each pet has 5 steps: 3 pours, the water and the meal. */
+    /** Where the bag rests: in his right hand. */
+    float bagHomeX() {
+        return boyX + BAG_DX;
+    }
+
+    /** Where the bottle rests: in his left hand. */
+    float bottleHomeX() {
+        return boyX + BOTTLE_DX;
+    }
+
+    float foodX() {
+        return dogX - BOWL_OFFSET;
+    }
+
+    float waterX() {
+        return dogX + BOWL_OFFSET;
+    }
+
+    /** Never 1 before the last step, the petting. */
     @Override
     float progress() {
-        return units() / (float) ((FOOD_STEPS + 2) * pets);
+        float p = units() / (float) STEPS;
+        return petted ? 1f : Math.min(0.99f, p);
     }
 
     int units() {
-        int n = 0;
-        for (int p = 0; p < pets; p++) {
-            n += food[p];
-            if (water[p]) n++;
-            if (eaten[p]) n++;
-        }
-        return n;
+        return food + (water ? 1 : 0) + (eaten ? 1 : 0) + (petted ? 1 : 0);
     }
 
-    /** Bowl index: 0 to pets-1 are the food bowls, pets to 2*pets-1 are the water bowls. */
-    float bowlX(int b) {
-        return b < pets ? petX[b] - BOWL_OFFSET : petX[b - pets] + BOWL_OFFSET;
+    boolean fed() {
+        return eaten;
     }
 
-    /** The bowl under a point (within BOWL_HIT on each axis), nearest first, or -1. */
-    int bowlAt(float x, float y) {
-        int best = -1;
-        float bestD = Float.MAX_VALUE;
-        for (int b = 0; b < 2 * pets; b++) {
-            float dx = Math.abs(x - bowlX(b)), dy = Math.abs(y - BOWL_Y);
-            if (dx > BOWL_HIT || dy > BOWL_HIT) continue;
-            float d = dx * dx + dy * dy;
-            if (d < bestD) {
-                bestD = d;
-                best = b;
-            }
-        }
-        return best;
+    /** The dog may be petted when it has eaten and finished its meal. */
+    boolean petReady() {
+        return eaten && eatT <= 0 && !petted;
+    }
+
+    /** The big forgiving drop area around the dog and both bowls: anywhere inside counts. */
+    boolean inDropArea(float x, float y) {
+        return x >= foodX() - DROP_PAD && x <= waterX() + DROP_PAD && y >= DROP_TOP && y <= BOWL_Y + DROP_BELOW;
+    }
+
+    boolean onDog(float x, float y) {
+        return Math.abs(x - dogX) <= DOG_HIT_X && y >= DOG_TOP && y <= DOG_BOTTOM;
     }
 
     boolean near(float cx, float cy, float x, float y) {
@@ -106,26 +111,41 @@ final class FeedPetsBonus extends Bonus {
     }
 
     boolean foodLeft() {
-        for (int p = 0; p < pets; p++) if (food[p] < FOOD_STEPS) return true;
-        return false;
+        return food < FOOD_STEPS;
     }
 
     boolean waterLeft() {
-        for (int p = 0; p < pets; p++) if (!water[p]) return true;
-        return false;
+        return !water;
     }
 
     @Override
     void onDown(float x, float y) {
-        if (held != NONE) return;
-        if (near(bottleX, bottleY, x, y)) {
+        if (held != NONE || pouring != NONE) return;
+        if (!eaten && near(bottleX, bottleY, x, y)) {
             held = BOTTLE;
             grabX = bottleX - x;
             grabY = bottleY - y;
-        } else if (near(bagX, bagY, x, y)) {
+        } else if (!eaten && near(bagX, bagY, x, y)) {
             held = BAG;
             grabX = bagX - x;
             grabY = bagY - y;
+        } else if (onDog(x, y)) {
+            tapDog();
+        }
+    }
+
+    /** A tap on the dog: the last step when it has eaten (it jumps and barks: the view animates it from doneTime), a perked ear and a soft whine before that. */
+    private void tapDog() {
+        if (petReady()) {
+            petted = true;
+            petT = PET_TIME;
+            sound(Game.S_TALK_LO);
+            sound(Game.S_TALK_HI);
+            for (int k = 0; k < 4; k++) hearts.add(new float[]{dogX - 14 + k * 9, DOG_FEET - 70 - (k % 2) * 6, 1.4f});
+            progressed();
+        } else if (!eaten) {
+            perkT = PERK_TIME;
+            sound(Game.S_TALK_HI);
         }
     }
 
@@ -155,68 +175,129 @@ final class FeedPetsBonus extends Bonus {
         if (units() > before) progressed();
     }
 
-    /** The bag pours into a food bowl that is not full. Anything else: a soft boing, and the bag goes back. */
+    /** The bag pours into the food bowl when it is dropped anywhere over the bowl area. Anything else: a soft boing, and it goes back to his hand. */
     private void dropBag() {
-        int b = bowlAt(bagX, bagY);
-        bagX = bagHomeX;
-        bagY = bagHomeY;
-        if (b < 0 || b >= pets || food[b] >= FOOD_STEPS) {
+        if (!inDropArea(bagX, bagY) || food >= FOOD_STEPS) {
+            bagX = bagHomeX();
+            bagY = HAND_Y;
             bagShake = SHAKE;
             sound(Game.S_BOING);
             return;
         }
-        food[b]++;
-        sound(food[b] == FOOD_STEPS ? Game.S_FRUIT : Game.S_WHOOSH);
-        checkEat(b);
+        food++;
+        startPour(BAG);
+        sound(food == FOOD_STEPS ? Game.S_FRUIT : Game.S_WHOOSH);
+        checkEat();
     }
 
-    /** The bottle fills a water bowl that is empty. Anything else: a soft boing, and the bottle goes back. */
+    /** The bottle fills the water bowl when it is dropped anywhere over the bowl area and the bowl is empty. */
     private void dropBottle() {
-        int b = bowlAt(bottleX, bottleY);
-        bottleX = bottleHomeX;
-        bottleY = bottleHomeY;
-        if (b < pets || water[b - pets]) {
+        if (!inDropArea(bottleX, bottleY) || water) {
+            bottleX = bottleHomeX();
+            bottleY = HAND_Y;
             bottleShake = SHAKE;
             sound(Game.S_BOING);
             return;
         }
-        water[b - pets] = true;
+        water = true;
+        startPour(BOTTLE);
         sound(Game.S_COIN);
-        checkEat(b - pets);
+        checkEat();
     }
 
-    private void checkEat(int p) {
-        if (eaten[p] || food[p] < FOOD_STEPS || !water[p]) return;
-        eaten[p] = true;
-        eatT[p] = EAT_TIME;
-        sound(kind[p] == DOG ? Game.S_TALK_LO : Game.S_MEOW);
-        for (int k = 0; k < 3; k++) hearts.add(new float[]{petX[p] - 6 + k * 6, PET_BOTTOM - 34 - k * 3, 1.2f});
+    /** The item stays tipped over its bowl for a moment while it pours, and the boy stands beside it. */
+    private void startPour(int item) {
+        pouring = item;
+        pourT = POUR_TIME;
+        if (item == BAG) {
+            bagX = foodX() - 10;
+            bagY = BOWL_Y - 34;
+        } else {
+            bottleX = waterX() + 14;
+            bottleY = BOWL_Y - 34;
+        }
     }
 
-    /** One small step for the child: one pour, or one water fill. */
+    private void checkEat() {
+        if (eaten || food < FOOD_STEPS || !water) return;
+        eaten = true;
+        eatT = EAT_TIME;
+        wordT = EAT_TIME + 1.2f;
+        catT = EAT_TIME + 0.6f;
+        sound(Game.S_TALK_LO);
+        sound(Game.S_MEOW);
+        say("en", "DOG");
+        say("es", "PERRO");
+        for (int k = 0; k < 3; k++) hearts.add(new float[]{dogX - 8 + k * 8, DOG_FEET - 66 - k * 3, 1.3f});
+    }
+
+    /** One small step, only when autoHelp is on (the tests): in the game the child does the feeding, help() only waits for the hint. */
     @Override
     void help() {
-        for (int p = 0; p < pets; p++) {
-            if (food[p] < FOOD_STEPS) {
-                food[p]++;
-                sound(food[p] == FOOD_STEPS ? Game.S_FRUIT : Game.S_WHOOSH);
-                checkEat(p);
-                return;
-            }
+        if (!autoHelp) return;
+        if (food < FOOD_STEPS) {
+            food++;
+            sound(food == FOOD_STEPS ? Game.S_FRUIT : Game.S_WHOOSH);
+            checkEat();
+        } else if (!water) {
+            water = true;
+            sound(Game.S_COIN);
+            checkEat();
+        } else if (petReady()) {
+            tapDog();
         }
-        for (int p = 0; p < pets; p++) {
-            if (!water[p]) {
-                water[p] = true;
-                sound(Game.S_COIN);
-                checkEat(p);
-                return;
+    }
+
+    /** The boy walks along with what the child drags (or pours), then waits, then goes home. After the meal he goes to pet the dog. */
+    private void moveBoy(float dt) {
+        int active = held != NONE ? held : pouring;
+        float target = boyX;
+        if (active == BAG) target = bagX - BAG_DX;
+        else if (active == BOTTLE) target = bottleX - BOTTLE_DX;
+        float speed = BOY_SPEED;
+        if (active == NONE) {
+            if (eaten) {
+                target = dogX - 48f;
+            } else {
+                homeT += dt;
+                if (homeT > HOME_AFTER) {
+                    target = BOY_HOME_X;
+                    speed = BOY_SPEED * 0.5f;
+                }
             }
+        } else {
+            homeT = 0;
+        }
+        target = Math.max(BOY_MIN_X, Math.min(viewW - BOY_MIN_X, target));
+        float step = Math.min(Math.abs(target - boyX), speed * dt);
+        walking = step > 0.01f;
+        if (walking) walk += dt;
+        boyX += Math.signum(target - boyX) * step;
+        if (active != BAG) {
+            bagX = bagHomeX();
+            bagY = HAND_Y;
+        }
+        if (active != BOTTLE) {
+            bottleX = bottleHomeX();
+            bottleY = HAND_Y;
         }
     }
 
     @Override
     void tick(float dt) {
-        for (int p = 0; p < pets; p++) eatT[p] = Math.max(0, eatT[p] - dt);
+        if (pouring != NONE) {
+            pourT -= dt;
+            if (pourT <= 0) {
+                pourT = 0;
+                pouring = NONE;
+            }
+        }
+        moveBoy(dt);
+        eatT = Math.max(0, eatT - dt);
+        petT = Math.max(0, petT - dt);
+        perkT = Math.max(0, perkT - dt);
+        wordT = Math.max(0, wordT - dt);
+        catT = Math.max(0, catT - dt);
         bagShake = Math.max(0, bagShake - dt);
         bottleShake = Math.max(0, bottleShake - dt);
         for (int i = hearts.size() - 1; i >= 0; i--) {

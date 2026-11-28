@@ -359,4 +359,72 @@ final class MoonArt {
         px.rect(c, x - 2, y, 4, 6, Pix.OUTLINE);
         px.rect(c, x - 1, y, 2, 5, color);
     }
+
+    /** A trampoline pad on a crater rim: a round springy cushion with a bright top; squash 1 is fully pressed. */
+    static void pad(Canvas c, Pix px, float x, float gy, float squash, float t) {
+        float sq = squash * 2.5f;
+        float glow = 0.5f + 0.5f * (float) Math.sin(t * 6 + x);
+        px.rect(c, x - 5, gy - 3 + sq, 2, 3 - sq, Pix.OUTLINE);
+        px.rect(c, x + 3, gy - 3 + sq, 2, 3 - sq, Pix.OUTLINE);
+        px.oval(c, x, gy - 4 + sq, 9, 4 - sq * 0.4f, Pix.OUTLINE);
+        px.oval(c, x, gy - 4 + sq, 8, 3 - sq * 0.4f, 0xFFE0402F);
+        px.oval(c, x, gy - 5 + sq, 6, 1.5f, glow > 0.5f ? 0xFFFFD23F : 0xFFFFA63F);
+        px.rect(c, x - 3, gy - 6 + sq, 2, 1, 0xFFFFFFFF);
+    }
+
+    /** The racing alien, full body, running (frame by t) or cheering when still: x center, gy ground line. */
+    static void alienRunner(Canvas c, Pix px, float x, float gy, float t, boolean running, boolean cheer) {
+        float hop = running ? Math.abs((float) Math.sin(t * 14)) * 3 : 0;
+        float by = gy - hop;
+        float leg = running ? (float) Math.sin(t * 14) * 3 : 0;
+        px.rect(c, x - 4 - leg, by - 4, 3, 5, Pix.OUTLINE);
+        px.rect(c, x + 1 + leg, by - 4, 3, 5, Pix.OUTLINE);
+        px.rect(c, x - 3 - leg, by - 4, 2, 4, 0xFF5BB845);
+        px.rect(c, x + 1 + leg, by - 4, 2, 4, 0xFF5BB845);
+        px.ball(c, x, by - 9, 5, 0xFFB03AE0);
+        px.ball(c, x, by - 10, 4, 0xFFD27CF0);
+        float hy = by - 18;
+        px.line(c, x - 3, hy - 5, x - 5, hy - 10, 1, Pix.OUTLINE);
+        px.line(c, x + 3, hy - 5, x + 5, hy - 10, 1, Pix.OUTLINE);
+        px.ball(c, x - 5, hy - 10, 1.5f, 0xFFFFD23F);
+        px.ball(c, x + 5, hy - 10, 1.5f, 0xFFFFD23F);
+        px.ball(c, x, hy, 7, 0xFF7CDB5E);
+        px.oval(c, x - 3, hy - 1, 2.2f, 3, 0xFFFFFFFF);
+        px.oval(c, x + 3, hy - 1, 2.2f, 3, 0xFFFFFFFF);
+        px.rect(c, x - 2, hy - 1, 1, 2, Pix.OUTLINE);
+        px.rect(c, x + 4, hy - 1, 1, 2, Pix.OUTLINE);
+        px.rect(c, x - 2, hy + 3, 4, 1, 0xFFB03A2E);
+        float arm = cheer ? -6 + (float) Math.sin(t * 12) * 2 : (running ? (float) Math.cos(t * 14) * 3 : 0);
+        px.ball(c, x + 7, by - 9 + arm, 2, 0xFF7CDB5E);
+        px.ball(c, x - 7, by - 9 - arm * (cheer ? 1 : 1), 2, 0xFF7CDB5E);
+    }
+
+    /** A finish line: two poles with a checkered banner. */
+    static void finishLine(Canvas c, Pix px, float x, float gy, float t) {
+        px.rect(c, x - 13, gy - 34, 2, 36, Pix.OUTLINE);
+        px.rect(c, x + 11, gy - 34, 2, 36, Pix.OUTLINE);
+        px.rect(c, x - 12, gy - 33, 1, 35, 0xFFE8ECF4);
+        px.rect(c, x + 12, gy - 33, 1, 35, 0xFFE8ECF4);
+        px.rect(c, x - 12, gy - 35, 25, 8, Pix.OUTLINE);
+        for (int i = 0; i < 12; i++) {
+            float wy = (float) Math.sin(t * 5 + i) * 0.5f;
+            px.rect(c, x - 11 + i * 2, gy - 34 + wy, 2, 3, i % 2 == 0 ? 0xFFFFFFFF : 0xFF22252E);
+            px.rect(c, x - 11 + i * 2, gy - 31 + wy, 2, 3, i % 2 == 0 ? 0xFF22252E : 0xFFFFFFFF);
+        }
+    }
+
+    /** The giant crystal of the cave: tall, glowing, with a bright twinkle. */
+    static void bigCrystal(Canvas c, Pix px, float x, float gy, float t) {
+        float g = 0.5f + 0.5f * (float) Math.sin(t * 4);
+        px.circle(c, x, gy - 14, 18 + g * 3, 0x33FF8AF0);
+        px.poly(c, Pix.OUTLINE, x - 13, gy + 1, x - 11, gy - 14, x - 5, gy - 28, x, gy - 40, x + 6, gy - 26, x + 11, gy - 12, x + 13, gy + 1);
+        px.poly(c, 0xFFE05AE8, x - 11, gy, x - 9, gy - 13, x - 4, gy - 27, x, gy - 37, x + 4, gy - 25, x + 9, gy - 11, x + 11, gy);
+        px.poly(c, 0xFFF59AF5, x, gy - 37, x + 4, gy - 25, x + 9, gy - 11, x + 11, gy, x + 1, gy);
+        px.rect(c, x - 6, gy - 24, 2, 12, 0xFFFFFFFF);
+        px.rect(c, x - 7, gy - 8, 2, 4, 0xFFFFFFFF);
+        if (g > 0.4f) {
+            px.rect(c, x + 2, gy - 34, 1, 5, 0xFFFFFFFF);
+            px.rect(c, x, gy - 32, 5, 1, 0xFFFFFFFF);
+        }
+    }
 }

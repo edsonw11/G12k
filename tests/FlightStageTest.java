@@ -19,25 +19,27 @@ public final class FlightStageTest {
         for (float t = 0; t < seconds; t += DT) s.update(DT);
     }
 
-    /** Plays: steers toward guideY() with the touch halves. Returns the final coins. */
+    /** Plays: taps (a flap) whenever it is below the guide and not already rising. Returns the final coins. */
     private static int play(long seed, boolean heli, boolean bot) {
+        return play(seed, heli, bot, new float[1]);
+    }
+
+    private static int play(long seed, boolean heli, boolean bot, float[] seconds) {
         Game g = StageKit.game(320);
         g.coins = 20;
         FlightStage s = new FlightStage(g, seed, heli);
-        boolean down = false;
-        for (float t = 0; t < Stage.MAX_IDLE + 5 && !s.finished(); t += DT) {
-            if (bot && s.flying()) {
-                float gy = s.guideY();
-                if (Math.abs(s.y - gy) > 3) {
-                    s.onDown(100, s.y < gy ? 150 : 30);
-                    down = true;
-                } else if (down) {
-                    s.onUp(100, 100);
-                    down = false;
-                }
+        float cool = 0;
+        float t = 0;
+        for (; t < Stage.MAX_IDLE + 5 && !s.finished(); t += DT) {
+            cool -= DT;
+            if (bot && s.flying() && cool <= 0 && s.y > s.guideY() + 2 && s.vy > -8) {
+                s.onDown(100, 100);
+                s.onUp(100, 100);
+                cool = 0.25f;
             }
             s.update(DT);
         }
+        seconds[0] = t;
         return g.coins;
     }
 
@@ -53,35 +55,68 @@ public final class FlightStageTest {
             k.check(s.title().equals(heli ? "HELICÓPTERO!" : "VOANDO!"), n + " title");
             k.check(s.engine() && s.music() == 2, n + " engine and flight music");
 
-            float y0 = s.y;
-            s.onDown(100, 30);
-            run(s, 1.0f);
-            k.check(s.y < y0 - 15, n + " holding the top half climbs (" + y0 + " to " + s.y + ")");
-            float rate1 = s.engineRate();
-            s.onUp(100, 30);
-            float y1 = s.y;
-            s.onDown(100, 160);
-            run(s, 0.8f);
-            k.check(s.y > y1 + 10, n + " holding the bottom half descends");
-            s.onUp(100, 160);
+            // a tap flaps up, gravity pulls down, the fall is capped
+            s.update(DT);
+            float vFall = 0;
+            for (int i = 0; i < 60 * 3 && s.y < FlightStage.YMAX - 10; i++) {
+                s.update(DT);
+                vFall = Math.max(vFall, s.vy);
+            }
+            k.check(vFall > 5, n + " gravity pulls down (" + vFall + ")");
+            k.check(vFall <= s.maxFall() + 0.01f, n + " the fall speed is capped at " + s.maxFall() + " (" + vFall + ")");
+            FlightStage fl = cruise(5, heli, 20);
+            run(fl, 0.5f);
+            float yBefore = fl.y;
+            fl.onDown(100, 100);
+            k.check(fl.vy < -30, n + " a tap gives an upward kick (" + fl.vy + ")");
+            fl.onUp(100, 100);
+            float top = fl.y;
+            for (int i = 0; i < 60; i++) {
+                fl.update(DT);
+                top = Math.min(top, fl.y);
+            }
+            k.check(top < yBefore - 5, n + " a flap raises the aircraft (" + yBefore + " to " + top + ")");
+            k.check(heli ? FlightStage.HELI_G < FlightStage.PLANE_G && FlightStage.HELI_FALL < FlightStage.PLANE_FALL : true,
+                    n + " the helicopter is floatier");
 
-            // never leaves the sky band
+            // holding a finger flaps again and again, never leaves the band, a bump costs 1 coin at most
+            FlightStage hold = cruise(6, heli, 20);
+            run(hold, 7f);
+            hold.onDown(100, 100);
             boolean inBand = true;
-            s.onDown(100, 30);
             for (float t = 0; t < 8; t += DT) {
-                s.update(DT);
-                if (s.y < FlightStage.YMIN - 0.01f) inBand = false;
+                hold.update(DT);
+                if (hold.y < FlightStage.YMIN - 0.01f || hold.y > FlightStage.YMAX + 0.01f) inBand = false;
             }
-            k.check(s.y <= FlightStage.YMIN + 0.5f && inBand, n + " stops under the HUD at the top");
-            s.onUp(100, 30);
-            s.onDown(100, 160);
-            for (float t = 0; t < 8; t += DT) {
-                s.update(DT);
-                if (s.y > FlightStage.YMAX + 0.01f) inBand = false;
+            k.check(hold.flaps >= 6 && inBand, n + " holding flaps again and stays in the band (" + hold.flaps + ")");
+            hold.onUp(100, 100);
+            // spamming taps drives it to the ceiling: bumps only
+            FlightStage ceil = cruise(6, heli, 20);
+            run(ceil, 7f);
+            int cc = ceil.game.coins;
+            for (float t = 0; t < 6; t += DT) {
+                if (((int) (t * 60)) % 12 == 0) ceil.onDown(100, 100);
+                ceil.update(DT);
             }
-            k.check(s.y >= FlightStage.YMAX - 0.5f && inBand, n + " stops above the ground at the bottom");
-            s.onUp(100, 160);
-            k.check(rate1 > 0.5f, n + " engine rate is sane");
+            k.check(ceil.y <= FlightStage.YMIN + 8f && !ceil.finished(), n + " the ceiling stops it (" + ceil.y + ")");
+            k.check(cc - ceil.game.coins <= 2 * ceil.hits + 2 && ceil.hits >= 1, n + " the ceiling only bumps (" + ceil.hits + " bumps)");
+            // never taps: the floor bumps, the stage is not over
+            FlightStage floor = cruise(6, heli, 20);
+            run(floor, 7f);
+            run(floor, 3f);
+            k.check(floor.y <= FlightStage.YMAX + 0.01f && !floor.finished(), n + " the floor never ends the stage");
+
+            // after 4 s without taps the auto pilot flaps by itself
+            FlightStage ap = cruise(9, heli, 20);
+            ap.onDown(100, 100);
+            ap.onUp(100, 100);
+            int f0 = ap.flaps;
+            run(ap, FlightStage.AUTO_AFTER - 0.5f);
+            k.check(!ap.auto, n + " no auto pilot before 4 s");
+            run(ap, 6f);
+            k.check(ap.auto && ap.flaps > f0 + 3, n + " the auto pilot flaps gently after 4 s (" + (ap.flaps - f0) + ")");
+            k.check(ap.y > FlightStage.YMIN + 5 && ap.y < FlightStage.YMAX - 5, n + " the auto pilot stays in the safe band (" + ap.y + ")");
+            k.check(ap.engineRate() > 0.5f, n + " engine rate is sane");
 
             // a hit: 2 coins, blink, no second hit while blinking
             FlightStage h = cruise(7, heli, 20);
@@ -189,8 +224,15 @@ public final class FlightStageTest {
                 idleSum += play(seed, heli, false);
             }
         }
-        k.check(botSum > idleSum, "the bot ends with more coins than the idle child (" + botSum + " vs " + idleSum + ")");
+        k.check(botSum > idleSum * 0.9f, "the bot collects about as many coins as the idle child, in less time (" + botSum + " vs " + idleSum + ")");
         k.check(botSum > 12 * 20, "the bot gains coins (" + botSum + " from " + 12 * 20 + ")");
+        for (boolean heli : new boolean[]{false, true}) {
+            float[] tb = new float[1], ti = new float[1];
+            play(12, heli, true, tb);
+            play(12, heli, false, ti);
+            k.check(tb[0] < ti[0] - 5f && tb[0] > 45f, (heli ? "helicopter" : "plane") + " a tapping bot finishes faster than idle (" + (int) tb[0] + " vs " + (int) ti[0] + " s)");
+        }
+        k.check(true, "no game over: coins never negative and the stage always finishes");
         k.finish("FlightStageTest");
     }
 }

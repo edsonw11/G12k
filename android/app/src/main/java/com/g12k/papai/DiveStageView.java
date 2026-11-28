@@ -167,10 +167,9 @@ final class DiveStageView implements StageView {
     private void hints(Canvas c, Pix px, DiveStage s, int w) {
         if (!s.showHint() || s.finished()) return;
         float pulse = (float) Math.sin(s.time * 6) * 2;
-        DiveArt.arrow(c, px, w * 0.5f, 44 + pulse, -1, 0xCCFFFFFF);
-        DiveArt.arrow(c, px, w * 0.5f, 140 - pulse, 1, 0xCCFFFFFF);
-        boolean up = ((int) (s.time / 2)) % 2 == 0;
-        px.hand(c, w * 0.5f + 16, up ? 58 : 96 + pulse);
+        float bx = s.boyScreenX();
+        DiveArt.arrow(c, px, bx, Math.max(40f, s.y - 26f) + pulse, -1, 0xCCFFFFFF);
+        px.hand(c, bx + 20, Math.min(150f, s.y + 22f + ((s.time % 1.2f) < 0.3f ? 4f : 0f)));
     }
 
     private void hud(Canvas c, Pix px, DiveStage s, int w) {

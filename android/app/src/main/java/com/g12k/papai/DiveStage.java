@@ -6,7 +6,9 @@ import java.util.List;
 
 /**
  * Scuba diving in a coral reef: the boy and his companion swim to the right under water (side view); the current carries
- * them by itself. Holding the top half of the screen swims up, the bottom half swims down. Fish schools part around the
+ * them by itself. Flappy style: every tap is one swim stroke up, the diver slowly sinks, the sink speed is capped (holding a
+ * finger strokes again and again). After IDLE_HINT seconds without a tap an auto pilot strokes gently so the diver floats
+ * around the middle of the reef. The sea surface bumps softly (1 coin), the sand is a soft rest. Fish schools part around the
  * boy, a friendly octopus squirts harmless ink (the screen gets dark for a second, 1 coin), jellyfish bounce him (1 coin,
  * a wobble), a big sea turtle gives a fast ride, a treasure chest on the sand opens with coins, clams hold pearls, starfish
  * and seahorses are coins too, air bubble rings give coins. Streams push forward, currents push up or down. A whale shark
@@ -18,6 +20,7 @@ final class DiveStage extends Stage {
     static final float BASE = 25f, SWIM = 52f, RIDE_MUL = 2.1f, RIDE_TIME = 5f, STREAM_MUL = 1.7f, PUSH = 30f;
     static final float TOP = 30f, BOTTOM = 146f, HALF = 90f;
     static final float BLINK = 1.6f, INK_TIME = 1f, IDLE_HINT = 4f;
+    static final float SINK = 55f, MAX_SINK = 28f, STROKE = 66f, HOLD_STROKE = 0.55f, AUTO_Y = 84f, AUTO_PACE = 0.9f;
     /** Thing kinds. */
     static final int FISH = 0, OCTOPUS = 1, JELLY = 2, TURTLE = 3, CHEST = 4, CLAM = 5, STARFISH = 6, SEAHORSE = 7, RING = 8,
             STREAM = 9, CURRENT = 10, SHIP = 11, KINDS = 12;
@@ -50,8 +53,10 @@ final class DiveStage extends Stage {
     final float[] compY = {80, 80};
 
     // input and flow
-    boolean touching;
-    float touchY, idle, wordTime, sharkT = -1, sharkAt;
+    boolean touching, auto;
+    int strokes, bumps;
+    float holdT, autoCool, bumpCool;
+    float idle, wordTime, sharkT = -1, sharkAt;
     String wordEn = "", wordEs = "";
     final boolean[] saidKind = new boolean[KINDS];
     boolean saidShark, saidStart, saidRide;
@@ -171,18 +176,24 @@ final class DiveStage extends Stage {
 
     // input
 
+    /** One swim stroke up (a flap). */
+    void stroke(float strength) {
+        vy = -STROKE * strength;
+        strokes++;
+        sound(Game.S_WHOOSH);
+    }
+
     @Override
     void onDown(float tx, float ty) {
         touching = true;
-        touchY = ty;
         idle = 0;
+        auto = false;
+        holdT = 0;
+        stroke(1f);
     }
 
     @Override
     void onMove(float tx, float ty) {
-        touching = true;
-        touchY = ty;
-        idle = 0;
     }
 
     @Override
@@ -191,7 +202,7 @@ final class DiveStage extends Stage {
     }
 
     boolean showHint() {
-        return time < 6 || idle > IDLE_HINT;
+        return (time < 6 || idle > IDLE_HINT);
     }
 
     // rules
@@ -199,6 +210,9 @@ final class DiveStage extends Stage {
     @Override
     void tick(float dt) {
         if (!touching) idle += dt;
+        auto = idle > IDLE_HINT;
+        autoCool = Math.max(0, autoCool - dt);
+        bumpCool = Math.max(0, bumpCool - dt);
         if (!saidStart && time > 0.4f) {
             saidStart = true;
             talk(0, "VAMOS MERGULHAR!");
@@ -230,23 +244,46 @@ final class DiveStage extends Stage {
     }
 
     private void swim(float dt) {
-        float input = touching ? (touchY < HALF ? -1 : 1) : 0;
+        if (touching) {
+            holdT += dt;
+            if (holdT >= HOLD_STROKE) {
+                holdT = 0;
+                stroke(0.85f);
+            }
+        } else if (auto && autoCool <= 0 && y > AUTO_Y + 6 && vy > -6) {
+            autoCool = 0.4f;
+            stroke(0.7f);
+        }
         float push = 0;
         for (Thing t : things) {
-            if (t.kind == CURRENT && x >= t.x && x <= t.x + t.len) push = t.dir * PUSH;
+            if (t.kind == CURRENT && x >= t.x && x <= t.x + t.len) push = t.dir * PUSH * 0.7f;
         }
-        float drift = (float) Math.sin(time * 1.7f) * 5f;
-        float target = input * SWIM + push + drift;
-        vy += (target - vy) * Math.min(1, 6 * dt);
-        y += vy * dt;
+        if (push < 0 && y < TOP + 16) push = 0;
+        if (push > 0 && y > BOTTOM - 12) push = 0;
+        float drift = (float) Math.sin(time * 1.7f) * 4f;
+        vy = Math.min(MAX_SINK, vy + SINK * dt);
+        y += (vy + push + drift) * dt;
         if (y < TOP) {
             y = TOP;
-            vy = Math.max(0, vy);
+            vy = Math.max(vy, 14);
+            bump();
         }
         if (y > BOTTOM) {
             y = BOTTOM;
-            vy = Math.min(0, vy);
+            vy = Math.min(vy, 0);
         }
+    }
+
+    /** The sea surface: a soft bump that costs 1 coin (never in the first seconds). */
+    private void bump() {
+        if (bumpCool > 0 || blink > 0 || time < 6) return;
+        bumpCool = 1.6f;
+        blink = 1f;
+        wobble = 0.7f;
+        bumps++;
+        addCoins(-1);
+        sound(Game.S_BUMP);
+        pop(x, y + 4, "-1", false);
     }
 
     /** Forward speed in pixels per second: the current, a stream, a turtle ride, a bounce back. */
@@ -256,7 +293,7 @@ final class DiveStage extends Stage {
             if (t.kind == STREAM && x >= t.x && x <= t.x + t.len && Math.abs(y - t.y) < 18) mul = Math.max(mul, STREAM_MUL);
         }
         if (rideTime > 0) mul = Math.max(mul, RIDE_MUL);
-        return BASE * mul + bounceVx;
+        return BASE * mul * (auto ? AUTO_PACE : 1f) + bounceVx;
     }
 
     private void move(float dt) {

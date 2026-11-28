@@ -9,8 +9,8 @@ import java.util.List;
  * bottle and pushes toys down: rolling balls and oranges, hopping rubber ducks and a wind-up toy car. They roll down the
  * tilted planks, drop to the plank below at the low end (sometimes down a ladder) and leave in the toy box at the bottom.
  *
- * Controls: hold the left or right quarter to walk, tap the middle to jump (or to climb when standing at a ladder, where a
- * big UP button shows). Holding a direction at a ladder bottom climbs it by itself. Jumping over a toy gives a coin, a pillow
+ * Controls: hold the left or right quarter to walk; a big round JUMP button sits in the bottom right corner (it turns into a
+ * climb button at a ladder, where a big UP button also shows); any quick tap that is not a walk hold jumps too. Holding a direction at a ladder bottom climbs it by itself. Jumping over a toy gives a coin, a pillow
  * power up bonks toys away for a few seconds. A hit costs 1 coin, makes the companion dizzy and blink; never back to the
  * start. When the child is idle the companion walks and climbs alone (dodging badly).
  */
@@ -24,10 +24,12 @@ final class BottleStage extends Stage {
     static final float TOY_BOX_X = 16;
 
     // the companion
-    static final float WALK = 34, CLIMB = 26, JUMP_V = -170, GRAVITY = 420;
+    static final float WALK = 34, CLIMB = 26, JUMP_V = -195, GRAVITY = 375;
+    /** A jump pressed this long before landing is kept, and a touch shorter than TAP_TIME is a tap. */
+    static final float JUMP_BUFFER = 0.15f, TAP_TIME = 0.25f, NEAR_TOY = 46;
     static final float BODY_H = 26, BODY_HALF = 4, LADDER_REACH = 7;
     static final float BLINK = 1.5f, DIZZY = 0.5f, PILLOW = 6f, PILLOW_REACH = 18;
-    static final float IDLE_HELP = 6f, HELP_SPEED = 0.65f;
+    static final float IDLE_HELP = 6f, HELP_SPEED = 0.65f, HELP_JUMP_CHANCE = 0.75f, JUMP_LEAD = 0.55f;
 
     // toys
     static final int BALL = 0, ORANGE = 1, DUCK = 2, CAR = 3, KINDS = 4;
@@ -83,7 +85,8 @@ final class BottleStage extends Stage {
     // input and help
     int hold;
     boolean touching;
-    float idle;
+    float idle, touchTime, jumpBuffer;
+    boolean fromButton;
     boolean spawnOn = true;
 
     // pusher
@@ -118,8 +121,8 @@ final class BottleStage extends Stage {
         catX = Math.max(40, Math.round(w * 0.16f));
         bottleX = catX - 18;
         goalX = catX + 12;
-        boyX = w - 28;
-        startX = w - 52;
+        boyX = w - 46;
+        startX = w - 72;
         x = startX;
         feet = floorY(0, x);
         // two pillows on random middle planks, away from the ladders
@@ -169,6 +172,27 @@ final class BottleStage extends Stage {
         return new float[]{lx, feet - 44, 13};
     }
 
+    /** Center and radius of the big round JUMP button in the bottom right corner. */
+    float[] jumpButton() {
+        return new float[]{viewW - 20, 150, 17};
+    }
+
+    boolean onButton(float tx, float ty) {
+        float[] b = jumpButton();
+        return Math.hypot(tx - b[0], ty - b[1]) < b[2] + 4;
+    }
+
+    /** True when a toy on the companion's plank is rolling closer: the PULE! hint flashes over the button. */
+    boolean toyClose() {
+        if (phase != PLAY || climbing || air) return false;
+        for (Roller r : things) {
+            if (r.state != 0 || r.floor != floor) continue;
+            float dx = r.x - x;
+            if (Math.abs(dx) < NEAR_TOY && Math.signum(dx) != r.dir) return true;
+        }
+        return false;
+    }
+
     float difficulty() {
         return Math.min(1, time / 80f);
     }
@@ -187,7 +211,16 @@ final class BottleStage extends Stage {
     void onDown(float tx, float ty) {
         touching = true;
         idle = 0;
+        touchTime = 0;
+        fromButton = false;
         if (phase != PLAY) return;
+        if (onButton(tx, ty)) {
+            fromButton = true;
+            hold = 0;
+            if (atLadder()) startClimb();
+            else jump();
+            return;
+        }
         float[] b = upButton();
         if (atLadder() && Math.abs(tx - b[0]) < b[2] + 6 && Math.abs(ty - b[1]) < b[2] + 6) {
             startClimb();
@@ -209,8 +242,11 @@ final class BottleStage extends Stage {
 
     @Override
     void onUp(float tx, float ty) {
+        boolean tap = touching && !fromButton && touchTime < TAP_TIME && zone(tx) != 0;
         touching = false;
         hold = 0;
+        // a quick tap on a walk side is a jump too
+        if (tap && phase == PLAY && !atLadder()) jump();
     }
 
     int zone(float tx) {
@@ -220,7 +256,12 @@ final class BottleStage extends Stage {
     }
 
     void jump() {
-        if (air || climbing || dizzy > 0 || phase != PLAY) return;
+        if (climbing || dizzy > 0 || phase != PLAY) return;
+        if (air) {
+            jumpBuffer = JUMP_BUFFER;
+            return;
+        }
+        jumpBuffer = 0;
         air = true;
         vy = JUMP_V;
         sound(Game.S_JUMP);
@@ -262,6 +303,8 @@ final class BottleStage extends Stage {
     void tick(float dt) {
         phaseTime += dt;
         if (!touching) idle += dt;
+        else touchTime += dt;
+        jumpBuffer = Math.max(0, jumpBuffer - dt);
         ufaCooldown -= dt;
         intro();
         updatePops(dt);
@@ -353,6 +396,7 @@ final class BottleStage extends Stage {
                 feet = ground;
                 air = false;
                 vy = 0;
+                if (jumpBuffer > 0) jump();
             }
         } else {
             feet = ground;
@@ -367,17 +411,19 @@ final class BottleStage extends Stage {
         return target > x ? 1 : -1;
     }
 
-    /** It jumps over only some of the toys: the idle helper dodges badly. */
+    /** It jumps over most of the toys, a bit late sometimes: the idle helper dodges only fairly. */
     private void helperDodge() {
         for (Roller r : things) {
             if (r.state != 0 || r.floor != floor) continue;
             float dx = r.x - x;
-            if (Math.abs(dx) > 34 || Math.signum(dx) == r.dir) continue;
+            if (Math.abs(dx) > 40 || Math.signum(dx) == r.dir) continue;
             if (!r.helperDecided) {
                 r.helperDecided = true;
-                r.helperJumps = rnd.nextFloat() < 0.35f;
+                r.helperJumps = rnd.nextFloat() < HELP_JUMP_CHANCE;
             }
-            if (r.helperJumps && Math.abs(dx) < 14) {
+            // jump so that the toy passes under the middle of the flight
+            float closing = r.speed + (helperDir() == (dx > 0 ? 1 : -1) ? WALK * HELP_SPEED : 0);
+            if (r.helperJumps && Math.abs(dx) < closing * JUMP_LEAD) {
                 jump();
                 return;
             }
@@ -485,11 +531,13 @@ final class BottleStage extends Stage {
             boolean overlaps = cy + rr > top && cy - rr < feet - 1;
             if (overlaps) {
                 if (blink <= 0) hit();
-            } else if (air && !r.jumped && r.floor == floor && r.state == 0 && cy < feet + 20 && cy > feet - 40) {
+            } else if (air && !r.jumped && r.floor == floor && r.state == 0 && cy < feet + 75 && cy > feet - 40) {
                 r.jumped = true;
                 jumpsOver++;
                 addCoins(1);
                 pop(0, r.x, cy - 10, "+1");
+                pop(1, r.x, cy - 4, null);
+                sound(Game.S_COIN);
                 if (ufaCooldown <= 0 && game.speech.isEmpty()) {
                     talk(0, "UFA!");
                     ufaCooldown = 8;
@@ -504,6 +552,7 @@ final class BottleStage extends Stage {
         addCoins(-1);
         blink = BLINK;
         dizzy = DIZZY;
+        jumpBuffer = 0;
         air = false;
         vy = 0;
         if (!climbing) feet = floorY(floor, x);

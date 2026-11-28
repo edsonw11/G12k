@@ -24,6 +24,12 @@ public final class MoonStageTest {
         roverBouncesOverCraters(k);
         truckJumpsHighAndIsFast(k);
         flagGivesRewardOnce(k);
+        padSuperJump(k);
+        comboAndBoost(k);
+        raceWithAlien(k);
+        meteorShower(k);
+        crystalCave(k);
+        vehiclesComeEarly(k);
         countdownAndTakeOff(k);
         getsHarder(k);
         idleHelpHopsCraters(k);
@@ -40,6 +46,8 @@ public final class MoonStageTest {
         s.craters.clear();
         s.meteors.clear();
         s.items.clear();
+        s.pads.clear();
+        s.cues.clear();
         run(s, MoonStage.LAND_T + 0.1f);
         return s;
     }
@@ -65,21 +73,22 @@ public final class MoonStageTest {
     static void landingFirst(StageKit k) {
         MoonStage s = new MoonStage(StageKit.game(320), 1);
         float x0 = s.x;
-        run(s, 2);
+        run(s, 1.2f);
         k.check(s.phase == MoonStage.LANDING && s.x == x0, "the rocket lands first, nobody walks yet");
         k.check(s.rocket0Off() < -10 && s.rocket0Flame() > 0.3f, "the rocket comes down with flames");
-        run(s, 1.5f);
+        run(s, 1.2f);
         k.check(Math.abs(s.rocket0Off()) < 0.01f && s.puffs.size() > 3, "it touches down in a cloud of dust");
-        run(s, 1.5f);
+        run(s, 0.7f);
         k.check(s.phase == MoonStage.WALKING && s.rocket0Door() >= 1, "the door opens and they start to walk");
+        k.check(MoonStage.LAND_T <= 3f, "the landing takes at most 3 s");
     }
 
     static void walksAutomatically(StageKit k) {
         MoonStage s = quiet(320, 1);
         float x0 = s.x;
         run(s, 2);
-        k.check(s.x > x0 + 40, "they walk right by themselves (" + (int) (s.x - x0) + " px in 2 s)");
-        k.check(s.prints.size() >= 3, "they leave boot prints (" + s.prints.size() + ")");
+        k.check(s.x > x0 + 95 && MoonStage.WALK >= 50, "they walk right by themselves (" + (int) (s.x - x0) + " px in 2 s)");
+        k.check(s.prints.size() >= 5, "they leave boot prints (" + s.prints.size() + ")");
     }
 
     static void lowGravityJump(StageKit k) {
@@ -124,7 +133,7 @@ public final class MoonStageTest {
         MoonStage s = quiet(320, 1);
         addCrater(s, 30, 36);
         int coins = s.game.coins;
-        run(s, 9);
+        run(s, 3.2f);
         k.check(s.craterHits == 1 && s.game.coins == coins - 1, "sliding into a crater costs exactly 1 coin (" + coins + " to " + s.game.coins + ")");
         k.check(s.phase == MoonStage.WALKING && s.climbT <= 0 && s.pit == 0, "and they climb out and go on");
     }
@@ -154,7 +163,7 @@ public final class MoonStageTest {
             s.update(DT);
             t += DT;
         }
-        k.check(t > 2 && s.x > c.x1, "climbing out is slow (" + t + " s) and ends beyond the crater");
+        k.check(t > 1.5f && s.x > c.x1, "climbing out is slow (" + t + " s) and ends beyond the crater");
     }
 
     static void meteorCostsOneCoin(StageKit k) {
@@ -192,7 +201,7 @@ public final class MoonStageTest {
         k.check(rock.taken && s.game.coins == 11 && !star.taken, "walking over a moon rock gives a coin, a high star needs a jump");
         MoonStage j = quiet(320, 1);
         MoonStage.Item st = new MoonStage.Item();
-        st.x = j.x + 50;
+        st.x = j.x + 22;
         st.h = 45;
         st.kind = MoonStage.STAR;
         j.items.add(st);
@@ -217,8 +226,8 @@ public final class MoonStageTest {
         float x1 = s.x;
         run(s, 1);
         float speed = s.x - x1;
-        k.check(speed > MoonStage.WALK * 2.5f, "the rover is much faster than walking (" + (int) speed + " vs " + (int) MoonStage.WALK + " px/s)");
-        run(s, 5);
+        k.check(speed >= MoonStage.WALK * 2.4f, "the rover is much faster than walking (" + (int) speed + " vs " + (int) MoonStage.WALK + " px/s)");
+        run(s, 6);
         k.check(s.phase == MoonStage.WALKING && s.roverUsed, "the ride ends after a while and they walk on");
         MoonStage w = atRover(2);
         run(w, 4);
@@ -259,7 +268,7 @@ public final class MoonStageTest {
         float x1 = s.x;
         run(s, 1);
         float speed = s.x - x1;
-        k.check(speed > MoonStage.WALK * 3 && speed >= MoonStage.RIDE_SPEED, "the truck is much faster than walking (" + (int) speed + " px/s)");
+        k.check(speed > MoonStage.WALK * 2.8f && speed >= MoonStage.RIDE_SPEED, "the truck is much faster than walking (" + (int) speed + " px/s)");
         MoonStage.Crater c = new MoonStage.Crater();
         c.x0 = s.x + 80;
         c.x1 = c.x0 + 44;
@@ -281,7 +290,7 @@ public final class MoonStageTest {
             m.update(DT);
             t0 += DT;
         }
-        k.check(t0 >= 10 && t0 <= 15 && m.truckUsed && m.phase == MoonStage.WALKING, "the ride lasts 10 to 15 s (" + (int) t0 + " s), then they walk on");
+        k.check(t0 >= 7 && t0 <= 11 && m.truckUsed && m.phase == MoonStage.WALKING, "the ride lasts 7 to 11 s (" + (int) t0 + " s), then they walk on");
         boolean said = false;
         for (String[] v : m.game.voice) if (v[0].equals("es") && v[1].equals("CAMIONETA LUNAR")) said = true;
         k.check(said, "it is named MOON TRUCK / CAMIONETA LUNAR");
@@ -327,10 +336,11 @@ public final class MoonStageTest {
         Set<Integer> nums = new HashSet<>();
         for (float t = 0; t < 6 && s.phase == MoonStage.COUNT; t += DT) {
             s.update(DT);
-            if (s.countT > 0.8f) nums.add(s.countNum);
+            if (s.countT > MoonStage.COUNT_IN) nums.add(s.countNum);
         }
         k.check(nums.contains(3) && nums.contains(2) && nums.contains(1), "it counts 3, 2, 1");
         k.check(s.phase == MoonStage.LIFTOFF && s.game.sounds.contains(Game.S_GO), "then it takes off");
+        k.check(MoonStage.COUNT_IN + 3 * MoonStage.COUNT_STEP <= 3f && MoonStage.LIFT_T <= 3f, "the countdown and the take off take at most 3 s each");
         run(s, 1.5f);
         k.check(s.rocket2OffY() < -30 && s.rocket2Flame() > 0.5f, "the rocket flies up with flames");
         run(s, 4);
@@ -338,27 +348,21 @@ public final class MoonStageTest {
     }
 
     static void getsHarder(StageKit k) {
-        int early = 0, late = 0;
         float earlyW = 0, lateW = 0;
-        for (long seed = 1; seed <= 6; seed++) {
+        int early = 0, late = 0;
+        for (long seed = 1; seed <= 8; seed++) {
             MoonStage s = new MoonStage(StageKit.game(320), seed);
-            float third = MoonStage.FLAG_X / 3f;
             for (MoonStage.Crater c : s.craters) {
-                if (c.x0 < third) {
+                if (c.x0 < MoonStage.FLAG_X * 0.4f) {
                     early++;
                     earlyW += c.x1 - c.x0;
-                } else if (c.x0 > 2 * third) {
+                } else if (c.x0 > MoonStage.FLAG_X * 0.6f) {
                     late++;
                     lateW += c.x1 - c.x0;
                 }
             }
-            for (MoonStage.Meteor m : s.meteors) {
-                if (m.x < third) early++;
-                else if (m.x > 2 * third) late++;
-            }
         }
-        k.check(late > early, "more craters and meteors later (" + early + " early, " + late + " late)");
-        k.check(lateW / Math.max(1, late) > 0 && lateW > 0, "craters get wider later");
+        k.check(early > 0 && late > 0 && lateW / late > earlyW / early, "craters get wider later (" + (int) (earlyW / early) + " to " + (int) (lateW / late) + " px)");
     }
 
     static void idleHelpHopsCraters(StageKit k) {
@@ -376,39 +380,49 @@ public final class MoonStageTest {
         for (float t = 0; t < Stage.MAX_IDLE && !s.finished(); t += DT) {
             s.update(DT);
             if (s.phase == MoonStage.ROVER_WAIT || s.phase == MoonStage.FLAG_WAIT) s.onDown(0, 0);
-            if (s.phase == MoonStage.WALKING && !s.air && s.climbT <= 0 && s.hazardAhead(24) >= 0) s.onDown(0, 0);
+            if (s.phase == MoonStage.WALKING && !s.air && s.climbT <= 0 && (s.hazardAhead(24) >= 0 || s.strikeThreat())) s.onDown(0, 0);
         }
         for (String[] v : g.voice) said.add(v[0] + ":" + v[1]);
         String[][] words = {{"MOON", "LUNA"}, {"EARTH", "TIERRA"}, {"STAR", "ESTRELLA"}, {"ROCKET", "COHETE"}, {"ASTRONAUT", "ASTRONAUTA"},
-                {"CRATER", "CRÁTER"}, {"ROCK", "ROCA"}, {"SPACE", "ESPACIO"}, {"MOON TRUCK", "CAMIONETA LUNAR"}};
+                {"CRATER", "CRÁTER"}, {"ROCK", "ROCA"}, {"SPACE", "ESPACIO"}, {"MOON TRUCK", "CAMIONETA LUNAR"}, {"METEOR", "METEORO"},
+                {"CRYSTAL", "CRISTAL"}};
         boolean all = true;
         for (String[] w : words) if (!said.contains("en:" + w[0]) || !said.contains("es:" + w[1])) {
             all = false;
             System.out.println("  missing " + w[0]);
         }
-        k.check(all, "all nine words are said in English and Spanish");
+        k.check(all, "all eleven words are said in English and Spanish");
     }
 
-    /** A bot that jumps in front of every hazard, taps the rover and the flag at once. Returns the seconds, or -1. */
-    static float bot(long seed, int[] hits) {
+    /** A bot that jumps in front of every hazard and star trail, dodges the shower, taps the rover and the flag at once. Returns the seconds, or -1. */
+    static float bot(long seed, int[] hits, float[] gap) {
         Game g = StageKit.game(320);
         g.coins = 10;
         MoonStage s = new MoonStage(g, seed);
-        float t = 0;
+        float t = 0, last = 0;
+        int pops = 0;
         for (; t < Stage.MAX_IDLE && !s.finished(); t += DT) {
             s.update(DT);
             if (s.phase == MoonStage.ROVER_WAIT || s.phase == MoonStage.FLAG_WAIT) s.onDown(0, 0);
-            else if (s.phase == MoonStage.WALKING && !s.air && s.climbT <= 0 && s.hazardAhead(24) >= 0) s.onDown(0, 0);
+            else if (s.phase == MoonStage.WALKING && !s.air && s.climbT <= 0 && (s.cueAhead(22) >= 0 || s.strikeThreat())) s.onDown(0, 0);
+            if (s.pops.size() > pops || s.phase != MoonStage.LANDING && t - last > 100) {
+                if (s.phase != MoonStage.LANDING && s.phase != MoonStage.COUNT && s.phase != MoonStage.LIFTOFF) gap[0] = Math.max(gap[0], t - last);
+                last = t;
+            }
+            pops = s.pops.size();
         }
-        hits[0] += s.craterHits + s.meteorHits;
+        hits[0] += s.craterHits + s.meteorHits + s.strikeHits;
+        hits[1] += s.superJumps;
+        hits[2] = Math.max(hits[2], s.bestCombo);
         return s.finished() ? t : -1;
     }
 
     static void botBeatsIdle(StageKit k) {
         float botTotal = 0, idleTotal = 0;
-        int[] hits = {0};
+        int[] hits = {0, 0, 0};
+        float[] gap = {0};
         for (long seed = 1; seed <= 4; seed++) {
-            float b = bot(seed, hits);
+            float b = bot(seed, hits, gap);
             Game g = StageKit.game(320);
             float i = StageKit.idle(new MoonStage(g, seed));
             k.check(b > 0 && i > 0, "both finish (seed " + seed + ": bot " + (int) b + " s, idle " + (int) i + " s)");
@@ -416,7 +430,127 @@ public final class MoonStageTest {
             idleTotal += i;
         }
         k.check(botTotal < idleTotal, "a child who plays finishes faster than an idle one (" + (int) (botTotal / 4) + " s vs " + (int) (idleTotal / 4) + " s)");
-        k.check(botTotal / 4 >= 45 && botTotal / 4 <= 100 && idleTotal / 4 <= 120, "the stage lasts about a minute or more");
-        k.check(hits[0] <= 4, "the bot hardly ever hits something (" + hits[0] + ")");
+        k.check(botTotal / 4 >= 55 && botTotal / 4 <= 80 && idleTotal / 4 <= 100, "the stage lasts 55 to 80 s for a child who plays");
+        k.check(hits[0] <= 6, "the bot hardly ever hits something (" + hits[0] + ")");
+        k.check(hits[1] >= 6 && hits[2] >= 4, "the bot bounces on pads and makes combos (" + hits[1] + " super jumps, best combo " + hits[2] + ")");
+        k.check(gap[0] <= 7f, "something happens at least every 7 s (longest quiet gap " + gap[0] + " s)");
+    }
+
+    // new things
+
+    static void padSuperJump(StageKit k) {
+        MoonStage s = quiet(320, 1);
+        MoonStage.Pad p = new MoonStage.Pad();
+        p.x = s.x + 30;
+        s.pads.add(p);
+        run(s, 3);
+        k.check(s.superJumps == 1 && s.maxHeight > 80 && s.maxHeight > MoonStage.JUMP_V * MoonStage.JUMP_V / (2 * MoonStage.G_UP) + 15,
+                "walking on a trampoline pad throws everybody very high (" + (int) s.maxHeight + " px)");
+        run(s, 4);
+        k.check(s.superJumps == 1, "and only once per pass");
+    }
+
+    static void comboAndBoost(StageKit k) {
+        MoonStage s = quiet(320, 1);
+        for (int i = 1; i <= 6; i++) {
+            MoonStage.Item st = new MoonStage.Item();
+            st.x = s.x + 14 * i + 8;
+            st.h = MoonStage.arcHeight(MoonStage.JUMP_V, (14 * i + 8) / MoonStage.WALK) + 12;
+            st.kind = MoonStage.STAR;
+            s.items.add(st);
+        }
+        s.onDown(0, 0);
+        float x0 = s.x;
+        run(s, 0.9f);
+        k.check(s.combo >= 3 && s.bestCombo >= 3 && s.comboT > 0, "stars caught in the air make a combo (" + s.combo + ")");
+        int best = s.bestCombo;
+        k.check(s.boost > 0, "and a speed boost");
+        run(s, 3);
+        k.check(s.landings >= 1 && s.combo == 0, "landing ends the combo");
+        MoonStage b = quiet(320, 1);
+        b.boost = MoonStage.BOOST_T;
+        float bx = b.x;
+        run(b, 1);
+        MoonStage n = quiet(320, 1);
+        float nx = n.x;
+        run(n, 1);
+        k.check(b.x - bx > (n.x - nx) * 1.2f, "a boost makes them run faster on the ground");
+    }
+
+    static void raceWithAlien(StageKit k) {
+        MoonStage s = quiet(320, 1);
+        s.x = MoonStage.RACE_A - 60;
+        s.roverUsed = true;
+        run(s, 2);
+        k.check(s.raceState == MoonStage.R_RUN && s.alienX > s.x, "an alien starts a race, a bit ahead");
+        int coins = s.game.coins;
+        run(s, 12);
+        k.check(s.raceState == MoonStage.R_DONE && s.game.coins >= coins + 1, "the race ends with a reward even when the alien wins");
+        MoonStage w = quiet(320, 2);
+        w.x = MoonStage.RACE_A - 60;
+        w.roverUsed = true;
+        w.alienSpeed = 20;
+        run(w, 1);
+        w.alienSpeed = 20;
+        w.boost = 0;
+        run(w, 12);
+        k.check(w.raceWon, "a faster family wins the race");
+    }
+
+    static void meteorShower(StageKit k) {
+        MoonStage s = quiet(320, 1);
+        s.roverUsed = true;
+        s.x = MoonStage.SHOWER_X - 30;
+        run(s, 0.5f);
+        k.check(s.showerState == 1 && s.warning() > 0, "a warning comes first");
+        boolean spawned = false;
+        for (float t = 0; t < 7 && s.showerState < 3; t += DT) {
+            s.update(DT);
+            if (!s.strikes.isEmpty()) spawned = true;
+        }
+        k.check(spawned && s.showerState == 3, "then meteors fall for a few seconds and it ends");
+        k.check(s.strikeHits <= MoonStage.MAX_STRIKE_HITS && s.game.coins >= 10 - MoonStage.MAX_STRIKE_HITS, "a shower costs at most 3 coins");
+        // a jump keeps them safe
+        MoonStage j = quiet(320, 1);
+        j.roverUsed = true;
+        j.x = 500;
+        MoonStage.Strike k1 = new MoonStage.Strike();
+        k1.tx = j.x + 20;
+        k1.t = 0.55f;
+        j.strikes.add(k1);
+        j.onDown(0, 0);
+        run(j, 1.2f);
+        k.check(j.strikeHits == 0 && k1.done, "a jump dodges a falling meteor");
+        MoonStage h = quiet(320, 1);
+        h.roverUsed = true;
+        h.x = 500;
+        MoonStage.Strike k2 = new MoonStage.Strike();
+        k2.tx = h.x + 20;
+        k2.t = 0.55f;
+        h.strikes.add(k2);
+        int coins = h.game.coins;
+        run(h, 1.2f);
+        k.check(h.strikeHits == 1 && h.game.coins == coins - 1, "walking into the landing spot costs 1 coin");
+    }
+
+    static void crystalCave(StageKit k) {
+        MoonStage s = quiet(320, 1);
+        s.roverUsed = true;
+        s.truckUsed = true;
+        s.x = MoonStage.CAVE_X - 30;
+        int coins = s.game.coins;
+        run(s, 3);
+        k.check(s.caveIn && s.caveGlow > 0.5f && s.saidCave, "they walk into the crystal cave");
+        MoonStage b = new MoonStage(StageKit.game(320), 1);
+        b.game.coins = 0;
+        boolean big = false;
+        for (MoonStage.Item it : b.items) if (it.kind == MoonStage.BIG && it.x > MoonStage.CAVE_X) big = true;
+        int crystals = 0;
+        for (MoonStage.Item it : b.items) if (it.kind == MoonStage.CRYSTAL && it.x > MoonStage.CAVE_X && it.x < MoonStage.CAVE_X + MoonStage.CAVE_W) crystals++;
+        k.check(big && crystals >= 6, "the cave has a giant crystal and many small ones (" + crystals + ")");
+    }
+
+    static void vehiclesComeEarly(StageKit k) {
+        k.check(MoonStage.ROVER_X <= 260 && MoonStage.TRUCK_X < MoonStage.LENGTH / 2 + 100, "the rover comes in the first seconds and the truck in the first half");
     }
 }

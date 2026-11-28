@@ -6,7 +6,9 @@ import java.util.List;
 
 /**
  * The flight: a side view over cities, forests, beaches, farms and (sometimes) mountains, scrolling right to left by itself.
- * The child only steers up and down: touch the top half to climb, the bottom half to descend, release to level out.
+ * Flappy style controls: every tap flaps up, a soft gravity pulls down, the fall speed is capped. Holding a finger flaps
+ * again and again. Touching the sky band or the ground line only bumps (1 coin, a blink), never more. After AUTO_AFTER
+ * seconds without a tap an auto pilot flaps gently around the safe altitude (a bit slower), so the stage always ends.
  * The plane rolls down a runway, takes off, flies and lands on another runway; the helicopter lifts off a roof and lands
  * on another roof. A hit never ends anything: a blink, a wobble and 2 coins.
  *
@@ -35,6 +37,11 @@ final class FlightStage extends Stage {
     static final float START_X = 260f;
     static final float PAD_TOP = GY - 36f; // top of the helipad roofs
     static final float CLIMB_SPEED = 52f;
+    static final float AUTO_AFTER = 4f;    // seconds without a tap before the auto pilot flaps
+    static final float PLANE_G = 110f, PLANE_FLAP = 56f, PLANE_FALL = 46f;
+    static final float HELI_G = 80f, HELI_FLAP = 48f, HELI_FALL = 32f;    // the helicopter is floatier
+    static final float HOLD_FLAP = 0.6f;   // a held finger flaps again every 0.6 s
+    static final float AUTO_PACE = 0.88f;   // the world is a bit slower while the auto pilot flies
 
     static final class Obj {
         int kind, variant;
@@ -94,7 +101,9 @@ final class FlightStage extends Stage {
     int phase = GROUND;
     float phaseT, ramp;
     boolean touching;
-    float touchY, idleTime;
+    float idleTime, holdFlap, autoCool, bumpCool;
+    int flaps;
+    boolean auto;
     float blink, invincible, wobble;
     int hits, nearMisses, coinsGot, zoneIdx = -1;
     float labelT;
@@ -107,7 +116,7 @@ final class FlightStage extends Stage {
     FlightStage(Game game, long seed, boolean helicopter) {
         super(game, seed);
         this.helicopter = helicopter;
-        this.speed = helicopter ? 44f : 48f;
+        this.speed = helicopter ? 47f : 48f;
         List<Integer> kinds = new ArrayList<>();
         for (int k = 0; k < 4; k++) kinds.add(k);
         Collections.shuffle(kinds, rnd);
@@ -169,13 +178,14 @@ final class FlightStage extends Stage {
     @Override
     void onDown(float x, float yy) {
         touching = true;
-        touchY = yy;
         idleTime = 0;
+        holdFlap = 0f;
+        auto = false;
+        if (phase == CRUISE) flap(1f);
     }
 
     @Override
     void onMove(float x, float yy) {
-        touchY = yy;
     }
 
     @Override
@@ -186,6 +196,23 @@ final class FlightStage extends Stage {
 
     float worldX() {
         return dist + PX;
+    }
+
+    /** Gravity in pixels per second squared. */
+    float gravity() {
+        return helicopter ? HELI_G : PLANE_G;
+    }
+
+    /** The fastest fall in pixels per second (capped so it stays gentle). */
+    float maxFall() {
+        return helicopter ? HELI_FALL : PLANE_FALL;
+    }
+
+    /** One flap: an upward kick. */
+    void flap(float strength) {
+        vy = -(helicopter ? HELI_FLAP : PLANE_FLAP) * strength;
+        flaps++;
+        sound(Game.S_JUMP);
     }
 
     boolean flying() {
@@ -247,6 +274,9 @@ final class FlightStage extends Stage {
     @Override
     void tick(float dt) {
         idleTime = touching ? 0f : idleTime + dt;
+        auto = phase == CRUISE && idleTime > AUTO_AFTER;
+        autoCool = Math.max(0f, autoCool - dt);
+        bumpCool = Math.max(0f, bumpCool - dt);
         phaseT += dt;
         float oldY = y;
         stepFlight(dt);
@@ -297,6 +327,7 @@ final class FlightStage extends Stage {
             case CRUISE:
                 if (helicopter) ramp = Math.min(1f, ramp + dt / 3f);
                 f = helicopter ? Math.max(f, Math.min(1f, phaseT / 3f + 0.3f)) : 1f;
+                if (auto) f *= AUTO_PACE;
                 steer(dt);
                 if (worldX() >= length - (helicopter ? 480f : 700f)) {
                     landX0 = worldX();
@@ -318,21 +349,39 @@ final class FlightStage extends Stage {
     }
 
     private void steer(float dt) {
-        float target;
-        if (touching) target = touchY < 90f ? -CLIMB_SPEED : CLIMB_SPEED;
-        else if (idleTime > 3f) target = clamp((MID - y) * 1.5f, -30f, 30f);
-        else target = 0f;
-        float k = touching ? 5f : (helicopter ? 6f : 3f);   // the helicopter stops sooner: it can hover
-        vy += (target - vy) * Math.min(1f, k * dt);
+        if (touching) {
+            holdFlap += dt;
+            if (holdFlap >= HOLD_FLAP) {
+                holdFlap = 0f;
+                flap(0.85f);
+            }
+        } else if (auto && autoCool <= 0f && y > MID + 4f && vy > -4f) {
+            autoCool = 0.35f;
+            flap(0.75f);
+        }
+        vy = Math.min(maxFall(), vy + gravity() * dt);
         y += vy * dt;
         if (y < YMIN) {
             y = YMIN;
-            if (vy < 0) vy = 0;
+            vy = Math.max(vy, 18f);
+            bump();
         }
         if (y > YMAX) {
             y = YMAX;
-            if (vy > 0) vy = 0;
+            vy = -22f;
+            bump();
         }
+    }
+
+    /** The sky band or the ground line: a soft bump that costs 1 coin (never at the very start of the cruise). */
+    private void bump() {
+        if (bumpCool > 0f || blink > 0f || invincible > 0f || phaseT < 6f) return;
+        bumpCool = 1.5f;
+        blink = 1f;
+        wobble = 1f;
+        hits++;
+        sound(Game.S_BUMP);
+        addCoins(-1);
     }
 
     private void landing(float dt) {
@@ -481,7 +530,7 @@ final class FlightStage extends Stage {
         float d = clamp(s.x0 / length, 0f, 1f);
         s.h = 21f - 3f * d;
         float prev = slots.isEmpty() ? 84f : slots.get(slots.size() - 1).cy;
-        if (idleTime > 3f) {
+        if (idleTime > AUTO_AFTER) {
             float tgt = MID + (rnd.nextFloat() - 0.5f) * 12f;
             s.cy = prev + clamp(tgt - prev, -16f, 16f);
         } else {
@@ -638,24 +687,26 @@ final class FlightStage extends Stage {
         float a = s.h - 9f;
         float x0 = s.x0 + 16f;
         if (r < 0.55f) {
+            // arcs that match one flap each: a hop, two small hops, a climb of hops, a glide down
             int shape = rnd.nextInt(4);
-            for (int i = 0; i < 6; i++) {
-                float u = i / 5f;
+            int n = shape == 1 ? 8 : 6;
+            for (int i = 0; i < n; i++) {
+                float u = i / (float) (n - 1);
                 float off;
                 switch (shape) {
                     case 0:
-                        off = (float) Math.sin(u * Math.PI * 2) * a;
+                        off = a * 0.6f - (float) Math.sin(u * Math.PI) * a * 1.2f;
                         break;
                     case 1:
-                        off = a - 2 * a * u;
+                        off = a * 0.6f - Math.abs((float) Math.sin(u * Math.PI * 2f)) * a * 0.9f;
                         break;
                     case 2:
-                        off = -a + 2 * a * u;
+                        off = a - 2 * a * u - Math.abs((float) Math.sin(u * Math.PI * 2f)) * a * 0.3f;
                         break;
                     default:
-                        off = -(float) Math.sin(u * Math.PI) * a;
+                        off = -a + 2 * a * u;
                 }
-                objs.add(Obj.make(K_COIN, x0 + i * 12f, s.cy + off, 4f, 4f));
+                objs.add(Obj.make(K_COIN, x0 + i * 11f, s.cy + clamp(off, -a, a), 4f, 4f));
             }
         } else if (r < 0.7f) {
             Obj o = Obj.make(K_FRUIT, x0 + 36f, s.cy + (rnd.nextFloat() * 2f - 1f) * a, 6f, 6f);

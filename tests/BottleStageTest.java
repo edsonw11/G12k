@@ -10,6 +10,11 @@ public final class BottleStageTest {
         walkingMovesAlongTheFloor(k);
         climbsOnlyAtALadder(k);
         jumpingOverAToyGivesCoins(k);
+        theButtonAndAQuickTapJump(k);
+        theJumpClearsEveryToy(k);
+        jumpBufferingWorks(k);
+        theIdleCompanionJumpsToys(k);
+        pleaseJumpHintShows(k);
         aHitCostsOneCoinAndBlinks(k);
         staysOnScreenAndOnTheFloors(k);
         toysRollDownAndLeave(k);
@@ -55,7 +60,7 @@ public final class BottleStageTest {
         s.onDown(160, 100);
         s.onUp(160, 100);
         k.check(!s.climbing && s.air, "a middle tap away from a ladder jumps, no climbing");
-        run(s, 1);
+        run(s, 2);
         k.check(s.floor == 0, "still on the ground away from the ladder");
         s.x = s.ladderX[0] + 3;
         k.check(s.atLadder(), "standing at the ladder bottom shows the UP button");
@@ -92,6 +97,118 @@ public final class BottleStageTest {
             s.update(DT);
         }
         k.check(s.jumpsOver == 1 && s.game.coins == coins + 1 && s.hits == 0, "jumping over a rolling toy gives a coin, no hit");
+    }
+
+    static void theButtonAndAQuickTapJump(StageKit k) {
+        BottleStage s = quiet(320, 20);
+        float[] b = s.jumpButton();
+        k.check(b[0] + b[2] <= s.viewW && b[1] + b[2] <= 180 && b[0] > s.viewW * 3 / 4f, "the JUMP button sits in the bottom right corner");
+        s.onDown(b[0], b[1]);
+        k.check(s.air && s.hold == 0, "pressing the button jumps and does not walk");
+        s.onUp(b[0], b[1]);
+        run(s, 2);
+        k.check(!s.air, "the button jump lands");
+        // a quick tap on a walk side jumps on release; a long hold does not
+        s.onDown(10, 100);
+        run(s, 0.1f);
+        s.onUp(10, 100);
+        k.check(s.air, "a quick tap on a walk side jumps");
+        run(s, 2);
+        s.onDown(10, 100);
+        run(s, 0.6f);
+        s.onUp(10, 100);
+        k.check(!s.air, "a long hold only walks");
+        // at a ladder the same button climbs
+        BottleStage l = quiet(320, 21);
+        l.x = l.ladderX[0] + 2;
+        l.onDown(b[0], b[1]);
+        k.check(l.climbing && !l.air, "at a ladder the button climbs");
+    }
+
+    /** One toy of the given kind rolls toward a companion who jumps at the best moment (the toy passes under the middle of the flight). */
+    static boolean clears(int kind, float time, float offset) {
+        BottleStage s = quiet(320, 22);
+        s.time = time;
+        s.floor = 2;
+        s.x = 160;
+        s.feet = s.floorY(2, s.x);
+        BottleStage.Roller r = s.spawn(kind);
+        r.floor = 2;
+        r.dir = BottleStage.DIR[2] * -1;
+        r.x = s.x + (r.dir < 0 ? 70 : -70) + offset;
+        r.y = s.floorY(2, r.x) - r.r();
+        boolean jumped = false;
+        for (float t = 0; t < 3; t += DT) {
+            if (!jumped && Math.abs(r.x - s.x) < r.speed * BottleStage.JUMP_LEAD) {
+                s.jump();
+                jumped = true;
+            }
+            s.update(DT);
+        }
+        return s.hits == 0 && s.jumpsOver == 1;
+    }
+
+    static void theJumpClearsEveryToy(StageKit k) {
+        boolean ok = true;
+        for (int kind = 0; kind < BottleStage.KINDS; kind++)
+            for (float t : new float[]{0, 100})
+                for (float off = 0; off < 6; off += 1.3f) {
+                    boolean c = clears(kind, t, off);
+                    ok &= c;
+                }
+        k.check(ok, "the jump clears balls, oranges, ducks and the toy car with margin");
+        float apex = BottleStage.JUMP_V * BottleStage.JUMP_V / (2 * BottleStage.GRAVITY);
+        k.check(apex >= 45, "the jump is high (" + (int) apex + " px)");
+    }
+
+    static void jumpBufferingWorks(StageKit k) {
+        BottleStage s = quiet(320, 23);
+        s.jump();
+        float t = 0;
+        while (s.vy < 0 || s.feet < s.floorY(0, s.x) - 4) {
+            s.update(DT);
+            t += DT;
+        }
+        // 0.1 s before landing: buffered
+        while (s.floorY(0, s.x) - s.feet > Math.abs(s.vy) * 0.1f) s.update(DT);
+        s.jump();
+        run(s, 0.3f);
+        k.check(s.jumpBuffer >= 0 && (s.air || s.vy != 0), "a jump pressed just before landing jumps again at once");
+        BottleStage e = quiet(320, 24);
+        e.jump();
+        while (e.vy < 0) e.update(DT);
+        e.jump();
+        run(e, 1.3f);
+        k.check(!e.air, "a jump pressed too early (more than 0.15 s) is forgotten");
+    }
+
+    static void theIdleCompanionJumpsToys(StageKit k) {
+        BottleStage s = quiet(320, 25);
+        s.x = 100;
+        s.feet = s.floorY(0, s.x);
+        s.idle = 7;
+        BottleStage.Roller r = s.spawn(BottleStage.CAR);
+        r.floor = 0;
+        r.dir = -1;
+        r.x = 220;
+        r.y = s.floorY(0, r.x) - r.r();
+        r.helperDecided = true;
+        r.helperJumps = true;
+        int coins = s.game.coins;
+        run(s, 2.5f);
+        k.check(s.jumpsOver == 1 && s.hits == 0 && s.game.coins == coins + 1, "the idle companion jumps over a toy by itself");
+    }
+
+    static void pleaseJumpHintShows(StageKit k) {
+        BottleStage s = quiet(320, 26);
+        k.check(!s.toyClose(), "no PULE! hint without toys");
+        BottleStage.Roller r = s.spawn(BottleStage.BALL);
+        r.floor = 0;
+        r.dir = -1;
+        r.x = s.x + 30;
+        k.check(s.toyClose(), "PULE! flashes when a toy comes close");
+        r.x = s.x - 30;
+        k.check(!s.toyClose(), "no PULE! for a toy that already passed");
     }
 
     static void aHitCostsOneCoinAndBlinks(StageKit k) {

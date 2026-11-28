@@ -41,7 +41,7 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
     private volatile boolean running;
     private Bitmap low;
     private Canvas lowCanvas;
-    private boolean frameHd;
+    private int frameK;
     private int screenW, screenH, cutL, cutR;
     private int frames;
     private long drawNanos, sceneNanos, statsAt = System.nanoTime();
@@ -152,11 +152,8 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
                 game.onUp(qx[i], qy[i]);
             } else if (queue[i] == MOVE) {
                 game.onMove(qx[i], qy[i]);
-            } else if (game.mode == Game.Mode.TITLE) {
+            } else if (game.onBack()) {
                 post(host::onExitRequested);
-            } else {
-                game.reset();
-                game.mode = Game.Mode.TITLE;
             }
         }
         queued = 0;
@@ -210,13 +207,16 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
         }
     }
 
-    /** The image the game draws into: 180 pixels tall, or twice that with the smoother sprites of the 32 bit look. */
+    /**
+     * The image the game draws into: 180 pixels tall, twice that with the smoother sprites of the 32 bit look, and
+     * four times that on the close up screens (title, routine) where the big cartoon boy shows his face.
+     */
     private void frame() {
-        int k = game.hd ? 2 : 1;
-        if (low != null && low.getWidth() == game.viewW * k && frameHd == game.hd) return;
+        int k = game.detail();
+        if (low != null && low.getWidth() == game.viewW * k && frameK == k) return;
         low = Bitmap.createBitmap(game.viewW * k, Game.H * k, Bitmap.Config.ARGB_8888);
-        lowCanvas = game.hd ? new HdCanvas(low) : new Canvas(low);
-        frameHd = game.hd;
+        lowCanvas = k > 1 ? new HdCanvas(low) : new Canvas(low);
+        frameK = k;
     }
 
     private void render() {
@@ -229,7 +229,7 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
                 long t0 = System.nanoTime();
                 frame();
                 lowCanvas.save();
-                if (frameHd) lowCanvas.scale(2, 2);
+                if (frameK > 1) lowCanvas.scale(frameK, frameK);
                 renderer.draw(lowCanvas, game);
                 lowCanvas.restore();
                 sceneNanos += System.nanoTime() - t0;

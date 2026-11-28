@@ -1,0 +1,5 @@
+prank master kids ['com.alphapotato.prankster', 'com.hairclipperprank.hairprank.shavehead.baldprank', 'com.prankmaster.app', 'com.zatg.prank.choices.IAmNick', 'com.gametide.prank.house.family.prankster.master', 'com.appxcode.funnyprankmaster']
+hide and seek prank ['com.epicprankster.hideshoot', 'com.hidezone.hidezone', 'com.xd.rainbow.find.daddy', 'com.seenax.HideAndSeek', 'com.zatg.hideorseek.games', 'com.husky.huntsprk']
+mischief goose game ['com.tapempire.goosegame', 'com.gf.goose.simulator.duck.game.duck.simulator', 'com.sweatychair.tingus', 'com.mawika.goosecrazy', 'com.dg.duck.simulator.game.goose.simulation', 'com.kaiyou.kgoosesim1a']
+naughty kid prank ['com.nickogames.naughty.baby.simulator.prank3d', 'com.eyemartexpressllc.naughty.baby.prank.daddy.hideandseek.game', 'com.Appodeal.InLawPranks', 'com.ape.scanner.naughty.ornice', 'com.ship.sniper.shooting.mission', 'com.k9.naughty.monkey2.prank.simulator']
+toca sandbox ['com.tocaboca.tocalifeworld', 'com.tocaboca.tocakitchen2', 'com.roblox.client', 'com.tocaboca.tocahairsalon4', 'com.and.games505.TerrariaPaid', 'com.netflix.mediaclient']

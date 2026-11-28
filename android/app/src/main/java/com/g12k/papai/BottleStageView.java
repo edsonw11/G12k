@@ -170,6 +170,7 @@ final class BottleStageView implements StageView {
     }
 
     private void hints(Canvas c, Pix px, BottleStage s, int w) {
+        if (s.phase == BottleStage.PLAY) jumpButton(c, px, s);
         if (s.atLadder() || (s.phase == BottleStage.PLAY && s.climbing && s.feet > s.ladderBottom(s.floor) - 3)) {
             float[] b = s.upButton();
             BottleArt.upButton(c, px, b[0], b[1], b[2], s.time);
@@ -183,13 +184,19 @@ final class BottleStageView implements StageView {
         BottleArt.arrow(c, px, w * 7 / 8f, ay, 1, dir > 0 ? 0xFFFFD23F : 0xCCFFFFFF);
         float hx = dir < 0 ? w / 8f : w * 7 / 8f;
         px.hand(c, hx + pulse, ay + 6);
-        // a small jump hint in the middle: an arc over a ball
-        float mx = w / 2f;
-        px.ball(c, mx, 152, 3, BottleArt.BALL_COLORS[0]);
-        for (int i = 0; i < 5; i++) {
-            double a = Math.PI * (i / 4.0);
-            px.rect(c, mx - (float) Math.cos(a) * 9, 146 - (float) Math.sin(a) * 9, 2, 2, 0xFFFFFFFF);
+    }
+
+    /** The big round button in the corner: JUMP, or climb at a ladder, with a flashing PULE! when a toy comes close. */
+    private void jumpButton(Canvas c, Pix px, BottleStage s) {
+        float[] b = s.jumpButton();
+        boolean climb = s.atLadder();
+        boolean close = s.toyClose();
+        BottleStageArt.jumpButton(c, px, b[0], b[1], b[2], s.time, climb, close);
+        if (close && ((int) (s.time * 6)) % 2 == 0) {
+            float bounce = (float) Math.abs(Math.sin(s.time * 9)) * 3;
+            px.text(c, "PULE!", b[0] - 4, b[1] - b[2] - 12 - bounce, 1, 0xFFFFD23F);
         }
+        if (s.showHint() && !climb && !close) px.hand(c, b[0] + 2, b[1] + 6 + (float) Math.sin(s.time * 8) * 2);
     }
 
     private void hud(Canvas c, Pix px, BottleStage s, int w) {

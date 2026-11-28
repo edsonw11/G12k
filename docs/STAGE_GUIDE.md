@@ -63,7 +63,7 @@ k.finish("XxxStageTest");
 ## Compile and run (your own temp folders, never `build/`; do not run gradle, the emulator or scripts/test.sh)
 
 ```bash
-cd /home/edson-silva/Documents/DowJones/ProjetosPollux/tasks/active/G12k
+cd /home/edson-silva/Documents/DowJones/ProjetosPollux/tasks/active/G12Base/G12k
 S=android/app/src/main/java/com/g12k/papai
 o=$(mktemp -d); javac -encoding UTF-8 -nowarn -d $o -sourcepath android/app/src/main/java $S/XxxStage.java \
   tests/BonusKit.java tests/StageKit.java tests/XxxStageTest.java && java -cp $o com.g12k.papai.XxxStageTest

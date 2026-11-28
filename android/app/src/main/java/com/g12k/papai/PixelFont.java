@@ -15,12 +15,19 @@ final class PixelFont {
     private static final String MARK = "`'^~'^''^~' ~";
 
     private final Bitmap atlas;
+    /** The 32 bit text: the same glyphs 4x bigger with rounded corners (font_x4.png), used on the 32 bit canvas. */
+    private final Bitmap smooth;
     private final SparseArray<Paint> paints = new SparseArray<>();
     private final Rect src = new Rect();
     private final Rect dst = new Rect();
 
     PixelFont(Bitmap atlas) {
+        this(atlas, null);
+    }
+
+    PixelFont(Bitmap atlas, Bitmap smooth) {
         this.atlas = atlas;
+        this.smooth = smooth;
     }
 
     static int width(String text, int scale) {
@@ -57,8 +64,13 @@ final class PixelFont {
     private void glyph(Canvas c, char ch, int x, int y, int scale, Paint p) {
         int idx = FontOrder.CHARS.indexOf(ch);
         if (idx < 0) return;
-        src.set(idx * 6, 0, idx * 6 + 5, 7);
         dst.set(x, y, x + 5 * scale, y + 7 * scale);
+        if (smooth != null && c instanceof HdCanvas) { // 32 bits: every text, in every screen, gets the smooth letters
+            src.set(idx * 24, 0, idx * 24 + 20, 28);
+            c.drawBitmap(smooth, src, dst, p); // not a twin: HdCanvas draws it as it is
+            return;
+        }
+        src.set(idx * 6, 0, idx * 6 + 5, 7);
         c.drawBitmap(atlas, src, dst, p);
     }
 

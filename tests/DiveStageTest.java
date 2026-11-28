@@ -9,6 +9,7 @@ public final class DiveStageTest {
         k.contract("dive", DiveStage::new);
         carriedByTheCurrent(k);
         swimmingUpAndDown(k);
+        autoPilot(k);
         staysInTheWater(k);
         jellyfishCostOneCoin(k);
         octopusInkIsHarmless(k);
@@ -44,35 +45,72 @@ public final class DiveStageTest {
         k.check(s.title().equals("MERGULHO!") && s.music() == 2, "title and music");
     }
 
+    /** Runs while keeping the diver at a depth (the test wants to touch a thing, not to swim). */
+    static void runAt(DiveStage s, float y, float seconds) {
+        for (float t = 0; t < seconds && !s.finished(); t += DT) {
+            s.y = y;
+            s.vy = 0;
+            s.update(DT);
+        }
+    }
+
     static void swimmingUpAndDown(StageKit k) {
         DiveStage s = quiet(320, 1);
+        run(s, 1.5f);
         float y0 = s.y;
-        s.onDown(100, 20);
-        run(s, 1);
-        k.check(s.y < y0 - 20, "holding the top half swims up (" + (int) y0 + " to " + (int) s.y + ")");
-        s.onUp(100, 20);
-        float y1 = s.y;
-        s.onDown(100, 160);
-        run(s, 1);
-        k.check(s.y > y1 + 20, "holding the bottom half swims down (" + (int) y1 + " to " + (int) s.y + ")");
-        s.onMove(100, 30);
-        run(s, 0.5f);
-        k.check(s.vy < 0, "dragging to the top half turns the diver around");
+        float maxSink = 0;
+        k.check(s.vy > 5, "gravity slowly sinks the diver (vy " + s.vy + ")");
+        s.onDown(100, 100);
+        k.check(s.vy < -40 && s.strokes == 1, "a tap is a stroke up (vy " + s.vy + ")");
+        s.onUp(100, 100);
+        float top = y0;
+        for (int i = 0; i < 90; i++) {
+            s.update(DT);
+            top = Math.min(top, s.y);
+        }
+        k.check(top < y0 - 10, "a stroke raises the diver (" + (int) y0 + " to " + (int) top + ")");
         DiveStage f = quiet(320, 1);
-        float a = f.y;
-        run(f, 3);
-        k.check(Math.abs(f.y - a) < 10, "without touching, the divers just float gently (" + (int) Math.abs(f.y - a) + " px)");
+        for (int i = 0; i < 60 * 8 && f.y < DiveStage.BOTTOM - 1; i++) {
+            f.update(DT);
+            maxSink = Math.max(maxSink, f.vy);
+        }
+        k.check(maxSink > 10 && maxSink <= DiveStage.MAX_SINK + 0.01f, "the sink speed is capped (" + maxSink + ")");
+        DiveStage h = quiet(320, 1);
+        run(h, 7);
+        h.onDown(100, 100);
+        run(h, 4);
+        k.check(h.strokes >= 5 && h.y < DiveStage.BOTTOM - 20, "holding a finger strokes again and again (" + h.strokes + ")");
+    }
+
+    static void autoPilot(StageKit k) {
+        DiveStage s = quiet(320, 1);
+        s.onDown(100, 100);
+        s.onUp(100, 100);
+        int n0 = s.strokes;
+        run(s, DiveStage.IDLE_HINT - 0.5f);
+        k.check(!s.auto, "no auto pilot before 4 s");
+        run(s, 8);
+        k.check(s.auto && s.strokes > n0 + 4, "after 4 s the auto pilot strokes gently (" + (s.strokes - n0) + ")");
+        k.check(s.y > DiveStage.TOP + 10 && s.y < DiveStage.BOTTOM - 10, "the auto pilot keeps the diver afloat in the reef (" + (int) s.y + ")");
+        DiveStage t = quiet(320, 1);
+        int c = t.game.coins;
+        run(t, 30);
+        k.check(t.game.coins >= c - 1 && !t.finished(), "an idle diver loses at most a coin and is never out");
     }
 
     static void staysInTheWater(StageKit k) {
         DiveStage s = quiet(320, 1);
-        s.onDown(0, 10);
-        run(s, 8);
-        boolean top = s.y >= DiveStage.TOP - 0.01f;
-        s.onUp(0, 10);
-        s.onDown(0, 170);
-        run(s, 8);
-        k.check(top && s.y <= DiveStage.BOTTOM + 0.01f && s.y > 100, "the diver stays between the surface and the sand");
+        run(s, 7);
+        int before = s.game.coins;
+        for (float t = 0; t < 8; t += DT) {
+            if (((int) (t * 60)) % 20 == 0) s.onDown(0, 100);
+            s.update(DT);
+        }
+        k.check(s.y >= DiveStage.TOP - 0.01f && s.y < DiveStage.TOP + 20 && s.bumps >= 1, "the surface stops the diver and only bumps (" + s.bumps + ")");
+        k.check(before - s.game.coins <= s.bumps, "a surface bump costs 1 coin");
+        s.onUp(0, 0);
+        run(s, 6);
+        k.check(s.y <= DiveStage.BOTTOM + 0.01f && !s.finished(), "the sand is a soft rest and never ends the stage");
     }
 
     static void jellyfishCostOneCoin(StageKit k) {
@@ -111,9 +149,8 @@ public final class DiveStageTest {
     static void chestGivesCoins(StageKit k) {
         DiveStage s = quiet(320, 1);
         DiveStage.Thing c = s.add(DiveStage.CHEST, s.x + 30, DiveStage.floorY(s.x + 30) - 6);
-        s.y = DiveStage.BOTTOM;
         int before = s.game.coins;
-        run(s, 3);
+        runAt(s, DiveStage.BOTTOM, 3);
         k.check(c.flag && s.game.coins - before >= 3, "the treasure chest opens and gives coins (+" + (s.game.coins - before) + ")");
         k.check(s.game.sounds.contains(Game.S_UNLOCK), "the chest plays the unlock sound");
         int after = s.game.coins;
@@ -126,9 +163,8 @@ public final class DiveStageTest {
             DiveStage s = quiet(320, 1);
             float ty = kind == DiveStage.STARFISH || kind == DiveStage.CLAM ? DiveStage.BOTTOM : s.y;
             s.add(kind, s.x + 20, ty).y0 = ty;
-            s.y = ty;
             int before = s.game.coins;
-            run(s, 2);
+            runAt(s, ty, 2);
             k.check(s.game.coins > before, "pickup kind " + kind + " gives coins (+" + (s.game.coins - before) + ")");
         }
     }
@@ -138,7 +174,7 @@ public final class DiveStageTest {
         float base = plain.speed();
         DiveStage s = quiet(320, 1);
         s.add(DiveStage.TURTLE, s.x + 10, s.y);
-        run(s, 0.3f);
+        runAt(s, s.y, 0.3f);
         k.check(s.rideTime > 0 && s.rides == 1, "touching the turtle starts a ride");
         k.check(s.speed() > base * 1.8f, "the turtle ride is faster (" + (int) s.speed() + " vs " + (int) base + ")");
         float x0 = s.x;
@@ -161,6 +197,7 @@ public final class DiveStageTest {
         DiveStage.Thing f = s.add(DiveStage.FISH, s.x + 50, s.y);
         float closest = 999;
         for (float t = 0; t < 2.5f; t += DT) {
+            s.vy = 0;
             s.update(DT);
             for (int i = 0; i < DiveStage.FX.length; i++) {
                 float dx = Math.abs(s.fishX(f, i) - s.x);
@@ -205,9 +242,11 @@ public final class DiveStageTest {
         DiveStage c = quiet(320, 1);
         DiveStage.Thing cur = c.add(DiveStage.CURRENT, c.x - 5, 90);
         cur.dir = 1;
+        DiveStage n = quiet(320, 1);
         float y0 = c.y;
         run(c, 1.5f);
-        k.check(c.y > y0 + 15, "a current pushes the diver (" + (int) y0 + " to " + (int) c.y + ")");
+        run(n, 1.5f);
+        k.check(c.y > n.y + 8, "a current pushes the diver (" + (int) n.y + " without, " + (int) c.y + " with)");
     }
 
     static void everyCompanionDives(StageKit k) {
@@ -224,6 +263,7 @@ public final class DiveStageTest {
         Game g = StageKit.game(320);
         g.coins = 10;
         DiveStage s = new DiveStage(g, seed);
+        float cool = 0;
         for (float t = 0; t < Stage.MAX_IDLE && !s.finished(); t += DT) {
             float ty = 90, bestScore = -1;
             for (DiveStage.Thing th : s.things) {
@@ -242,8 +282,12 @@ public final class DiveStageTest {
                 ty = th.y > ty ? th.y - 26 : th.y + 26;
                 ty = Math.max(DiveStage.TOP, Math.min(DiveStage.BOTTOM, ty));
             }
-            if (Math.abs(ty - s.y) > 4) s.onDown(0, ty < s.y ? 10 : 170);
-            else s.onUp(0, 0);
+            cool -= DT;
+            if (s.y > ty + 3 && s.vy > -10 && cool <= 0) {
+                s.onDown(0, 100);
+                s.onUp(0, 100);
+                cool = 0.3f;
+            }
             s.update(DT);
         }
         return s.finished() ? s.time : -1;

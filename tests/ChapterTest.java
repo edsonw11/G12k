@@ -1,12 +1,9 @@
 package com.g12k.papai;
 
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
-import java.util.Random;
 import java.util.Set;
 
-/** The 5 phases: random adventures that do not repeat, the boss in the last one, the next phase button. */
+/** The 5 phases: always the same story in the same order, the boss in the last one, the next phase button. */
 public class ChapterTest {
     static int failed;
 
@@ -16,25 +13,20 @@ public class ChapterTest {
     }
 
     public static void main(String[] a) {
-        Random r = new Random(5);
-        List<Integer> recent = new ArrayList<>();
         Set<Integer> seen = new HashSet<>();
-        boolean repeat = false, twoSame = false;
-        Chapter prev = null;
-        for (int n = 0; n < 60; n++) {
-            Chapter c = Chapter.make(n % Chapter.COUNT + 1, r, recent);
-            if (c.first == c.second) twoSame = true;
-            if (prev != null && (c.first == prev.first || c.first == prev.second || c.second == prev.first || c.second == prev.second)) repeat = true;
+        for (int n = 1; n <= Chapter.COUNT; n++) {
+            Chapter c = Chapter.of(n), again = Chapter.of(n);
+            check(c.first == again.first && c.second == again.second && c.weather == again.weather, "phase " + n + " is always the same");
+            check(c.first != c.second, "phase " + n + " has two different adventures");
+            check(c.boss == (n == Chapter.COUNT), "phase " + n + ": boss only in the last one");
+            check(c.landmarks.length >= 3, "phase " + n + " has famous places");
+            check(c.plan().length > 5, "phase " + n + " has a plan for the menu");
+            check(!seen.contains(c.first) && !seen.contains(c.second), "phase " + n + " shows new adventures");
             seen.add(c.first);
             seen.add(c.second);
-            check(c.boss == (c.number == Chapter.COUNT), "phase " + c.number + ": boss only in the last one");
-            prev = c;
         }
-        check(!twoSame, "the two adventures of a phase are different");
-        check(!repeat, "a phase never repeats an adventure of the phase before");
-        check(seen.size() == Stages.ON_FOOT.length, "every adventure shows up over many phases (" + seen.size() + ")");
-        for (int k : Stages.ON_FOOT) check(Stages.create(k, BonusKit.game(320), 1) != null, "adventure " + k + " can be built");
-        check(Chapter.make(9, r, recent).number == Chapter.COUNT && Chapter.make(-1, r, recent).number == 1, "phase numbers are clamped");
+        for (int k : Stages.ALL) check(Stages.create(k, BonusKit.game(320), 1) != null && !Stages.label(k).equals("?"), "stage " + k + " can be built and has a name");
+        check(Chapter.of(9).number == Chapter.COUNT && Chapter.of(-1).number == 1, "phase numbers are clamped");
         Game g = new Game();
         g.chapterNo = 4;
         g.nextChapter();

@@ -57,7 +57,7 @@ k.finish("XxxBonusTest");
 ## Compile and run (use your own temp folders, never `build/`)
 
 ```bash
-cd /home/edson-silva/Documents/DowJones/ProjetosPollux/tasks/active/G12k
+cd /home/edson-silva/Documents/DowJones/ProjetosPollux/tasks/active/G12Base/G12k
 S=android/app/src/main/java/com/g12k/papai
 o=$(mktemp -d); javac -d $o $S/Game.java $S/Drive.java $S/Bonus.java $S/Bonuses.java $S/TeethBonus.java \
   $S/XxxBonus.java tests/BonusKit.java tests/XxxBonusTest.java && java -cp $o com.g12k.papai.XxxBonusTest

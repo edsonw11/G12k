@@ -25,6 +25,8 @@ final class Pix {
     final Bitmap kid0, kid1, kidJump, coin, star, heart, dog0, dog1, cat0, cat1;
     final Bitmap[] fruit;     // 0 apple, 1 banana, 2 orange, 3 strawberry
     final Bitmap[][] comp;    // [Game.C_*][0, 1 running, 2 jump]
+    /** The family's own cars seen from the side (set by the Renderer): the same pictures as on the road. */
+    Bitmap truckSide, fuscaSide;
 
     Pix(PixelFont font, Bitmap kid0, Bitmap kid1, Bitmap kidJump, Bitmap coin, Bitmap star, Bitmap heart, Bitmap dog0, Bitmap dog1,
         Bitmap cat0, Bitmap cat1, Bitmap[] fruit, Bitmap[][] comp) {

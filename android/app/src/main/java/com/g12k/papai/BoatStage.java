@@ -6,13 +6,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A boat trip on the sea, scrolling right to left by itself. Three wave lanes: touch the top half to go up a lane, the bottom
- * half to go down (hold to keep going), or drag up and down. Waves bob the boat and big waves make it jump (it flies over
- * obstacles while in the air). A hit costs 1 to 3 coins and a wobble, never more. The trip ends at the harbor of a big city
- * with a big green statue on its island.
+ * A boat trip on the sea, scrolling right to left by itself. Flappy style: the boat floats on the waves; every tap is a jump
+ * (a flap on the water), gravity brings it back to the surface, the fall speed is capped. Tap again in the air to go higher.
+ * Jump over logs, buoys, rocks and the sleeping whale; catch the coins in the air, the leaping dolphins and the gulls.
+ * A hit costs 1 to 3 coins and a wobble, never more; touching the top of the sky costs 1 coin; nothing ends the stage.
+ * After AUTO_AFTER seconds without a tap an auto pilot hops over the obstacles gently (the boat is a bit slower).
+ * The trip ends at the harbor of a big city with a big green statue on its island.
  *
- * Fairness: the sea is cut into slots. Every slot has one free lane and the free lane moves at most one lane from the
- * previous slot, so a free path always exists. Pickups sit in the free lane. An idle child still arrives (a bit slower).
+ * Fairness: obstacles come one per slot, always far enough apart for a jump, and coins arc over them.
  */
 final class BoatStage extends Stage {
     static final int SPEEDBOAT = 0, SAILBOAT = 1, FERRY = 2;
@@ -31,6 +32,10 @@ final class BoatStage extends Stage {
     static final float PX = 84f;                 // the boat screen x
     static final float ISLAND_PAR = 0.45f;
     static final float MIN_FINALE = 520f;
+    static final float SURF = LANE_Y[1];         // the water line the boat floats on
+    static final float JUMP_V = 125f, GRAVITY = 190f, FALL_MAX = 90f, CEIL_H = 92f, HOLD_JUMP = 0.6f;
+    static final float AUTO_AFTER = 4f;
+    static final float BOAT_HW = 8f;            // the half width used for hits (a bit smaller than the drawing)
 
     static final class Obj {
         int kind, lane, variant;
@@ -43,6 +48,21 @@ final class BoatStage extends Stage {
 
         boolean friend() {
             return kind >= K_DOLPHIN && kind < K_WAVE;
+        }
+
+        /** How high the obstacle is above the water: a jump must be higher than this. */
+        float top() {
+            switch (kind) {
+                case K_BUOY: return 10f;
+                case K_LOG: return 6f;
+                case K_ROCK: return 10f;
+                default: return 11f;
+            }
+        }
+
+        /** Half width used for the hit (the whale is only hit on its back). */
+        float hitHw() {
+            return kind == K_WHALE ? 12f : hw;
         }
 
         /** Coins a hit costs, 1 to 3. */
@@ -76,15 +96,17 @@ final class BoatStage extends Stage {
     final Set<String> said = new HashSet<>();
     private final List<String[]> queue = new ArrayList<>();
 
-    float dist, by, speedNow;
+    float dist, by = SURF, speedNow;
     int lane = 1;
-    boolean touching, dragging;
-    float touchY, holdT, idleTime, sinceInput = 99f;
-    float wobble, blink, hitSlow, jumpT, jumpH, bob;
+    float height, vh;                   // height above the water and its speed (up is positive)
+    boolean touching, auto;
+    float holdT, idleTime, sinceInput = 99f;
+    float wobble, blink, hitSlow, bob;
+    int flaps, bumps;
     float waveT, nextWave, labelT, statueT, endT, hornT;
     String labelEn = "", labelEs = "";
     boolean statueShown, ended;
-    int hits, coinsLost, coinsGot, chests, bottles, nearMisses, laneChanges, friendsTapped;
+    int hits, coinsLost, coinsGot, chests, bottles, nearMisses, friendsTapped;
     private float nextSlot, nextFriend, nextBigWave;
     private int prevFree = 1;
     private boolean whaleDone, firstHitTold;
@@ -101,7 +123,6 @@ final class BoatStage extends Stage {
         this.finale = Math.max(MIN_FINALE, viewW * 1.4f);
         this.cityPar = 0.55f * viewW / finale;
         this.statueX = viewW + cityPar * (length - finale);
-        by = LANE_Y[1];
         nextSlot = PX + 300f;
         nextFriend = PX + 260f;
         nextBigWave = PX + 420f;
@@ -160,38 +181,39 @@ final class BoatStage extends Stage {
         return dist + PX;
     }
 
+    static float clampf(float v, float lo, float hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
     float laneY(int l) {
         return LANE_Y[Math.max(0, Math.min(2, l))];
     }
 
-    private void step(int dir) {
-        int n = Math.max(0, Math.min(2, lane + dir));
-        if (n == lane) return;
-        lane = n;
-        laneChanges++;
-        sound(Game.S_WHOOSH);
+    /** One flap on the water: a jump, or a flap higher when already in the air. */
+    void flap() {
+        vh = height > 1f ? JUMP_V * 0.85f : JUMP_V;
+        flaps++;
+        sound(height > 1f ? Game.S_JUMP : Game.S_BOING);
+        if (height <= 1f) splash(worldX(), SURF);
     }
 
-    private int nearestLane(float y) {
-        int best = 0;
-        for (int i = 1; i < 3; i++) if (Math.abs(LANE_Y[i] - y) < Math.abs(LANE_Y[best] - y)) best = i;
-        return best;
+    /** Screen y of the middle of the boat. */
+    float boatY() {
+        return by - height - 8f;
     }
 
-    /** The friend (dolphin, gull, turtle, fish) under a finger, or null. */
-    private Obj friendAt(float x, float y) {
-        Obj best = null;
-        float bd = 22f * 22f;
-        for (Obj o : objs) {
-            if (!o.friend() || o.taken) continue;
-            float dx = o.x - dist - x, dy = friendY(o) - y;
-            float d = dx * dx + dy * dy;
-            if (d < bd) {
-                bd = d;
-                best = o;
-            }
+    /** A friend can be caught while it is out of the water (a dolphin leaping, a fish jumping, a gull). */
+    boolean catchable(Obj o) {
+        switch (o.kind) {
+            case K_DOLPHIN:
+                return friendY(o) < o.y - 10f;
+            case K_FISH:
+                return friendY(o) < o.y - 3f;
+            case K_GULL:
+                return true;
+            default:
+                return false;
         }
-        return best;
     }
 
     /** Screen y of a friend now. */
@@ -204,7 +226,7 @@ final class BoatStage extends Stage {
             }
             case K_FISH: {
                 float s = (float) Math.sin((p % 2.4f) / 0.9f * Math.PI);
-                return o.y - (p % 2.4f < 0.9f ? s * 14f : -6f);
+                return o.y - (p % 2.4f < 0.9f ? s * 16f : -6f);
             }
             case K_GULL:
                 return o.y + (float) Math.sin(p * 2f) * 4f;
@@ -217,41 +239,24 @@ final class BoatStage extends Stage {
     void onDown(float x, float y) {
         idleTime = 0;
         sinceInput = 0;
-        Obj f = friendAt(x, y);
-        if (f != null) {
-            tapFriend(f);
-            return;
-        }
+        auto = false;
         touching = true;
-        dragging = false;
-        touchY = y;
         holdT = 0;
-        step(y < 90f ? -1 : 1);
+        flap();
     }
 
     @Override
     void onMove(float x, float y) {
         sinceInput = 0;
-        if (!touching) return;
-        if (Math.abs(y - touchY) > 12f) dragging = true;
-        if (dragging) {
-            int n = nearestLane(y);
-            if (n != lane) {
-                lane = n;
-                laneChanges++;
-                sound(Game.S_WHOOSH);
-            }
-        }
     }
 
     @Override
     void onUp(float x, float y) {
         touching = false;
-        dragging = false;
         sinceInput = 0;
     }
 
-    private void tapFriend(Obj f) {
+    private void catchFriend(Obj f) {
         f.taken = true;
         friendsTapped++;
         Pop p = new Pop();
@@ -263,10 +268,9 @@ final class BoatStage extends Stage {
         } else {
             sound(Game.S_BOING);
         }
-        if (f.kind == K_DOLPHIN) {
-            addCoins(1);
-            coinsGot++;
-        }
+        int n = f.kind == K_DOLPHIN ? 2 : 1;
+        addCoins(n);
+        coinsGot += n;
         f.vx += baseSpeed * 0.8f;     // swims away happy
     }
 
@@ -279,7 +283,7 @@ final class BoatStage extends Stage {
     }
 
     boolean airborne() {
-        return jumpT > 0f && jumpT < 0.9f;
+        return height > 2f;
     }
 
     boolean waving() {
@@ -292,20 +296,24 @@ final class BoatStage extends Stage {
     void tick(float dt) {
         sinceInput += dt;
         idleTime = touching ? 0f : idleTime + dt;
-        if (touching && !dragging) {
+        auto = idleTime > AUTO_AFTER && !ended;
+        if (touching) {
             holdT += dt;
-            if (holdT >= 0.55f) {
+            if (holdT >= HOLD_JUMP) {
                 holdT = 0f;
-                step(touchY < 90f ? -1 : 1);
+                flap();
             }
         }
-        float target = laneY(lane);
-        float dy = target - by;
-        float mv = 95f * dt;
-        by += Math.abs(dy) <= mv ? dy : Math.signum(dy) * mv;
+        if (auto && height < 1.5f && vh <= 0f && obstacleAhead()) {
+            vh = JUMP_V * 0.9f;
+            flaps++;
+            sound(Game.S_BOING);
+            splash(worldX(), SURF);
+        }
+        physics(dt);
 
         // speed: a child who steers is faster; a hit slows down for a moment; wind pushes the sailboat
-        boolean active = touching || sinceInput < 2.5f;
+        boolean active = !auto;
         speedNow = baseSpeed * (active ? 1f : 0.8f);
         if (hitSlow > 0f) speedNow *= 0.6f;
         if (boat == SAILBOAT) speedNow *= 1f + 0.08f * (float) Math.sin(time * 0.7f);
@@ -316,13 +324,6 @@ final class BoatStage extends Stage {
         hitSlow = Math.max(0f, hitSlow - dt);
         float amp = 1.2f + 2.2f * difficulty();
         bob = (float) Math.sin(time * 2.3f) * amp;
-        if (jumpT > 0f) {
-            jumpT += dt / 1.1f;
-            if (jumpT >= 1f) {
-                jumpT = 0f;
-                splash(worldX(), laneY(lane));
-            }
-        }
 
         waveT = waveT > 0f ? Math.max(0f, waveT - dt) : waveT;
         nextWave -= dt;
@@ -354,12 +355,55 @@ final class BoatStage extends Stage {
         }
     }
 
+    /** Gravity and the water: the boat floats on the surface when idle, a jump goes up and falls back at a capped speed. */
+    private void physics(float dt) {
+        if (height <= 0f && vh <= 0f) {
+            height = 0f;
+            vh = 0f;
+            return;
+        }
+        vh = Math.max(-FALL_MAX, vh - GRAVITY * dt);
+        height += vh * dt;
+        if (height >= CEIL_H) {
+            height = CEIL_H;
+            vh = Math.min(vh, -30f);
+            bump();
+        }
+        if (height <= 0f) {
+            if (vh < -45f) splash(worldX(), SURF);
+            height = 0f;
+            vh = 0f;
+        }
+    }
+
+    /** The top of the sky: a soft bump that costs 1 coin. */
+    private void bump() {
+        if (blink > 0f) return;
+        bumps++;
+        blink = 1f;
+        wobble = 0.8f;
+        sound(Game.S_BUMP);
+        addCoins(-1);
+        coinsLost++;
+    }
+
+    /** The auto pilot looks for an obstacle 0.6 s ahead. */
+    private boolean obstacleAhead() {
+        float wx = worldX();
+        for (Obj o : objs) {
+            if (o.taken || !o.solid()) continue;
+            float c = o.x - wx;
+            if (c > 0f && c < speedNow * 0.62f) return true;     // the apex of the jump is then over the obstacle
+        }
+        return false;
+    }
+
     private void spawn() {
         float edge = dist + viewW + 140f;
         while (nextSlot < edge) {
             if (nextSlot < length - 150f) spawnSlot(nextSlot);
             float d = Math.min(1f, nextSlot / length);
-            nextSlot += 150f - 55f * d + rnd.nextInt(30);
+            nextSlot += 175f - 45f * d + rnd.nextInt(30);
         }
         while (nextFriend < edge) {
             if (nextFriend < length - 100f) spawnFriend(nextFriend);
@@ -398,30 +442,43 @@ final class BoatStage extends Stage {
 
     private void spawnSlot(float x) {
         float d = Math.min(1f, x / length);
-        int free = Math.max(0, Math.min(2, prevFree + rnd.nextInt(3) - 1));
-        float pBlock = (0.28f + 0.45f * d) * (x < 800f ? 0.5f : 1f);
-        for (int l = 0; l < 3; l++) {
-            if (l == free || rnd.nextFloat() >= pBlock) continue;
+        float pBlock = (0.4f + 0.35f * d) * (x < 800f ? 0.5f : 1f);
+        Obj block = null;
+        if (rnd.nextFloat() < pBlock) {
             int r = rnd.nextInt(100);
             int kind = r < 35 ? K_BUOY : r < 65 ? K_LOG : r < 92 ? K_ROCK : K_WHALE;
             if (!whaleDone && d > 0.25f) kind = K_WHALE;
             if (kind == K_WHALE) whaleDone = true;
-            Obj o = make(kind, l, x);
-            o.variant = kind == K_ROCK ? rnd.nextInt(2) : rnd.nextInt(3);
-            objs.add(o);
+            block = make(kind, 1, x);
+            block.variant = kind == K_ROCK ? rnd.nextInt(2) : rnd.nextInt(3);
+            objs.add(block);
         }
-        prevFree = free;
         float r = rnd.nextFloat();
-        if (r < 0.06f) {
-            objs.add(make(K_CHEST, free, x));
+        if (block != null) {
+            // coins arc over the obstacle: the jump that clears it collects them
+            if (r < 0.8f) arc(x - 28f, 5, 14f, 18f + rnd.nextInt(10));
+        } else if (r < 0.06f) {
+            objs.add(make(K_CHEST, 1, x));
         } else if (r < 0.12f) {
-            objs.add(make(K_BOTTLE, free, x));
-        } else if (r < 0.24f) {
-            Obj f = make(K_FRUIT, free, x);
+            objs.add(make(K_BOTTLE, 1, x));
+        } else if (r < 0.26f) {
+            Obj f = make(K_FRUIT, 1, x);
+            f.y = SURF - 24f - rnd.nextInt(8);
             f.variant = rnd.nextInt(4);
             objs.add(f);
+        } else if (r < 0.7f) {
+            arc(x - 28f, 5, 14f, 14f + rnd.nextInt(14));
         } else if (r < 0.9f) {
-            for (int i = 0; i < 3; i++) objs.add(make(K_COIN, free, x - 16f + i * 16f));
+            for (int i = 0; i < 3; i++) objs.add(make(K_COIN, 1, x - 16f + i * 16f));
+        }
+    }
+
+    /** Coins in the shape of one jump: a rhythm to tap. */
+    private void arc(float x0, int n, float gap, float peak) {
+        for (int i = 0; i < n; i++) {
+            Obj c = make(K_COIN, 1, x0 + i * gap);
+            c.y = SURF - 8f - (float) Math.sin(Math.PI * (i + 0.5f) / n) * peak;
+            objs.add(c);
         }
     }
 
@@ -435,11 +492,11 @@ final class BoatStage extends Stage {
         o.ph = rnd.nextFloat() * 6f;
         switch (kind) {
             case K_DOLPHIN:
-                o.y = HORIZON + 22f + rnd.nextInt(8);
+                o.y = 126f + rnd.nextInt(6);
                 o.vx = baseSpeed * 0.7f;
                 break;
             case K_GULL:
-                o.y = 34f + rnd.nextInt(34);
+                o.y = 62f + rnd.nextInt(18);
                 o.vx = baseSpeed * 0.45f;
                 break;
             case K_TURTLE:
@@ -447,7 +504,7 @@ final class BoatStage extends Stage {
                 o.vx = baseSpeed * 0.1f;
                 break;
             default:
-                o.y = laneY(rnd.nextInt(3)) - 4f;
+                o.y = SURF - 2f;
                 o.vx = 0f;
         }
         objs.add(o);
@@ -468,31 +525,32 @@ final class BoatStage extends Stage {
 
     private void collide() {
         float wx = worldX();
-        float bhw = boat == FERRY ? 18f : 12f;
-        float cy = by;
+        float cy = boatY();
         for (Obj o : objs) {
-            if (o.taken || o.friend()) continue;
+            if (o.taken) continue;
             float dx = Math.abs(o.x - wx);
+            if (o.friend()) {
+                if (dx < 15f && catchable(o) && Math.abs(friendY(o) - cy) < 17f) catchFriend(o);
+                continue;
+            }
             if (o.kind == K_WAVE) {
-                if (dx < 6f && jumpT == 0f) {
-                    jumpT = 0.001f;
-                    jumpH = 8f + 6f * difficulty();
-                    sound(Game.S_WHOOSH);
-                    splash(wx, by);
+                if (dx < 6f) {
                     o.taken = true;
+                    if (height < 1f && vh <= 0f) vh = 45f;     // a small free hop on the swell
+                    splash(wx, SURF);
                 }
                 continue;
             }
-            if (dx >= o.hw + bhw) {
-                if (o.solid() && !o.jumped && o.x < wx - o.hw - bhw) {
+            float reach = (o.solid() ? o.hitHw() : o.hw) + BOAT_HW;
+            if (dx >= reach) {
+                if (o.solid() && !o.jumped && o.x < wx - reach) {
                     o.taken = true;
-                    if (Math.abs(laneY(o.lane) - cy) < 22f) nearMisses++;
+                    if (height < o.top() + 12f) nearMisses++;
                 }
                 continue;
             }
-            if (Math.abs(laneY(o.lane) - cy) > 10f) continue;
             if (o.solid()) {
-                if (airborne()) {
+                if (height > o.top()) {
                     if (!o.jumped) {
                         o.jumped = true;
                         nearMisses++;
@@ -503,7 +561,7 @@ final class BoatStage extends Stage {
                 if (blink > 0f) continue;
                 o.taken = true;
                 hit(o);
-            } else {
+            } else if (Math.abs(o.y - cy) < 14f) {
                 o.taken = true;
                 pickup(o);
             }

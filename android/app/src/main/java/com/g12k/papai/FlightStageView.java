@@ -333,10 +333,10 @@ final class FlightStageView implements StageView {
     private void arrows(Canvas c, Pix px, FlightStage f, int w) {
         if (!f.showArrows()) return;
         float pulse = (float) Math.sin(f.time * 6);
-        float x = w - 28;
-        FlightArt.arrow(c, px, x, 52, -1, pulse);
-        FlightArt.arrow(c, px, x, 128, 1, -pulse);
-        float hy = (f.time % 2f) < 1f ? 62 : 118;
-        px.hand(c, x + 24 > w - 6 ? x - 22 : x + 24, hy);
+        float ax = FlightStage.PX;
+        float ay = Math.max(40f, f.y - 24f);
+        FlightArt.arrow(c, px, ax, ay, -1, pulse);
+        float hy = Math.min(150f, f.y + 28f + ((f.time % 1.2f) < 0.3f ? 4f : 0f));
+        px.hand(c, ax + 24, hy);
     }
 }

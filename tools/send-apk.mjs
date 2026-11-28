@@ -9,7 +9,7 @@ import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SERVICE = path.resolve(HERE, '../../FINANCE-GOAL-1300K/services/telegram-apk');
+const SERVICE = path.resolve(HERE, '../../../FINANCE-GOAL-1300K/services/telegram-apk');
 const { captionFor, megabytes, readApk } = await import(path.join(SERVICE, 'lib/apk.mjs'));
 const { chatsOf, loadSettings } = await import(path.join(SERVICE, 'lib/env.mjs'));
 const { DEFAULT_API, createTelegram } = await import(path.join(SERVICE, 'lib/telegram.mjs'));

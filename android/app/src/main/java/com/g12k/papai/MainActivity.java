@@ -27,6 +27,8 @@ public final class MainActivity extends Activity implements GameView.Host {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         game.muted = prefs.getBoolean(KEY_MUTED, false);
         game.hd = prefs.getBoolean(KEY_HD, false);
+        game.dev = getResources().getBoolean(R.bool.dev_menu); // the -dev build for validation
+        if (game.dev) prefs.edit().putInt(KEY_BEST, Chapter.COUNT).apply(); // every phase open in the -dev build
         game.bestChapter = Math.max(1, Math.min(Chapter.COUNT, prefs.getInt(KEY_BEST, 1)));
         game.chapterNo = Math.max(1, Math.min(game.bestChapter, prefs.getInt(KEY_CHAPTER, 1)));
         sounds = new Sounds(this);

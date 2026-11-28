@@ -1340,6 +1340,10 @@ def build_sprites():
     out["sound_off"] = speaker(False)
     out["font"] = font_atlas()
     family_sprites(out)
+    import jungle_art  # the jeep jungle: trees, vines and wild animals (its own module)
+    out.update(jungle_art.build(sprite, PAL))
+    import road_art  # the drive extras: the powerful motorbike, bridges, overpasses, open tunnels (its own module)
+    out.update(road_art.build(sprite, PAL))
     return out
 
 
@@ -1404,43 +1408,114 @@ def note(name):
     return 440.0 * 2 ** ((semis - 69) / 12)
 
 
-def song(bpm, melody, bass, arp=False, repeats=2):
-    """Original chiptune: square lead, pulsing triangle bass, noise drums."""
+def soft(freq, dur, vol, attack=0.02, decay=3.0, harm=0.2):
+    """A soft bell-like note: sine plus a little second harmonic, smooth attack, exponential decay."""
+    n = int(SR * dur)
+    out = []
+    for i in range(n):
+        t = i / SR
+        env = min(1.0, t / attack) * math.exp(-decay * t / dur) * min(1.0, (n - i) / (SR * 0.03))
+        ph = 2 * math.pi * freq * t
+        out.append(vol * env * (math.sin(ph) + harm * math.sin(2 * ph)))
+    return out
+
+
+def pad_note(freq, dur, vol):
+    """A slow swelling pad voice: two slightly detuned sines, long attack and release."""
+    n = int(SR * dur)
+    out = []
+    for i in range(n):
+        t = i / SR
+        env = min(1.0, t / (dur * 0.35)) * min(1.0, (n - i) / (SR * dur * 0.35))
+        out.append(vol * env * (math.sin(2 * math.pi * freq * t) + math.sin(2 * math.pi * freq * 1.004 * t)) * 0.5)
+    return out
+
+
+def song(bpm, melody, chords, style="cozy"):
+    """Calm kids music: sparse pentatonic melody, soft sine bass, light pad or arpeggio, echo, seamless loop.
+    melody: one string per bar of 8 eighth steps ('.' rest, '-' hold); chords: (bass note, [pad notes]) per bar."""
     eighth = 60 / bpm / 2
     bar_len = int(SR * eighth * 8)
-    mix = [0.0] * (bar_len * len(melody) * repeats + SR)
+    total = bar_len * len(melody)
+    tail = int(SR * 2.5)
+    mix = [0.0] * (total + tail)
 
-    def put(start, samples):
+    def put(start, samples, gain=1.0):
         for k, v in enumerate(samples):
             if start + k < len(mix):
-                mix[start + k] += v
+                mix[start + k] += v * gain
 
-    pos = 0
-    for rep in range(repeats):
-        for bar, root in zip(melody, bass):
-            steps = bar.split()
-            for i, st in enumerate(steps):
-                if st in (".", "-"):
-                    continue
-                length = 1
-                while i + length < len(steps) and steps[i + length] == "-":
-                    length += 1
-                put(pos + int(SR * eighth * i), tone(note(st), eighth * length * 0.92, 0.17, "square", 0.25))
-            r = note(root)
-            for e in range(8):  # driving bass: root and octave on eighths
-                f = r * (2 if e % 2 else 1)
-                put(pos + int(SR * eighth * e), tone(f, eighth * 0.9, 0.2, "tri", decay=False))
-                if arp:
-                    put(pos + int(SR * eighth * e), tone(r * [4, 5, 6, 8][e % 4], eighth * 0.45, 0.05, "square", 0.5))
-            for beat in range(4):
-                t0 = pos + int(SR * eighth * 2 * beat)
-                if beat % 2 == 0:
-                    put(t0, tone(160, 0.09, 0.35, "sine", sweep_to=50))  # kick
-                else:
-                    put(t0, tone(0, 0.08, 0.16, "noise"))  # snare
-                put(t0 + int(SR * eighth), tone(0, 0.025, 0.05, "noise"))  # hat
-            pos += bar_len
-    return mix[:pos]
+    for bar, (steps_s, (root, pad)) in enumerate(zip(melody, chords)):
+        pos = bar * bar_len
+        steps = steps_s.split()
+        for i, st in enumerate(steps):
+            if st in (".", "-"):
+                continue
+            length = 1
+            while i + length < len(steps) and steps[i + length] == "-":
+                length += 1
+            bouncy = style == "bouncy"
+            dur = eighth * length * (0.8 if bouncy else 1.6)
+            put(pos + int(SR * eighth * i), soft(note(st), dur, 0.16, 0.012 if bouncy else 0.03, 5.0 if bouncy else 3.0))
+        r = note(root)
+        if style == "bouncy":
+            for e in (0, 3, 4, 7):  # gentle bouncing bass, offbeat skips
+                put(pos + int(SR * eighth * e), soft(r * (2 if e in (3, 7) else 1), eighth * 1.6, 0.17, 0.01, 4.0, 0.1))
+        else:
+            put(pos, soft(r, eighth * 4.5, 0.17, 0.03, 2.0, 0.1))
+            put(pos + int(SR * eighth * 4), soft(r * 1.5, eighth * 3.5, 0.1, 0.03, 2.5, 0.1))
+        for nm in pad:
+            put(pos, pad_note(note(nm), eighth * 8.5, 0.05 if style != "airy" else 0.07))
+        if style in ("bouncy", "airy"):  # soft arpeggio on top of the chord
+            step = 1 if style == "bouncy" else 2
+            for e in range(0, 8, step):
+                nm = pad[e // step % len(pad)]
+                put(pos + int(SR * eighth * e), soft(note(nm) * 2, eighth * 1.5, 0.045, 0.01, 4.0, 0.05))
+    # echo: delayed quieter copies (the pair of taps wraps around so the loop is seamless)
+    delay = int(SR * eighth * 3)
+    wet = list(mix)
+    for k, v in enumerate(mix):
+        if v:
+            for mult, g in ((1, 0.32), (2, 0.14)):
+                j = k + delay * mult
+                if j < len(wet):
+                    wet[j] += v * g
+    out = wet[:total]
+    for k in range(total, len(wet)):  # tail folds into the start: the loop has no gap and no click
+        out[k - total] += wet[k]
+    fade = int(SR * 0.05)
+    for k in range(fade):
+        g = k / fade
+        out[k] *= g
+        out[total - 1 - k] *= g
+    peak = max(abs(v) for v in out)
+    return [v * 0.28 / peak for v in out]
+
+
+def laugh_voice():
+    """HA HA HA: 4 descending goofy syllables, formant-ish saw/square mix, vibrato and a quick pitch fall each."""
+    out = []
+    for k, f0 in enumerate((190, 165, 140, 115)):
+        dur = 0.2 if k < 3 else 0.28
+        n = int(SR * dur)
+        ph = ph2 = 0.0
+        syl = []
+        for i in range(n):
+            t = i / n
+            f = f0 * (1.0 - 0.28 * t) * (1 + 0.04 * math.sin(2 * math.pi * 14 * i / SR))
+            ph = (ph + f / SR) % 1.0
+            ph2 = (ph2 + f * 2.5 / SR) % 1.0  # a second "formant" voice
+            saw = 2 * ph - 1
+            sq = 1.0 if ph2 < 0.5 else -1.0
+            env = min(1.0, i / (SR * 0.012)) * (1 - t) ** 0.8 * (1.0 if k < 3 else 0.9)
+            syl.append((0.7 * saw + 0.3 * sq) * env * 0.34)
+        # a little low-pass so it sounds round, not buzzy
+        lp = 0.0
+        for v in syl:
+            lp += 0.5 * (v - lp)
+            out.append(lp)
+        out += silence(0.06)
+    return out
 
 
 def build_sounds():
@@ -1476,6 +1551,7 @@ def build_sounds():
     write_wav("sfx_meow", tone(700, 0.12, 0.22, "tri", sweep_to=1100) + tone(1100, 0.3, 0.22, "tri", sweep_to=600))
     write_wav("sfx_crash", tone(0, 0.2, 0.35, "noise") + tone(400, 0.08, 0.2, "square", sweep_to=900) + tone(0, 0.15, 0.2, "noise"))
     write_wav("sfx_ticket_police", tone(520, 0.12, 0.25, "square", 0.5) + silence(0.04) + tone(390, 0.4, 0.25, "square", 0.5))
+    write_wav("sfx_laugh", laugh_voice())
     # siren loop: wee-woo twice, a whole number of periods so it loops cleanly
     siren = []
     for k in range(4):
@@ -1486,21 +1562,33 @@ def build_sounds():
     # engine loop: whole number of periods so it loops without a click
     eng = [0.18 * (1.0 if (i * 68 / SR) % 1.0 < 0.3 else -1.0) + random.uniform(-0.03, 0.03) for i in range(int(SR * 0.5))]
     write_wav("sfx_engine", eng)
-    run_melody = [
-        "E5 E5 . B4 E5 . G5 .", "F#5 . E5 D5 B4 - . .", "C5 C5 . A4 C5 . E5 .", "D5 . C5 B4 G4 - . .",
-        "E5 . G5 . B5 - A5 G5", "F#5 - D5 . F#5 G5 A5 .", "G5 F#5 E5 D5 C5 . D5 E5", "B4 - - . B4 C5 D5 F#5",
+    C, Am, F, G = ("C2", ["C4", "E4", "G4"]), ("A1", ["A3", "C4", "E4"]), ("F2", ["F3", "A3", "C4"]), ("G2", ["G3", "B3", "D4"])
+    home_melody = [
+        "E5 - . G5 - - . .", ". . A5 - G5 - . .", "C5 - . . D5 - E5 -", ". . D5 - . . . .",
+        "E5 - . G5 - - . .", ". A5 - - G5 - E5 .", "D5 - . C5 - - . .", ". . D5 - - - . .",
+        "G5 - . A5 - - . .", ". . G5 - E5 - . .", "A5 - . G5 - E5 - .", ". . D5 - - - . .",
+        "E5 - . G5 - - . .", ". A5 - G5 - . E5 -", "D5 - E5 - D5 - . .", "C5 - - - - - . .",
     ]
-    write_wav("music", song(152, run_melody, ["E2", "D2", "C2", "G2", "E2", "D2", "C2", "B1"]), bits=8)
+    write_wav("music", song(84, home_melody, [C, Am, F, G] * 4, "cozy"))
+    g1, em, c1, d1 = ("G1", ["G3", "B3", "D4"]), ("E2", ["E3", "G3", "B3"]), ("C2", ["C4", "E4", "G4"]), ("D2", ["D3", "F#3", "A3"])
     drive_melody = [
-        "A4 . C5 . E5 . A5 G5", "F5 . E5 . C5 . D5 .", "G4 . B4 . D5 . G5 F5", "E5 . D5 . B4 . C5 .",
-        "A5 - G5 - E5 - C5 D5", "F5 - E5 - D5 - C5 .", "B4 C5 D5 E5 F5 G5 A5 B5", "C6 - - . G5 - - .",
+        "B4 . D5 . E5 . . .", "G5 . . E5 . D5 . .", "E5 . G5 . . E5 . .", "D5 . . B4 . . . .",
+        "D5 . E5 . G5 . . .", "A5 . . G5 . E5 . .", "B5 . . A5 . G5 . .", "A5 . . . D5 . . .",
+        "B4 . D5 . E5 . . .", "G5 . . E5 . D5 . .", "E5 . G5 . A5 . . .", "G5 . . E5 . . . .",
+        "D5 . . E5 . G5 . .", "A5 . . G5 . E5 . .", "D5 . E5 . D5 . B4 .", "G4 - - - . . . .",
     ]
+    write_wav("music_drive", song(96, drive_melody, [g1, em, c1, d1] * 4, "bouncy"))
+    fc, fa, fm, fg = ("C2", ["E4", "G4", "B4"]), ("F2", ["A3", "C4", "E4"]), ("A1", ["C4", "E4", "G4"]), ("G2", ["D4", "G4", "B4"])
     fly_melody = [
-        "C5 . E5 G5 C6 - B5 G5", "A5 - G5 E5 F5 - . .", "D5 . F5 A5 D6 - C6 A5", "B5 - A5 G5 G5 - . .",
-        "E5 F5 G5 . C6 . G5 .", "A5 G5 F5 . A5 . F5 .", "G5 F5 E5 D5 E5 F5 G5 A5", "C6 - - . . . . .",
+        "G5 - - - E5 - . .", ". . . . D5 - - -", "C5 - - - . . E5 -", "G5 - - - - - . .",
+        "A5 - - - G5 - . .", ". . E5 - - - . .", "D5 - - - E5 - G5 -", "E5 - - - - - . .",
+        "G5 - - - A5 - . .", ". . C6 - - - . .", "A5 - - - G5 - E5 -", "G5 - - - - - . .",
+        "E5 - - - G5 - . .", ". . A5 - - - G5 -", "E5 - - - D5 - . .", "C5 - - - - - . .",
     ]
-    write_wav("music_fly", song(140, fly_melody, ["C2", "F2", "D2", "G2", "C2", "F2", "G2", "C2"], arp=True), bits=8)
-    write_wav("music_drive", song(168, drive_melody, ["A1", "F1", "G1", "C2", "A1", "F1", "G1", "C2"], arp=True), bits=8)
+    write_wav("music_fly", song(80, fly_melody, [fc, fa, fm, fg] * 4, "airy"))
+
+
+ICON_SIZES = (("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192))
 
 
 def main():
@@ -1510,9 +1598,11 @@ def main():
     for name, img in sprites.items():
         img.save(os.path.join(DRAW, name + ".png"))
     icon = launcher_icon(sprites)
-    for folder, px in (("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)):
+    for folder, px in ICON_SIZES:
         os.makedirs(os.path.join(RES, folder), exist_ok=True)
         icon.resize((px, px), Image.NEAREST).save(os.path.join(RES, folder, "ic_launcher.png"))
+    import dev_icon  # the dev APK gets the same icon in gray with a DEV band
+    dev_icon.write_dev_icons(icon, os.path.join(ROOT, "android", "app", "src", "dev", "res"), ICON_SIZES)
     build_sounds()
     with open(os.path.join(ROOT, "android", "app", "src", "main", "java", "com", "g12k", "papai", "FontOrder.java"), "w") as f:
         f.write("package com.g12k.papai;\n\n/** Generated by tools/gen_assets.py: glyph order of res/drawable-nodpi/font.png. */\n"

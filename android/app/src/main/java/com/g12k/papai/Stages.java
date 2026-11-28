@@ -2,13 +2,39 @@ package com.g12k.papai;
 
 /** The list of special stages. No Android classes. */
 final class Stages {
-    static final int FLIGHT = 0, HELICOPTER = 1, TAXI = 2, BOTTLE = 3, POLICE_CAR = 4, BOSS = 5,
+    static final int FLIGHT = 0, HELICOPTER = 1, TAXI = 2, BOTTLE = 3, BOSS = 5,
             FINE = 6, FINE_FUSCA = 7, FARM_RIDE = 8, CITY_RIDE = 9, BRIDGE = 10, MONSTERS = 11, BOAT = 12, DIVE = 13, SPACE = 14, MOON = 15;
     /** The adventures on foot a phase picks from (the flight comes with the airport, the boss and the fine have their place). */
-    static final int[] ON_FOOT = {BOTTLE, TAXI, POLICE_CAR, FARM_RIDE, CITY_RIDE, BRIDGE, MONSTERS, BOAT, DIVE, SPACE, MOON};
+    static final int[] ON_FOOT = {BOTTLE, TAXI, FARM_RIDE, CITY_RIDE, BRIDGE, MONSTERS, BOAT, DIVE, SPACE, MOON};
 
     private Stages() {
     }
+
+    /** The name of a stage in the validation menu. */
+    static String label(int kind) {
+        switch (kind) {
+            case FLIGHT: return "AVIÃO";
+            case HELICOPTER: return "HELICÓPTERO";
+            case TAXI: return "MOTORISTA DE TÁXI";
+            case BOTTLE: return "A MAMADEIRA";
+            case BOSS: return "O VILÃO";
+            case FINE: return "MULTA: CAMINHONETE";
+            case FINE_FUSCA: return "MULTA: FUSQUINHA";
+            case FARM_RIDE: return "CARROÇA E TRATOR";
+            case CITY_RIDE: return "BICICLETA, MOTO, PICAPE";
+            case BRIDGE: return "A PONTE";
+            case MONSTERS: return "CAÇA MONSTROS";
+            case BOAT: return "O BARCO";
+            case DIVE: return "MERGULHO";
+            case SPACE: return "NAVE ESPACIAL";
+            case MOON: return "NA LUA";
+            default: return "?";
+        }
+    }
+
+    /** Every stage, for the validation menu. */
+    static final int[] ALL = {FLIGHT, HELICOPTER, TAXI, BOTTLE, FARM_RIDE, CITY_RIDE, BRIDGE, BOAT, DIVE, MONSTERS, SPACE, MOON,
+            FINE, FINE_FUSCA, BOSS};
 
     static Stage create(int kind, Game g, long seed) {
         switch (kind) {
@@ -16,7 +42,6 @@ final class Stages {
             case HELICOPTER: return new FlightStage(g, seed, true);
             case TAXI: return new TaxiStage(g, seed);
             case BOTTLE: return new BottleStage(g, seed);
-            case POLICE_CAR: return new PoliceCarStage(g, seed);
             case BOSS: return new BossStage(g, seed);
             case MONSTERS: return new MonsterStage(g, seed);
             case BRIDGE: return new BridgeStage(g, seed);

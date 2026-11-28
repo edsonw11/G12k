@@ -32,6 +32,7 @@ final class Renderer {
     final PixelFont font;
     private Pix pix;
     private final BonusViews bonusViews = new BonusViews();
+    private final PrankView prankView = new PrankView();
     private final WeatherView weatherView = new WeatherView();
     private Game cur; // the game being drawn this frame
     private final StageViews stageViews = new StageViews();
@@ -72,7 +73,7 @@ final class Renderer {
         fruit[1] = load(res, R.drawable.fruit_1);
         fruit[2] = load(res, R.drawable.fruit_2);
         fruit[3] = load(res, R.drawable.fruit_3);
-        font = new PixelFont(load(res, R.drawable.font));
+        font = new PixelFont(load(res, R.drawable.font), smoothFont(res));
         int[][] ids = {
             {R.drawable.papai_0, R.drawable.papai_1, R.drawable.papai_jump},
             {R.drawable.mamae_0, R.drawable.mamae_1, R.drawable.mamae_jump},
@@ -109,6 +110,8 @@ final class Renderer {
         faded.setAlpha(120);
         driveRenderer = new DriveRenderer(res, this);
         pix = new Pix(font, kid0, kid1, kidJump, coin, star, heart, dog0, dog1, cats[0], cats[1], fruit, comp);
+        pix.truckSide = truckSide;
+        pix.fuscaSide = fuscaSide;
     }
 
     // ------------------------------------------------------------------ bonus screens
@@ -144,6 +147,13 @@ final class Renderer {
         }
     }
 
+    /** The 4x rounded letters of the 32 bit look, loaded at their real size. */
+    private static Bitmap smoothFont(Resources res) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        return BitmapFactory.decodeResource(res, R.drawable.font_x4, o);
+    }
+
     static Bitmap load(Resources res, int id) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inScaled = false;
@@ -165,16 +175,17 @@ final class Renderer {
         } else if (g.inStage()) {
             StageView v = stageViews.of(g.stage);
             if (v != null) v.draw(c, pix, g.stage);
-        } else if (g.mode == Game.Mode.PLAY && g.phase == Game.Phase.DRIVE) {
+        } else if (g.mode == Game.Mode.PLAY && g.phase == Game.Phase.DRIVE && g.drive != null) {
             driveRenderer.draw(c, g, g.drive);
         } else {
             side(c, g);
         }
-        if (g.mode == Game.Mode.PLAY && !g.inStage() && g.phase != Game.Phase.BONUS && g.weather.kind != Weather.DAY) {
+        if (g.mode == Game.Mode.PLAY && !g.inStage() && g.phase != Game.Phase.BONUS && g.phase != Game.Phase.DRIVE && g.weather.kind != Weather.DAY) {
             weatherView.overlay(c, pix, g.weather, w, Game.H, g.time);
         }
         c.restore();
-        if (g.mode == Game.Mode.TITLE) title(c, g);
+        if (g.mode == Game.Mode.DEV) devMenu(c, g);
+        else if (g.mode == Game.Mode.TITLE) title(c, g);
         else if (g.mode == Game.Mode.PICK) picker(c, g);
         else if (g.mode == Game.Mode.PLAY && g.phase != Game.Phase.ENDING && g.phase != Game.Phase.BONUS && g.phase != Game.Phase.STAGE) hud(c, g);
         if (g.mode == Game.Mode.PLAY) speech(c, g);
@@ -187,7 +198,44 @@ final class Renderer {
             p.setColor(((int) (Math.min(1f, g.flash / 0.5f) * 255) << 24) | 0xFFFFFF);
             c.drawRect(0, 0, w, Game.H, p);
         }
+        if (g.transition.active()) passage(c, g);
         sprite(c, g.muted ? soundOff : soundOn, g.muteRect()[0] + 5, g.muteRect()[1] + 5);
+        ExitView.draw(c, pix, g);
+    }
+
+    private final android.graphics.Path iris = new android.graphics.Path();
+
+    /** The passage between screens: a circle closes on the middle of the screen, the caption bounces in, it opens again. */
+    private void passage(Canvas c, Game g) {
+        int w = g.viewW;
+        float k = g.transition.cover();
+        float cx = w / 2f, cy = 100;
+        float r = (1 - k) * (float) Math.hypot(w, Game.H);
+        iris.reset();
+        iris.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+        iris.addRect(-2, -2, w + 2, Game.H + 2, android.graphics.Path.Direction.CW);
+        if (r > 0.5f) iris.addCircle(cx, cy, r, android.graphics.Path.Direction.CW);
+        p.setColor(0xFF1E1B3A);
+        c.drawPath(iris, p);
+        if (r > 0.5f) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(3);
+            p.setColor(0xFFFFD23A);
+            c.drawCircle(cx, cy, r, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        if (!g.transition.showCaption()) return;
+        float t = g.transition.time() - Transition.CLOSE * 0.6f;
+        float drop = Math.max(0, 1 - t / 0.35f);
+        float bounce = (float) Math.abs(Math.sin(t * 6)) * (t < 0.6f ? 4 : 1);
+        float y = 70 - drop * 60 - bounce;
+        for (int i = 0; i < 9; i++) { // little stars around the caption
+            float a = i * 0.7f + g.time * 1.5f;
+            sprite(c, star, w / 2f + (float) Math.cos(a) * (60 + i * 6) - 4, 78 + (float) Math.sin(a) * 34 - 4);
+        }
+        String text = g.transition.caption;
+        int scale = PixelFont.width(text, 2) <= w - 16 ? 2 : 1;
+        font.drawCentered(c, text, w / 2f, y, scale, 0xFFFFD23A, OUTLINE);
     }
 
     /** Night, sunset, rain, snow skies; false on a sunny day (the normal sky is drawn then). */
@@ -224,12 +272,18 @@ final class Renderer {
 
     // ------------------------------------------------------------------ scenery
 
+    /** Weight of each place theme on screen and the order to draw them (weakest first), filled by placeWeights(). */
+    private float[] placeW = new float[0];
+    private int[] placeOrder = new int[0];
+
     void backdrop(Canvas c, int w, float cam) {
+        boolean places = cur != null && cur.mode == Game.Mode.PLAY && placeWeights(cur, w, cam);
         if (cur == null || !weatherSky(c, cur, w, 124)) {
             c.drawColor(SKY);
             rect(c, 0, 0, w, 14, SKY_HI);
             for (int y = 14; y < 22; y += 2) rect(c, 0, y, w, 1, SKY_HI);
         }
+        if (places) placeLayer(c, cur, PlaceArt.LAYER_SKY, w, cam);
         // cloud band
         float off = cam * 0.15f;
         for (int k = (int) Math.floor(off / 26) - 1; k < off / 26 + w / 26f + 2; k++) {
@@ -250,6 +304,7 @@ final class Renderer {
                 rect(c, bx + 11, yy, 3, 2, CITY_WIN);
             }
         }
+        if (places) placeLayer(c, cur, PlaceArt.LAYER_FAR, w, cam);
         if (cur != null && cur.mode == Game.Mode.PLAY) landmarks(c, cur, w, cam);
         // bushes
         float bOff = cam * 0.55f;
@@ -262,6 +317,40 @@ final class Renderer {
             c.drawCircle(bx, 133, r, p);
         }
         rect(c, 0, 133, w, 18, BUSH);
+        if (places) {
+            placeLayer(c, cur, PlaceArt.LAYER_GROUND, w, cam);
+            placeLayer(c, cur, PlaceArt.LAYER_MID, w, cam);
+        }
+    }
+
+    /** Computes how strongly each famous place shows now (PlaceTheme.weight) and sorts them weakest first. */
+    private boolean placeWeights(Game g, int w, float cam) {
+        int n = g.landmarks.length;
+        if (placeW.length != n) {
+            placeW = new float[n];
+            placeOrder = new int[n];
+        }
+        float far = cam * Game.LANDMARK_PARALLAX;
+        boolean any = false;
+        for (int i = 0; i < n; i++) {
+            placeW[i] = PlaceTheme.weight(g.landmarkAt[i] - far, Landmarks.width(g.landmarks[i]), w);
+            any |= placeW[i] > 0.01f;
+            int j = i;
+            while (j > 0 && placeW[placeOrder[j - 1]] > placeW[i]) {
+                placeOrder[j] = placeOrder[j - 1];
+                j--;
+            }
+            placeOrder[j] = i;
+        }
+        return any;
+    }
+
+    private void placeLayer(Canvas c, Game g, int layer, int w, float cam) {
+        boolean night = g.weather != null && g.weather.night();
+        for (int o = 0; o < placeOrder.length; o++) {
+            int i = placeOrder[o];
+            PlaceArt.draw(c, pix, PlaceTheme.of(g.landmarks[i]), layer, placeW[i], w, cam, night, CITY);
+        }
     }
 
     private void decor(Canvas c, Game g, Decor d, float sx) {
@@ -624,23 +713,32 @@ final class Renderer {
     }
 
     /** Title screen order: grandpa, grandma, mom, the boy in the middle, dad, cousin Pedro, aunt, little grandma. -1 is the boy. */
-    private static final int[] FAMILY = {Game.C_VOVO, Game.C_VOVO_A, Game.C_MAMAE, -1, Game.C_PAPAI, Game.C_PEDRO, Game.C_TIA, Game.C_VOVO_B};
+    private static final int[] FAMILY = {Game.C_VOVO, Game.C_VOVO_A, Game.C_MAMAE, -1, Game.C_PAPAI, Game.C_BIA, Game.C_PEDRO, Game.C_TIA, Game.C_VOVO_B};
 
     /** The whole family walking in a row on the title screen, holding hands. */
     private void familyLine(Canvas c, Game g) {
+        if (g.hd) { // the 32 bit look: big vector cartoon people, scaled to fit the width
+            FamilyArt.line(c, pix, g.viewW, Game.GROUND, g.time, FAMILY);
+            return;
+        }
         int n = FAMILY.length, gap = 4;
         Bitmap[] b = new Bitmap[n];
         int frame = ((int) (g.time * 5)) % 2;
         float total = -gap;
+        float[] hop = new float[n];
         for (int i = 0; i < n; i++) {
-            b[i] = FAMILY[i] < 0 ? (frame == 1 ? kid1 : kid0) : comp[FAMILY[i]][frame];
+            // now and then someone gives a happy little jump (never two neighbours at once)
+            float phase = (g.time * 0.8f + i * 1.37f) % 4.5f;
+            hop[i] = phase < 0.5f ? (float) Math.sin(phase / 0.5f * Math.PI) * 9 : 0;
+            boolean up = hop[i] > 0;
+            b[i] = FAMILY[i] < 0 ? (up ? kidJump : frame == 1 ? kid1 : kid0) : comp[FAMILY[i]][up ? 2 : frame];
             total += b[i].getWidth() + gap;
         }
         float x = (g.viewW - total) / 2f;
         float[] left = new float[n], right = new float[n], hand = new float[n];
         for (int i = 0; i < n; i++) {
             float bounce = ((int) (g.time * 5) + i) % 2 == 0 ? 0 : 1; // not all in step: it looks like a happy walk
-            float top = Game.GROUND - b[i].getHeight() - bounce;
+            float top = Game.GROUND - b[i].getHeight() - bounce - hop[i];
             sprite(c, b[i], x, top);
             left[i] = x + 2;
             right[i] = x + b[i].getWidth() - 2;
@@ -802,55 +900,14 @@ final class Renderer {
         c.drawCircle(x, y - 2, 2, p);
     }
 
-    /** The neighbor who opens the door after the doorbell prank: nobody there! */
-    /** The grumpy old lady: she opens the door, comes out shaking her cane and chases them a few steps. */
-    private void neighbor(Canvas c, Game g, float doorX) {
-        float gy = Game.GROUND, t = Pranks.LADY_TIME - g.pranks.neighborTime;
-        rect(c, doorX - 7, gy - 21, 12, 21, 0xFF3A2418); // the open door
-        float lx = doorX + (g.pranks.ladyX - g.pranks.neighborX), up = Math.min(1f, t * 3);
-        float step = t > 0.6f && ((int) (t * 8)) % 2 == 0 ? 1 : 0;
-        float top = gy - 24 + (1 - up) * 6;
-        // dress, cardigan, slippers
-        rect(c, lx - 1, top + 9, 12, 13, OUTLINE);
-        rect(c, lx, top + 10, 10, 11, 0xFF9A6FB8);
-        rect(c, lx + 3, top + 10, 4, 11, 0xFFC8A6E0);
-        rect(c, lx, gy - 2, 4, 2, 0xFFD04A5A);
-        rect(c, lx + 6, gy - 2 - step, 4, 2, 0xFFD04A5A);
-        // head with a gray bun and glasses
-        p.setColor(OUTLINE);
-        c.drawCircle(lx + 5, top + 5, 5, p);
-        p.setColor(0xFFF0C8A0);
-        c.drawCircle(lx + 5, top + 5, 4, p);
-        rect(c, lx + 1, top - 1, 8, 3, 0xFFC0C0C8);
-        p.setColor(0xFFC0C0C8);
-        c.drawCircle(lx + 2, top - 1, 2.5f, p);
-        rect(c, lx + 5, top + 3, 4, 2, OUTLINE);
-        rect(c, lx + 6, top + 3, 1, 1, 0xFFE6F4FF);
-        rect(c, lx + 4, top + 7, 3, 1, OUTLINE);
-        // the cane, shaking in the air
-        float a = (float) Math.sin(g.time * 18) * 3;
-        pix.line(c, lx + 11, top + 12, lx + 16 + a, top - 2, 2, 0xFF7A4A26);
-        if (t > 0.3f && t < Pranks.LADY_TIME - 0.3f) {
-            String say = ((int) (t * 1.2f)) % 2 == 0 ? "MOLEQUES!" : "VOLTEM AQUI!";
-            font.drawCentered(c, say, lx + 6, gy - 44, 1, 0xFFFFD23A, OUTLINE);
-        }
+    /** The scene of the current prank (props, the victim and the funny reaction). */
+    private void neighbor(Canvas c, Game g, float sx) {
+        prankView.scene(pix, c, g, sx);
     }
 
-    /** After the ball: a broken window and an angry man shouting from it. */
+    /** The TRAVESSURA! banner after a prank. */
     private void windowShout(Canvas c, Game g, float wx) {
-        float gy = Game.GROUND;
-        rect(c, wx - 9, gy - 64, 18, 14, OUTLINE);
-        rect(c, wx - 8, gy - 63, 16, 12, 0xFF3A4A66);
-        pix.line(c, wx - 8, gy - 63, wx + 2, gy - 55, 1, WHITE);
-        pix.line(c, wx + 8, gy - 61, wx - 1, gy - 52, 1, WHITE);
-        p.setColor(OUTLINE);
-        c.drawCircle(wx, gy - 56, 5, p);
-        p.setColor(0xFFE0A884);
-        c.drawCircle(wx, gy - 56, 4, p);
-        rect(c, wx - 3, gy - 58, 2, 1, OUTLINE);
-        rect(c, wx + 1, gy - 58, 2, 1, OUTLINE);
-        rect(c, wx - 2, gy - 54, 4, 2, 0xFF8A2030);
-        font.drawCentered(c, "MINHA JANELA!", wx, gy - 80, 1, 0xFFFFD23A, OUTLINE);
+        prankView.banner(pix, c, g);
     }
 
     private void pigeon(Canvas c, float x, float y, boolean wingUp) {
@@ -861,39 +918,9 @@ final class Renderer {
         rect(c, x + 1, y + (wingUp ? -3 : 1), 3, 2, 0xFF7A8098);
     }
 
-    /** The pulsing button over the prank they stopped for: a bell, a boot, a water drop or a trash can. */
+    /** The tap icons, the hiding bush and the giggle of the prank they stopped for. */
     private void prankButton(Canvas c, Game g, Thing t, float sx) {
-        float pulse = (float) Math.abs(Math.sin(g.time * 6)) * 2;
-        float cx = sx + t.w / 2, cy = Game.GROUND - 60;
-        if (t.kind == Game.DOORBELL) cx = sx + 10;
-        p.setColor(OUTLINE);
-        c.drawCircle(cx, cy, 11 + pulse, p);
-        p.setColor(0xFFFFD23A);
-        c.drawCircle(cx, cy, 10 + pulse, p);
-        switch (t.kind) {
-            case Game.DOORBELL: // a bell
-                rect(c, cx - 4, cy - 4, 8, 7, 0xFFB0702A);
-                rect(c, cx - 5, cy + 2, 10, 2, 0xFFB0702A);
-                rect(c, cx - 1, cy + 4, 2, 2, 0xFFB0702A);
-                break;
-            case Game.BALL: // a ball
-                p.setColor(OUTLINE);
-                c.drawCircle(cx, cy, 5, p);
-                p.setColor(WHITE);
-                c.drawCircle(cx, cy, 4, p);
-                rect(c, cx - 1, cy - 1, 2, 2, OUTLINE);
-                break;
-            case Game.HOSE: // a water drop
-                p.setColor(0xFF3D8BF0);
-                c.drawCircle(cx, cy + 2, 4, p);
-                pix.poly(c, 0xFF3D8BF0, cx - 3, cy + 1, cx, cy - 6, cx + 3, cy + 1);
-                break;
-            default: // a boot kicking the trash can
-                rect(c, cx - 3, cy - 5, 4, 7, 0xFF6A4A3A);
-                rect(c, cx - 3, cy + 1, 8, 3, 0xFF6A4A3A);
-                break;
-        }
-        pix.hand(c, cx + 6, cy + 9 + pulse);
+        prankView.overlay(pix, c, g);
     }
 
     private void squashed(Canvas c, Bitmap b, float x, float feet, float sx, float sy, Paint paint) {
@@ -1032,7 +1059,7 @@ final class Renderer {
         rect(c, x0 + 1, 10, x1 - x0 - 2, 1, WHITE);
         miniHouse(c, x0 - 9, 4, 0xFFE0504D);
         miniHouse(c, x1 + 2, 4, 0xFFF5B942);
-        float prog = g.phase == Game.Phase.DRIVE ? g.courseStart + g.courseSpan * g.drive.progress() : g.runProgress();
+        float prog = g.phase == Game.Phase.DRIVE && g.drive != null ? g.courseStart + g.courseSpan * g.drive.progress() : g.runProgress();
         float px = x0 + prog * (x1 - x0);
         rect(c, px - 3, 6, 6, 8, OUTLINE);
         rect(c, px - 2, 7, 4, 3, 0xFF7A4A26);
@@ -1210,6 +1237,29 @@ final class Renderer {
         font.drawCentered(c, city, g.viewW / 2f, y + 12, 1, 0xFF3A7BD5, 0);
     }
 
+    /** The validation menu of the -dev build: tabs, then the items in two columns. */
+    private void devMenu(Canvas c, Game g) {
+        int w = g.viewW;
+        c.drawColor(0xFF263248);
+        font.draw(c, "VALIDAÇÃO: TOQUE PARA VER", 4, 3, 1, 0xFFFFD23A, 0);
+        for (int i = 0; i < DevMenu.TABS.length; i++) {
+            float[] r = g.devMenu.tabRect(i, w);
+            boolean on = i == g.devMenu.page;
+            rect(c, r[0], r[1], r[2], r[3], on ? 0xFFFF8A3D : 0xFF3E4C66);
+            font.drawCentered(c, DevMenu.TABS[i], r[0] + r[2] / 2, r[1] + 4, 1, WHITE, 0);
+        }
+        java.util.List<DevMenu.Item> items = g.devMenu.items(g);
+        for (int i = 0; i < items.size(); i++) {
+            DevMenu.Item it = items.get(i);
+            float[] r = g.devMenu.itemRect(i, w, items.size());
+            int bg = it.type == DevMenu.INFO ? 0x00000000 : it.type == DevMenu.CHAPTER ? 0xFF2E9B4E : 0xFF3A7BD5;
+            if (bg != 0) rect(c, r[0], r[1], r[2], r[3], bg);
+            String text = it.text;
+            while (text.length() > 1 && PixelFont.width(text, 1) > r[2] - 4) text = text.substring(0, text.length() - 1);
+            font.draw(c, text, r[0] + 2, r[1] + 3, 1, it.type == DevMenu.INFO ? 0xFFCFE3FF : WHITE, 0);
+        }
+    }
+
     /** A small labeled switch on the title screen. */
     private void chip(Canvas c, float[] r, String text, int color) {
         rf.set(r[0] - 1, r[1] - 1, r[0] + r[2] + 1, r[1] + r[3] + 1);
@@ -1225,6 +1275,7 @@ final class Renderer {
         int w = g.viewW;
         chip(c, g.hdRect(), g.hd ? "32 BITS" : "16 BITS", g.hd ? 0xFF7E57C2 : 0xFF26A69A);
         chip(c, g.chapterRect(), "FASE " + g.chapterNo, 0xFFFF8A3D);
+        if (g.dev) chip(c, g.devRect(), "MENU", 0xFFE0483A);
         float b = (float) Math.abs(Math.sin(g.time * 2.5f)) * 3;
         font.drawCentered(c, "PAPAI VAI ME LEVAR", w / 2f, 26 - b, 2, 0xFFFFD23A, OUTLINE);
         font.drawCentered(c, "À ESCOLA", w / 2f, 50 - b, 2, 0xFFFF7043, OUTLINE);

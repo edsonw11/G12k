@@ -22,6 +22,10 @@ final class BonusFlow {
     static final float[] STOPS = {1500f, Game.ROAD_END + 30, 5900f};
     static final int[][] STOP_POOLS = {Bonuses.POWER, Bonuses.READING, Bonuses.COUNTING};
     int stopsDone;
+    /** The meals of the journey: lunch once per phase at the school, dinner once after the last phase. */
+    boolean lunchDone, dinnerDone;
+    /** What happens when the screen ends (the meals resume the ending), instead of going back to a phase. */
+    private Runnable afterAction;
     /** Kept across replays, so the next game picks other screens. */
     final List<Integer> history = new ArrayList<>();
     private final List<Integer> next = new ArrayList<>();
@@ -39,6 +43,9 @@ final class BonusFlow {
         middleDone = false;
         stopsDone = 0;
         done = 0;
+        lunchDone = false;
+        dinnerDone = false;
+        afterAction = null;
     }
 
     boolean active() {
@@ -61,6 +68,32 @@ final class BonusFlow {
         return true;
     }
 
+    /** Lunch at the school, right after arriving: true when it starts (then `resume` runs when it ends). Once per phase. */
+    boolean lunch(Runnable resume) {
+        if (!on || lunchDone) return false;
+        lunchDone = true;
+        start(Bonuses.LUNCH, Game.Phase.RUN, resume);
+        return true;
+    }
+
+    /** Dinner at home, the whole family at the table, after the last phase is won. Once. */
+    boolean dinner(Runnable resume) {
+        if (!on || dinnerDone) return false;
+        dinnerDone = true;
+        start(Bonuses.DINNER, Game.Phase.RUN, resume);
+        return true;
+    }
+
+    /** What the passage card says: the meals announce their hour, the others use the screen title. */
+    static String caption(int kind, Bonus b) {
+        switch (kind) {
+            case Bonuses.MEAL: return "HORA DO CAFÉ!";
+            case Bonuses.LUNCH: return "HORA DO ALMOÇO!";
+            case Bonuses.DINNER: return "HORA DO JANTAR!";
+            default: return b.title();
+        }
+    }
+
     /** A single screen from a pool, then back to the given phase. */
     void show(int[] pool, Game.Phase then) {
         start(pick(pool), then);
@@ -73,12 +106,19 @@ final class BonusFlow {
     }
 
     private void start(int kind, Game.Phase then) {
-        current = Bonuses.create(kind, g, rnd.nextLong());
+        start(kind, then, null);
+    }
+
+    private void start(int kind, Game.Phase then, Runnable resume) {
+        Bonus b = Bonuses.create(kind, g, rnd.nextLong());
         history.add(kind);
         after = then;
-        g.phase = Game.Phase.BONUS;
-        g.flash = 0.4f;
-        g.sounds.add(Game.S_UNLOCK);
+        afterAction = resume;
+        g.transition.start(caption(kind, b), () -> { // the screen changes behind the closed circle
+            current = b;
+            g.phase = Game.Phase.BONUS;
+            g.sounds.add(Game.S_UNLOCK);
+        });
     }
 
     void update(float dt) {
@@ -90,19 +130,34 @@ final class BonusFlow {
         g.powers.give(current.reward());
         done++;
         g.coins += COINS;
-        current = null;
         if (!next.isEmpty()) { // the next screen of the same stop
+            current = null;
             start(next.remove(0), after);
             return;
         }
-        g.phase = after;
-        g.flash = 0.4f;
-        if (g.phase == Game.Phase.RUN) g.go();
+        Runnable resume = afterAction;
+        afterAction = null;
+        if (resume != null) {
+            g.transition.start("", () -> {
+                current = null;
+                resume.run();
+            });
+            return;
+        }
+        g.transition.start("", () -> {
+            current = null;
+            g.phase = after;
+            if (g.phase == Game.Phase.RUN) g.go();
+        });
     }
 
     /** For the tests: finish the screens of this stop at once. */
     void skip() {
-        while (active()) end();
+        g.transition.finishNow();
+        while (active()) {
+            end();
+            g.transition.finishNow();
+        }
     }
 
     void onDown(float x, float y) {

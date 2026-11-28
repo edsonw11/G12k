@@ -180,10 +180,10 @@ final class BoatStageView implements StageView {
 
     private void boat(Canvas c, Pix px, BoatStage b, float t) {
         if (b.blink > 0 && ((int) (b.blink * 12) % 2 == 0)) return;
-        float jump = b.jumpT > 0f ? (float) Math.sin(Math.PI * Math.min(1f, b.jumpT)) * b.jumpH : 0f;
+        float jump = b.height;
         float wl = b.by + 2f + b.bob - jump;
         float tilt = (float) Math.cos(t * 2.3f) * 2.2f + (b.wobble > 0 ? (float) Math.sin(t * 30) * 7f * Math.min(1f, b.wobble) : 0f);
-        if (b.jumpT > 0f) tilt -= 8f * (float) Math.cos(Math.PI * Math.min(1f, b.jumpT));
+        if (b.height > 0f) tilt -= BoatStage.clampf(b.vh / 15f, -6f, 6f);
         float x = BoatStage.PX;
         px.oval(c, x, b.by + 5, 22, 3, 0x33000000);
         c.save();
@@ -253,11 +253,9 @@ final class BoatStageView implements StageView {
     private void arrows(Canvas c, Pix px, BoatStage b, int w) {
         if (!b.showArrows()) return;
         float pulse = (float) Math.sin(b.time * 6);
-        float x = w - 28;
-        arrow(c, px, x, 56, -1, pulse);
-        arrow(c, px, x, 128, 1, -pulse);
-        float hy = (b.time % 2f) < 1f ? 66 : 118;
-        px.hand(c, x + 24 > w - 6 ? x - 22 : x + 24, hy);
+        float x = BoatStage.PX;
+        arrow(c, px, x, Math.max(44f, b.boatY() - 34f), -1, pulse);
+        px.hand(c, x + 26, 140f + ((b.time % 1.2f) < 0.3f ? 4f : 0f));
     }
 
     private void arrow(Canvas c, Pix px, float x, float y, int dir, float pulse) {

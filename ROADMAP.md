@@ -1,4 +1,7 @@
-# Roadmap (updated 2026-11-27, v4.3)
+# Roadmap (updated 2026-11-28, v4.4)
+
+Done in v4.4: fixed story per phase (only the bonus screens are drawn at random), iris passage with a caption between screens, the 7 routine screens redone with the big cartoon boy (BoyArt), big cartoon family on the 32 bit title (FamilyArt), close up screens drawn at 4x in 32 bits, hand tuned 32 bit sprites (tools/hd_art.py), Enduro style car drive (day, sunset, night, snow, rain, fog, tunnels with the headlight bulb, speed steps, overtakes), longer and smoother taxi, faster moon with pads, race, meteor shower and crystal cave, a simpler boss, the fine scene with the car really used, Beatriz in the title line with hops, better phone voice, police chase stage removed, two APKs: full and -dev (validation menu with every bonus and its frequency, each phase in order, every stage and the drives).
+
 
 Done in v4.3: 5 phases with PRÓXIMA FASE and saved progress, random adventures per phase (11 stages on foot plus flight, fine scene and boss), weather and time of day, random car roads, world landmarks, all the requested vehicles (horse cart, ox cart, tractor, bike, tricycle, motorbike, monster truck, super pickup, helicopter, boats, rocket, moon rover, moon truck), rope bridge with fish, monster hunt, boss before school, the police fine scene, math / letters / numbers bonus screens, single bonus stops that the child must complete, the 16 / 32 bit option.
 

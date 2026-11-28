@@ -1,53 +1,122 @@
 package com.g12k.papai;
 
-/** Make the bed bonus: the contract every bonus follows, plus the rules of the blanket, the pillow and the toys. */
+/** Make the bed bonus: the contract every bonus follows, plus the wake up, and the rules of the blanket, the pillow and the teddy. */
 public final class BedBonusTest {
     public static void main(String[] args) {
         BonusKit k = new BonusKit();
         k.contract("bed", BedBonus::new);
+        theBoyWakesUpFirst(k);
         blanketStretchesOnlyForward(k);
         pillowSnapsOnlyWhenClose(k);
-        toysGoIntoTheBoxOnlyWhenDroppedThere(k);
+        teddyGoesOnTheBedOnlyWhenDroppedThere(k);
+        helpOnlyWorksWhenAutoHelpIsOn(k);
         k.finish("BedBonusTest");
     }
 
-    static void blanketStretchesOnlyForward(BonusKit k) {
+    /** A bed where the boy already jumped out: the child can play. */
+    static BedBonus awake(long seed) {
+        BedBonus b = new BedBonus(BonusKit.game(320), seed);
+        for (float t = 0; t < 6 && !b.ready(); t += BonusKit.DT) b.update(BonusKit.DT);
+        return b;
+    }
+
+    static void theBoyWakesUpFirst(BonusKit k) {
         BedBonus b = new BedBonus(BonusKit.game(320), 7);
+        k.check(!b.ready() && b.progress() == 0, "the screen starts with the boy asleep in the messy bed");
+        b.onDown(b.blanketX + 5, 108);
+        b.onMove(b.blanketX - 30, 108);
+        k.check(b.blanketX == b.startEdge && b.grab == BedBonus.GRAB_NONE, "the child cannot touch the blanket while he is waking up");
+        for (float t = 0; t < 3 && !b.ready(); t += BonusKit.DT) {
+            b.update(BonusKit.DT);
+            if (b.showHint()) k.check(false, "no hint while he wakes up");
+        }
+        for (float t = 0; t < 6 && !b.ready(); t += BonusKit.DT) b.update(BonusKit.DT);
+        k.check(b.ready(), "after a few seconds he jumps out of bed");
+        k.check(b.pillowY > 148 && b.teddyY > 148, "the pillow and the teddy are on the floor after he jumps out");
+        boolean randomFloor = false;
+        for (long seed = 1; seed <= 6; seed++) if (new BedBonus(BonusKit.game(320), seed).pillowFloorX != b.pillowFloorX) randomFloor = true;
+        k.check(randomFloor, "the pillow lands in a different place on different seeds");
+    }
+
+    static void blanketStretchesOnlyForward(BonusKit k) {
+        BedBonus b = awake(7);
         float p0 = b.progress();
-        b.onDown(b.blanketX, BedBonus.KNOB_Y);
-        b.onMove(b.blanketX - 30, BedBonus.KNOB_Y);
+        float x0 = b.blanketX;
+        b.onDown(x0 + 5, 108);
+        b.onMove(x0 - 25, 108);
         float p1 = b.progress();
-        b.onMove(b.blanketX + 40, BedBonus.KNOB_Y); // pushing back to the right does nothing
+        b.onMove(x0 + 40, 108); // pushing back to the right does nothing
         float p2 = b.progress();
-        b.onUp(b.blanketX, BedBonus.KNOB_Y);
-        k.check(p1 > p0, "pulling the blanket edge left covers the bed and moves the progress bar");
-        k.check(p2 == p1, "pushing the blanket edge back to the right does nothing");
-        k.check(!b.blanketDone, "a blanket pulled 30 px is not fully stretched yet");
+        b.onUp(x0, 108);
+        k.check(p1 > p0, "pulling the blanket left covers the bed and moves the progress bar");
+        k.check(p2 == p1, "pushing the blanket back to the right does nothing");
+        k.check(!b.blanketDone, "a blanket pulled 30 px is not fully covering the bed yet");
+        b.onDown(b.blanketX + 5, 108);
+        b.onMove(0, 108);
+        b.onUp(0, 108);
+        k.check(b.blanketDone && b.blanketX == b.targetEdge, "pulling the blanket all the way covers the whole bed");
+        BedBonus far = awake(7);
+        far.onDown(far.cx, 170);
+        far.onMove(far.cx - 60, 170);
+        k.check(far.blanketX == far.startEdge, "dragging on the floor does not pull the blanket");
     }
 
     static void pillowSnapsOnlyWhenClose(BonusKit k) {
-        BedBonus b = new BedBonus(BonusKit.game(320), 7);
-        float hx = b.headX(), hy = BedBonus.HEAD_Y;
+        BedBonus b = awake(7);
+        float hx = b.pillowTargetX(), hy = b.pillowTargetY();
         b.onDown(b.pillowX, b.pillowY);
-        b.onMove(hx + 40, hy);
-        b.onUp(hx + 40, hy);
-        k.check(!b.pillowSnapped, "dropping the pillow 40 px from the head of the bed does not snap it");
+        b.onMove(b.cx + 90, 150);
+        b.onUp(b.cx + 90, 150);
+        k.check(!b.pillowSnapped, "dropping the pillow on the floor does not snap it");
+        BedBonus loose = awake(7);
+        loose.onDown(loose.pillowX, loose.pillowY);
+        loose.onMove(loose.teddyTargetX() - 30, loose.teddyTargetY() + 18);
+        loose.onUp(loose.teddyTargetX() - 30, loose.teddyTargetY() + 18);
+        k.check(loose.pillowSnapped && loose.pillowX == hx, "letting go of the pillow anywhere on the bed puts it at the head");
         b.onDown(b.pillowX, b.pillowY);
         b.onMove(hx + 8, hy);
         b.onUp(hx + 8, hy);
-        k.check(b.pillowSnapped && b.pillowX == hx, "dragging the pillow within 24 px of the head snaps it there");
+        k.check(b.pillowSnapped && b.pillowX == hx, "dragging the pillow within reach of the head snaps it there");
     }
 
-    static void toysGoIntoTheBoxOnlyWhenDroppedThere(BonusKit k) {
-        BedBonus b = new BedBonus(BonusKit.game(320), 7);
-        float bx = b.toyBoxCx(), by = 156;
-        b.onDown(b.toyX[0], b.toyY[0]);
-        b.onMove(bx, by);
-        b.onUp(bx, by);
-        k.check(b.toyIn[0], "dragging a toy into the toy box puts it away");
-        b.onDown(b.toyX[1], b.toyY[1]);
-        b.onMove(b.cx + 60, 150);
-        b.onUp(b.cx + 60, 150);
-        k.check(!b.toyIn[1] && b.toysInBox() == 1, "a toy dropped on the floor, away from the box, stays out");
+    static void teddyGoesOnTheBedOnlyWhenDroppedThere(BonusKit k) {
+        BedBonus b = awake(7);
+        b.onDown(b.teddyX, b.teddyY);
+        b.onMove(b.cx + 90, 150);
+        b.onUp(b.cx + 90, 150);
+        k.check(!b.teddySnapped, "a teddy dropped on the floor stays out of the bed");
+        b.onDown(b.teddyX, b.teddyY);
+        b.onMove(b.teddyTargetX() + 6, b.teddyTargetY() + 4);
+        b.onUp(b.teddyTargetX(), b.teddyTargetY());
+        k.check(b.teddySnapped && b.teddyX == b.teddyTargetX(), "dragging the teddy onto the bed puts it there");
+        BedBonus loose = awake(7);
+        loose.onDown(loose.teddyX, loose.teddyY);
+        loose.onMove(loose.teddyTargetX() - 32, loose.teddyTargetY() + 18);
+        loose.onUp(loose.teddyTargetX() - 32, loose.teddyTargetY() + 18);
+        k.check(loose.teddySnapped, "letting go of the teddy a bit off its place on the bed still counts");
+        BedBonus all = awake(9);
+        all.onDown(all.blanketX + 5, 108);
+        all.onMove(0, 108);
+        all.onUp(0, 108);
+        all.onDown(all.pillowX, all.pillowY);
+        all.onMove(all.pillowTargetX(), all.pillowTargetY());
+        all.onUp(0, 0);
+        all.onDown(all.teddyX, all.teddyY);
+        all.onMove(all.teddyTargetX(), all.teddyTargetY());
+        all.onUp(0, 0);
+        all.update(BonusKit.DT);
+        k.check(all.done(), "blanket, pillow and teddy in place finish the screen");
+    }
+
+    static void helpOnlyWorksWhenAutoHelpIsOn(BonusKit k) {
+        boolean saved = Bonus.autoHelp;
+        Bonus.autoHelp = false;
+        BedBonus b = awake(7);
+        b.help();
+        k.check(b.blanketX == b.startEdge && b.progress() == 0, "help() does not make the bed for the child in the real game");
+        Bonus.autoHelp = true;
+        b.help();
+        k.check(b.blanketX < b.startEdge, "help() does one step when autoHelp is on (tests)");
+        Bonus.autoHelp = saved;
     }
 }

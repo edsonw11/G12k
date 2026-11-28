@@ -90,7 +90,8 @@ final class DiveArt {
         px.line(c, hx + 4, hyy + 2, cx + 4, cy - 9, 1, 0xFF5F6A75);
         // the near arm reaching forward, with a short sleeve for the rash guard
         if (girl) {
-            px.rect(c, cx + 2, cy, 8, 3, skin);
+            px.rect(c, cx + 2, cy - 0.5f, 5, 4, suit);
+            px.rect(c, cx + 7, cy, 4, 3, skin);
         } else {
             px.rect(c, cx + 2, cy - 0.5f, 5, 4, top);
             px.rect(c, cx + 7, cy, 4, 3, skin);

@@ -15,19 +15,26 @@ final class MoonStageView implements StageView {
         float cam = Math.round(s.camX());
         sky(c, px, s, w, cam);
         mountains(c, px, w, cam);
+        cave(c, px, s, w, cam);
         ground(c, px, w, cam);
         craters(c, px, s, w, cam);
         prints(c, px, s, w, cam);
-        alien(c, px, s, cam);
+        pads(c, px, s, w, cam);
+        racer(c, px, s, cam);
         items(c, px, s, w, cam);
         rockets(c, px, s, cam);
         flag(c, px, s, cam);
         rover(c, px, s, cam);
         truck(c, px, s, cam);
+        shadows(c, px, s, w, cam);
         meteors(c, px, s, w, cam);
+        strikes(c, px, s, w, cam);
         family(c, px, s, cam);
+        speedLines(c, px, s, w);
         puffs(c, px, s, cam);
+        sparks(c, px, s, cam);
         pops(c, px, s, cam);
+        warning(c, px, s, w);
         hints(c, px, s, cam);
         countdown(c, px, s, w);
         hud(c, px, s, w);
@@ -103,8 +110,6 @@ final class MoonStageView implements StageView {
             if (cr.x1 - cam < -10 || cr.x0 - cam > w + 10) continue;
             MoonArt.crater(c, px, cr.x0 - cam, cr.x1 - cam, GROUND);
         }
-        // the alien's crater
-        MoonArt.crater(c, px, MoonStage.ALIEN_X - 14 - cam, MoonStage.ALIEN_X + 14 - cam, GROUND);
     }
 
     private void prints(Canvas c, Pix px, MoonStage s, int w, float cam) {
@@ -115,16 +120,52 @@ final class MoonStageView implements StageView {
         }
     }
 
-    private void alien(Canvas c, Pix px, MoonStage s, float cam) {
-        float ax = MoonStage.ALIEN_X - cam;
-        if (ax < -30 || ax > s.viewW + 30) return;
-        boolean wave = Math.abs(s.x - MoonStage.ALIEN_X) < 110;
-        c.save();
-        c.clipRect(ax - 20, 0, ax + 24, GROUND + 6);
-        MoonArt.alien(c, px, ax, GROUND, s.alienBob, wave && s.alienBob > 0.4f, s.time);
-        c.restore();
-        // the front lip of the crater
-        px.oval(c, ax, GROUND + 9, 12, 3, MoonArt.MOON);
+    /** The racing alien and the finish line. */
+    private void racer(Canvas c, Pix px, MoonStage s, float cam) {
+        float fx = MoonStage.RACE_B - cam;
+        if (fx > -20 && fx < s.viewW + 20) MoonArt.finishLine(c, px, fx, GROUND + 3, s.time);
+        if (s.raceState == MoonStage.R_NONE) return;
+        float ax = s.alienX - cam;
+        if (ax < -20 || ax > s.viewW + 20) return;
+        boolean running = s.alienX < MoonStage.RACE_B + 29;
+        MoonArt.alienRunner(c, px, ax, GROUND + 3, s.alienT, running, !running);
+    }
+
+    private void pads(Canvas c, Pix px, MoonStage s, int w, float cam) {
+        for (MoonStage.Pad p : s.pads) {
+            float sx = p.x - cam;
+            if (sx < -12 || sx > w + 12) continue;
+            MoonArt.pad(c, px, sx, GROUND + 4, p.squash, s.time);
+        }
+    }
+
+    /** The crystal cave: a dark wall with glowing crystals, stalactites and rocky pillars at both ends. */
+    private void cave(Canvas c, Pix px, MoonStage s, int w, float cam) {
+        float a = MoonStage.CAVE_X - cam, b = a + MoonStage.CAVE_W;
+        if (b < -20 || a > w + 20) return;
+        float x0 = Math.max(a, -2), x1 = Math.min(b, w + 2);
+        px.rect(c, x0, 0, x1 - x0, GROUND, 0xFF1A1233);
+        px.rect(c, x0, 0, x1 - x0, 22, 0xFF110B24);
+        for (int i = 0; i < MoonStage.CAVE_W / 18; i++) {
+            float sx = a + 9 + i * 18;
+            if (sx < -12 || sx > w + 12) continue;
+            int hs = hash(i + 500);
+            float th = 12 + hs % 22;
+            px.poly(c, 0xFF2A1D4A, sx - 6, 20, sx + 6, 20, sx, 20 + th);
+            float gy = 62 + hash(i + 600) % 50;
+            float tw = (float) Math.sin(s.time * 3 + i);
+            int col = CRYSTALS[hs % 3];
+            px.poly(c, Pix.OUTLINE, sx - 4, gy + 1, sx, gy - 14, sx + 4, gy + 1);
+            px.poly(c, col, sx - 3, gy, sx, gy - 12, sx + 3, gy);
+            if (tw > 0.5f) px.rect(c, sx - 1, gy - 8, 1, 3, 0xFFFFFFFF);
+        }
+        float glow = 0.5f + 0.5f * (float) Math.sin(s.time * 2);
+        px.rect(c, x0, GROUND - 14, x1 - x0, 14, ((int) (40 + glow * 30) << 24) | 0xC050E0);
+        // rocky pillars at both ends
+        px.poly(c, 0xFF3A3050, a - 14, 0, a + 12, 0, a + 4, 52, a - 4, 96, a - 14, GROUND);
+        px.poly(c, 0xFF3A3050, b + 14, 0, b - 12, 0, b - 4, 52, b + 4, 96, b + 14, GROUND);
+        px.poly(c, 0xFF54486E, a - 14, 0, a - 2, 0, a - 6, 60, a - 14, GROUND);
+        px.poly(c, 0xFF54486E, b + 14, 0, b + 2, 0, b + 6, 60, b + 14, GROUND);
     }
 
     private void items(Canvas c, Pix px, MoonStage s, int w, float cam) {
@@ -138,6 +179,8 @@ final class MoonStageView implements StageView {
                 float sy = gy - it.h + bob;
                 px.circle(c, sx, sy, 6, 0x33FFE680);
                 px.sprite(c, px.star, sx - 3.5f, sy - 3.5f, 1);
+            } else if (it.kind == MoonStage.BIG) {
+                MoonArt.bigCrystal(c, px, sx, gy, s.time);
             } else if (it.kind == MoonStage.CRYSTAL) {
                 MoonArt.crystal(c, px, sx, gy, s.time, CRYSTALS[((int) it.x / 7) % 3]);
             } else {
@@ -192,6 +235,65 @@ final class MoonStageView implements StageView {
                 MoonArt.meteor(c, px, sx, y, s.time);
             }
         }
+    }
+
+    /** The red shadows on the ground where the shower meteors will land. */
+    private void shadows(Canvas c, Pix px, MoonStage s, int w, float cam) {
+        for (MoonStage.Strike k : s.strikes) {
+            if (k.done) continue;
+            float sx = k.tx - cam;
+            if (sx < -20 || sx > w + 20) continue;
+            float q = k.t / MoonStage.STRIKE_FALL;
+            boolean on = ((int) (s.time * 12)) % 2 == 0 || q > 0.6f;
+            px.oval(c, sx, GROUND + 5, 5 + q * 6, 2 + q * 1.5f, on ? 0x88FF3A30 : 0x55FF8A30);
+            px.oval(c, sx, GROUND + 5, 2 + q * 3, 1, 0xCCFFE05A);
+        }
+    }
+
+    /** The meteors of the shower, falling from the top right. */
+    private void strikes(Canvas c, Pix px, MoonStage s, int w, float cam) {
+        for (MoonStage.Strike k : s.strikes) {
+            if (k.done) continue;
+            float q = k.t / MoonStage.STRIKE_FALL;
+            float sx = k.tx - cam + (1 - q) * 70;
+            float sy = GROUND + 3 - (1 - q) * (GROUND + 24);
+            if (sx < -20 || sx > w + 90) continue;
+            MoonArt.meteor(c, px, sx, sy, s.time + k.tx);
+        }
+    }
+
+    /** Fast horizontal streaks when riding or boosted. */
+    private void speedLines(Canvas c, Pix px, MoonStage s, int w) {
+        boolean riding = s.phase == MoonStage.RIDING && s.rideT > 0.5f;
+        if (!riding && !(s.boost > 0 && !s.air)) return;
+        for (int i = 0; i < 9; i++) {
+            float sy = 30 + hash(i + 40) % 100;
+            float len = 14 + hash(i + 70) % 16;
+            float sx = ((hash(i + 10) % w) - s.time * (riding ? 420 : 300)) % (w + 40);
+            if (sx < 0) sx += w + 40;
+            px.rect(c, sx - 20, sy, len, 1, 0x66FFFFFF);
+        }
+    }
+
+    private void sparks(Canvas c, Pix px, MoonStage s, float cam) {
+        for (MoonStage.Spark k : s.sparks) {
+            int a = Math.max(0, Math.min(255, (int) ((1 - k.t / 0.7f) * 255)));
+            float r = k.t < 0.25f ? 2 : 1;
+            px.rect(c, k.x - cam - r / 2, GROUND + 3 - k.y - r / 2, r, r, (a << 24) | (k.color & 0xFFFFFF));
+        }
+    }
+
+    /** The meteor shower warning: red blinking edges and a big word. */
+    private void warning(Canvas c, Pix px, MoonStage s, int w) {
+        float k = s.warning();
+        if (k <= 0) return;
+        int a = (int) (k * 110);
+        px.rect(c, 0, 0, 6, 180, (a << 24) | 0xFF2020);
+        px.rect(c, w - 6, 0, 6, 180, (a << 24) | 0xFF2020);
+        px.rect(c, 0, 0, w, 4, (a << 24) | 0xFF2020);
+        px.rect(c, 0, 176, w, 4, (a << 24) | 0xFF2020);
+        px.text(c, "CUIDADO!", w / 2f, 56, 3, k > 0.5f ? 0xFFFF5A4A : 0xFFFFD23F);
+        px.text(c, "METEOROS! PULA!", w / 2f, 84, 1, 0xFFFFFFFF);
     }
 
     private void family(Canvas c, Pix px, MoonStage s, float cam) {
@@ -288,9 +390,9 @@ final class MoonStageView implements StageView {
     }
 
     private void countdown(Canvas c, Pix px, MoonStage s, int w) {
-        if (s.phase != MoonStage.COUNT || s.countT < 0.8f) return;
-        float t = (s.countT - 0.8f) % 1.1f;
-        int sc = t < 0.2f ? 7 : 6;
+        if (s.phase != MoonStage.COUNT || s.countT < MoonStage.COUNT_IN) return;
+        float t = (s.countT - MoonStage.COUNT_IN) % MoonStage.COUNT_STEP;
+        int sc = t < 0.15f ? 8 : 6;
         px.text(c, String.valueOf(s.countNum), w / 2f, 52, sc, 0xFFFFD23F);
     }
 
@@ -303,6 +405,12 @@ final class MoonStageView implements StageView {
         px.ball(c, bx + bw * s.progress(), 7.5f, 3, 0xFFFFFFFF);
         px.ball(c, bx + bw + 8, 20, 5, MoonArt.MOON_LIGHT);
         px.rect(c, bx + bw + 6, 19, 2, 2, MoonArt.MOON_DARK);
+        if (s.comboT > 0 && s.combo >= 2) {
+            int big = s.comboT > 1.3f ? 4 : 3;
+            int col = s.combo >= 5 ? 0xFFFF8A2B : 0xFFFFD23F;
+            px.text(c, "COMBO", 26, 14, 1, 0xFFFFFFFF);
+            px.text(c, "x" + s.combo, 26, 24, big, col);
+        }
     }
 
     private void wordCard(Canvas c, Pix px, MoonStage s, int w) {

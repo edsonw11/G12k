@@ -1,8 +1,8 @@
 apply plugin: 'com.android.application'
 
 // Version shown on the phone. Bump both numbers for every APK you share (scripts/build-apk.sh reads them).
-def gameVersionCode = 7
-def gameVersionName = '4.3'
+def gameVersionCode = 9
+def gameVersionName = '4.5'
 
 android {
     namespace 'com.g12k.papai'
@@ -23,6 +23,19 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             // Personal sideloaded build: signed with this machine's debug key so new versions install over old ones.
             signingConfig signingConfigs.debug
+        }
+    }
+
+    // full: the game for the child. dev: the same game plus the validation menu (MENU on the title), installs beside it.
+    flavorDimensions 'edition'
+    productFlavors {
+        full {
+            dimension 'edition'
+        }
+        dev {
+            dimension 'edition'
+            applicationIdSuffix '.dev'
+            versionNameSuffix '-dev'
         }
     }
 

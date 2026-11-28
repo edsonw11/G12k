@@ -1,36 +1,45 @@
 package com.g12k.papai;
 
 /**
- * The cousins' mischief on the way: knock over trash cans (sometimes a cat jumps out), ring doorbells and run,
- * spin the shirts like helicopters, ride a tricycle together. Only with a companion who has mischief.
+ * The trio's harmless pranks, one at a time and never the same twice in a row. Every prank has three beats:
+ * SETUP (they tiptoe up to the victim and a glowing tap icon shows), ACTION (one tap, a choice of two icons, or a short
+ * tap tap tap rhythm) and PAYOFF (a big cartoon reaction, the trio giggles, a TRAVESSURA! banner, then everybody hides
+ * behind a bush for a bonus). Nobody gets hurt and the victim laughs too. A prank comes at most once every GAP seconds
+ * and a child who does not tap simply skips it. Only with a companion who has mischief.
  */
 final class Pranks {
+    enum Phase { IDLE, APPROACH, SETUP, ACTION, PAYOFF, HIDE, PASSED }
+
     static final float TRIKE_DIST = 650f;
     static final float TRIKE_SPEED = 135f;
-    /** They stop this far before a prank and wait for a tap; after AUTO seconds they do it by themselves. */
-    static final float STOP_BEFORE = 12f, AUTO = 4f;
-    static final float LADY_TIME = 4.2f, GIGGLE = 1.0f;
-
-    // the cousins plan the next prank out loud (companion line, then the boy)
-    private static final String[][] PLAN_BELL = {{"OLHA UMA CAMPAINHA!", "VAMOS TOCAR?"}, {"PSIU... CAMPAINHA!", "TOCA E CORRE!"}, {"QUEM MORA AQUI?", "VAMOS VER!"}};
-    private static final String[][] PLAN_TRASH = {{"UMA LIXEIRA!", "DERRUBA!"}, {"AQUI TEM GATO?", "VAMOS VER!"}, {"BORA FAZER BARULHO?", "BORAAA!"}};
-    private static final String[][] PLAN_BALL = {{"UMA BOLA!", "CHUTA FORTE!"}, {"OLHA A JANELA...", "GOOOL!"}};
-    private static final String[][] PLAN_HOSE = {{"UMA MANGUEIRA!", "MOLHA OS ZUMBIS!"}, {"QUE CALOR, NÉ?", "ÁGUA NELES!"}};
+    /** Seconds from the start of one prank to the start of the next one, and the delay before the first one. */
+    static final float GAP = 25f, FIRST_DELAY = 10f;
+    /** They stop this far before the victim and wait for the tap. */
+    static final float STOP_BEFORE = 26f;
+    /** Beat lengths in seconds: the wait for the tap, the rhythm limit, the reaction, the hiding window. */
+    static final float SETUP_MAX = 2.4f, ACTION_ONE = 0.45f, ACTION_RHYTHM = 1.4f, PAYOFF_TIME = 1.5f, HIDE_TIME = 2.0f;
+    /** A tap this long into the payoff already counts as hiding (a child taps early). */
+    static final float EARLY_HIDE = 1.0f;
 
     private final Game g;
     int count;
     float shirtTime, neighborTime, neighborX, trikeLeft;
     boolean trikeRidden;
-    /** The prank they stopped in front of, waiting for the tap. */
+    /** The prank they stopped in front of, waiting for the tap (any non null value stops the run). */
     Thing target;
-    float targetWait;
-    /** The grumpy old lady who comes out after the doorbell: where her door is and where she is now. */
-    float ladyX;
-    /** Right after the doorbell: they hide and giggle while the door opens, then run. */
-    float giggle;
-    /** Who shouts from the window after the ball. */
-    float windowTime, windowX;
+    /** Kept for the callers that read them: the doorbell, the balloon, the sprinkler and the pigeons pranks done. */
     int balls, hoses, bells, pigeons;
+    float giggle, windowTime, windowX;
+
+    Phase phase = Phase.IDLE;
+    PrankKind kind, last;
+    float sceneX, phaseTime, sinceLast = GAP - FIRST_DELAY, lastTap, bannerTime;
+    int taps, combo, hidden;
+    boolean choiceB, hid, fired;
+    /** Seconds since the payoff (a negative value before it). */
+    float fireTime = -1;
+    String banner = "";
+    final int[] done = new int[PrankKind.values().length];
 
     Pranks(Game g) {
         this.g = g;
@@ -43,110 +52,303 @@ final class Pranks {
         trikeLeft = 0;
         trikeRidden = false;
         target = null;
-        targetWait = 0;
         windowTime = 0;
+        giggle = 0;
         balls = 0;
         hoses = 0;
         bells = 0;
         pigeons = 0;
+        phase = Phase.IDLE;
+        kind = null;
+        last = null;
+        sinceLast = GAP - FIRST_DELAY;
+        phaseTime = 0;
+        bannerTime = 0;
+        combo = 0;
+        fired = false;
+        fireTime = -1;
+        hidden = 0;
+        taps = 0;
+        java.util.Arrays.fill(done, 0);
     }
+
+    // ------------------------------------------------------------------ the loop
 
     void update(float dt) {
-        if (neighborTime > 0 && neighborTime < LADY_TIME - GIGGLE) ladyX += 92 * dt; // she chases them, shaking her cane
-        giggle = Math.max(0, giggle - dt);
-        windowTime = Math.max(0, windowTime - dt);
-        neighborTime = Math.max(0, neighborTime - dt);
+        windowTime = bannerTime = Math.max(0, bannerTime - dt);
+        windowX = sceneX;
         shirtTime = Math.max(0, shirtTime - dt);
-    }
-
-    /** Looks for the next prank a few pixels ahead; when found they stop and plan it. */
-    void lookAhead() {
-        if (target != null) return;
-        for (Thing t : g.things) {
-            if (t.hit || t.gone) continue;
-            if (t.kind != Game.DOORBELL && t.kind != Game.BALL && t.kind != Game.HOSE && t.kind != Game.TRASH) continue;
-            float d = t.x - (g.x + 13);
-            if (d < -36 || d > STOP_BEFORE) continue; // also when they jumped over it
-            target = t;
-            targetWait = 0;
-            String[][] plan = t.kind == Game.DOORBELL ? PLAN_BELL : t.kind == Game.TRASH ? PLAN_TRASH : t.kind == Game.BALL ? PLAN_BALL : PLAN_HOSE;
-            String[] line = plan[g.rnd.nextInt(plan.length)];
-            g.speech.clear();
-            g.speech.say(0, line[0], 1.2f);
-            g.speech.say(1, line[1], 1.1f);
-            g.reactCooldown = 2.5f;
+        neighborX = sceneX;
+        neighborTime = phase == Phase.IDLE ? 0 : 1;
+        if (phase != Phase.IDLE && (g.mode != Game.Mode.PLAY || g.phase != Game.Phase.RUN)) {
+            abort();
             return;
         }
+        phaseTime += dt;
+        sinceLast += dt;
+        if (fired) fireTime += dt;
+        switch (phase) {
+            case IDLE:
+                break;
+            case PASSED:
+                if (sceneX + 70 < g.camX()) phase = Phase.IDLE; // the scene is off screen now
+                break;
+            case SETUP:
+                if (phaseTime >= SETUP_MAX) skip();
+                break;
+            case ACTION:
+                if (kind.taps == 1 ? phaseTime >= ACTION_ONE
+                        : phaseTime >= ACTION_RHYTHM || (taps >= kind.taps && phaseTime >= lastTap + 0.3f)) payoff();
+                break;
+            case PAYOFF:
+                if (phaseTime >= PAYOFF_TIME) startHide();
+                break;
+            case HIDE:
+                if (phaseTime >= HIDE_TIME) finish();
+                break;
+            default:
+                break;
+        }
     }
 
+    /** Called while they walk: hides the old fixed props, spawns the next prank scene and stops in front of it. */
+    void lookAhead() {
+        if (g.mischief()) hideOldProps();
+        if (phase == Phase.IDLE) {
+            if (sinceLast >= GAP && canSpawn()) spawn();
+            return;
+        }
+        if (phase != Phase.APPROACH) return;
+        float d = sceneX - (g.x + 13);
+        if (d <= STOP_BEFORE) {
+            if (d < -20) { // they passed it somehow: forget this one
+                phase = Phase.PASSED;
+                return;
+            }
+            beginSetup();
+        }
+    }
+
+    /** Kept for Game: all the waiting is done in update(). */
     void waitTarget(float dt) {
-        if (target == null) return;
-        targetWait += dt;
-        if (targetWait >= AUTO) doIt(); // nobody tapped: they do it anyway
     }
 
-    /** The tap: do the prank they stopped for. */
+    /** A tap without a position: the first icon. */
     void doIt() {
-        Thing t = target;
+        doIt(-1, -1);
+    }
+
+    /** The tap, px in virtual pixels: starts the action (the right half of the screen picks the second icon), counts a rhythm tap or hides. */
+    void doIt(float px, float py) {
+        switch (phase) {
+            case SETUP:
+                choiceB = kind.choice && px >= g.viewW / 2f;
+                taps = 1;
+                lastTap = 0;
+                phase = Phase.ACTION;
+                phaseTime = 0;
+                g.sounds.add(Game.S_BUTTON);
+                g.fx.text(sceneX + 16, Game.GROUND - 30, kind == PrankKind.CHALK ? "RISCA!" : "TCHAN!");
+                break;
+            case ACTION:
+                if (kind.taps > 1 && taps < kind.taps) {
+                    taps++;
+                    lastTap = phaseTime;
+                    g.sounds.add(Game.S_BUTTON);
+                    g.fx.text(sceneX + 8 + taps * 10, Game.GROUND - 24 - taps * 4, "RISCA!");
+                }
+                break;
+            case PAYOFF:
+                if (phaseTime >= EARLY_HIDE) startHide(true);
+                break;
+            case HIDE:
+                if (!hid) hideNow();
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** True while the trio is held in front of a prank (setup to the end of hiding). */
+    boolean holding() {
+        return target != null;
+    }
+
+    /** What the child should tap now: 0 nothing, 1 the prank icon(s), 2 a rhythm tap, 3 the bush. */
+    int tapHint() {
+        switch (phase) {
+            case SETUP: return 1;
+            case ACTION: return kind.taps > 1 && taps < kind.taps ? 2 : 0;
+            case PAYOFF: return phaseTime >= EARLY_HIDE ? 3 : 0;
+            case HIDE: return hid ? 0 : 3;
+            default: return 0;
+        }
+    }
+
+    // ------------------------------------------------------------------ beats
+
+    private void spawn() {
+        PrankKind k = pick();
+        kind = k;
+        sceneX = g.x + g.viewW + 24;
+        neighborX = sceneX;
+        phase = Phase.APPROACH;
+        phaseTime = 0;
+        taps = 0;
+        choiceB = false;
+        hid = false;
+        fired = false;
+        fireTime = -1;
+        g.speech.clear();
+        if (g.trio()) g.speech.say(2, "NA PONTINHA DO PÉ!", 1.2f);
+        else g.speech.say(0, "SHHH... NA PONTINHA!", 1.2f);
+        g.reactCooldown = 2.5f;
+    }
+
+    /** The least used kind that is not the last one. */
+    private PrankKind pick() {
+        PrankKind[] all = PrankKind.values();
+        int best = Integer.MAX_VALUE, n = 0;
+        for (PrankKind k : all) if (k != last) best = Math.min(best, done[k.ordinal()]);
+        PrankKind[] pool = new PrankKind[all.length];
+        for (PrankKind k : all) if (k != last && done[k.ordinal()] <= best + 1) pool[n++] = k;
+        return pool[g.rnd.nextInt(n)];
+    }
+
+    private boolean canSpawn() {
+        if (g.mode != Game.Mode.PLAY || g.phase != Game.Phase.RUN || onTrike() || g.bumpTime > 0 || g.boostTime > 0) return false;
+        if (g.cross != Game.Cross.BEFORE && g.cross != Game.Cross.DONE) return false;
+        float sx = g.x + g.viewW + 24;
+        if (sx < 320 || sx > Game.SCHOOL_X - 230) return false;
+        if (sx + 70 > Game.ROAD_START - 30 && sx - 70 < Game.ROAD_END + 30) return false;
+        for (Thing t : g.things) { // nothing solid where they will stand
+            if (t.gone || t.hit) continue;
+            if (t.kind == Game.COIN || t.kind == Game.FRUIT || t.kind == Game.LOOSE || t.kind == Game.BOOST) continue;
+            if (t.x > sx - 70 && t.x < sx + 60) return false;
+        }
+        return true;
+    }
+
+    /** The old fixed props (doorbell post, ball, hose, trash can) are replaced by the new scenes. */
+    private void hideOldProps() {
+        for (Thing t : g.things) {
+            if (t.gone) continue;
+            if ((t.kind == Game.DOORBELL || t.kind == Game.BALL || t.kind == Game.HOSE || t.kind == Game.TRASH) && t.x < g.x + g.viewW + 80) {
+                t.gone = true;
+            }
+        }
+    }
+
+    private void beginSetup() {
+        phase = Phase.SETUP;
+        phaseTime = 0;
+        sinceLast = 0;
+        Thing t = new Thing();
+        t.kind = -1;
+        t.x = sceneX;
+        t.w = 40;
+        t.h = 30;
+        target = t;
+        g.speech.clear();
+        g.speech.say(0, kind.planPedro, 1.1f);
+        g.speech.say(1, kind.planBoy, 1.0f);
+        g.reactCooldown = 3f;
+        g.sounds.add(Game.S_TALK_HI);
+    }
+
+    /** The child did not tap: they shrug and walk on, nothing is lost. */
+    private void skip() {
         target = null;
-        if (t == null || t.hit) return;
-        switch (t.kind) {
-            case Game.DOORBELL: ringDoorbell(t); break;
-            case Game.TRASH: knockTrash(t); break;
-            case Game.BALL: kickBall(t); break;
-            case Game.HOSE: spray(t); break;
+        phase = Phase.PASSED;
+        combo = 0;
+        fired = false;
+        fireTime = -1;
+        sinceLast = GAP - 12;
+        g.speech.clear();
+        g.speech.say(0, "DEPOIS A GENTE VOLTA!", 1.0f);
+        g.reactCooldown = 2f;
+    }
+
+    private void abort() {
+        target = null;
+        phase = Phase.IDLE;
+        neighborTime = 0;
+    }
+
+    private void payoff() {
+        phase = Phase.PAYOFF;
+        phaseTime = 0;
+        PrankKind k = kind;
+        fired = true;
+        fireTime = 0;
+        done[k.ordinal()]++;
+        count++;
+        switch (k) {
+            case DOORBELL: bells++; break;
+            case BALLOON: balls++; break;
+            case SPRINKLER: hoses++; break;
+            case CHALK: pigeons++; break;
             default: break;
         }
+        float vx = sceneX + 22;
+        g.sounds.add(k.sound);
+        g.sounds.add(Game.S_LAUGH);
+        g.shake = 0.1f;
+        g.fx.text(vx, Game.GROUND - 56, k.payoff);
+        for (int i = 0; i < 8; i++) g.fx.sparkle(vx, Game.GROUND - 24, 110);
+        int reward = 2 + Math.min(combo, 2) + (k.taps > 1 && taps >= k.taps ? 1 : 0);
+        combo++;
+        g.coins += reward;
+        g.coinPop = 0.3f;
+        g.sounds.add(Game.S_COIN);
+        g.fx.text(vx + 12, Game.GROUND - 70, "+" + reward);
+        banner = combo >= 2 ? "TRAVESSURA X" + combo + "!" : "TRAVESSURA!";
+        bannerTime = 2.2f;
+        g.speech.clear();
+        g.speech.say(0, "HAHAHA!", 0.8f);
+        g.speech.say(1, "HIHIHI!", 0.8f);
+        if (g.trio()) g.speech.say(2, "HOHOHO!", 0.7f);
+        g.reactCooldown = 3f;
     }
 
-    /** The ball flies into a window: CRASH! The owner shouts and they run. */
-    void kickBall(Thing t) {
-        t.hit = true;
-        count++;
-        balls++;
-        t.state = 1;
-        t.vx = 160;
-        t.vy = -150;
-        g.sounds.add(Game.S_BOING);
-        g.sounds.add(Game.S_CRASH);
-        g.shake = 0.15f;
-        g.fx.text(t.x + 30, Game.GROUND - 70, "CRASH!");
-        for (int i = 0; i < 8; i++) g.fx.particle(Game.P_JUNK, t.x + 40, Game.GROUND - 60, g.rnd.nextFloat() * 80 - 40, -40 - g.rnd.nextFloat() * 60, 0.8f, 2);
-        windowX = t.x + 40;
-        windowTime = 2.4f;
-        g.boostTime = Game.BOOST_TIME;
+    private void startHide() {
+        startHide(false);
+    }
+
+    private void startHide(boolean early) {
+        phase = Phase.HIDE;
+        phaseTime = 0;
+        hid = false;
+        g.speech.clear();
+        if (g.trio()) g.speech.say(2, "FIU FIU! ESCONDE!", 1.1f);
+        else g.speech.say(0, "PSIU! ESCONDE!", 1.1f);
+        g.sounds.add(Game.S_TWEET);
+        if (early) hideNow();
+    }
+
+    private void hideNow() {
+        hid = true;
+        hidden++;
+        g.coins += 2;
+        g.coinPop = 0.3f;
+        g.sounds.add(Game.S_HOORAY);
+        g.fx.text(g.x + 4, Game.GROUND - 50, "ESCONDEU! +2");
+        for (int i = 0; i < 6; i++) g.fx.sparkle(g.x + 6, Game.GROUND - 18, 90);
+    }
+
+    private void finish() {
+        target = null;
+        phase = Phase.PASSED;
+        last = kind;
+        g.boostTime = Game.BOOST_TIME; // and they run off giggling
         if (g.withPedro()) shirtTime = Game.BOOST_TIME + 0.8f;
-        laugh("GOOOL!", "CORRE, CORRE!", 2.6f);
+        g.speech.clear();
+        g.speech.say(0, hid ? "NINGUÉM NOS VIU!" : "ELE NOS VIU! HAHA!", 1.0f);
+        g.speech.say(1, "CORRE!", 0.9f);
+        g.reactCooldown = 2.5f;
     }
 
-    /** The garden hose: the zombies and monsters ahead get soaked and puff into stars, the cousins get coins. */
-    void spray(Thing t) {
-        t.hit = true;
-        count++;
-        hoses++;
-        g.sounds.add(Game.S_WHOOSH);
-        for (int i = 0; i < 16; i++) {
-            g.fx.particle(Game.P_DUST, t.x + 8, Game.GROUND - 10, 120 + g.rnd.nextFloat() * 120, -80 - g.rnd.nextFloat() * 60, 0.7f, 1);
-        }
-        g.fx.text(t.x + 30, Game.GROUND - 46, "SPLASH!");
-        int soaked = 0;
-        for (Thing z : g.things) {
-            if (z.gone || z.hit || (z.kind != Game.ZOMBIE && z.kind != Game.MONSTER)) continue;
-            if (z.x < t.x || z.x > t.x + 260) continue;
-            z.hit = true;
-            z.state = Game.POOFED;
-            z.t = 0;
-            soaked++;
-            g.fx.particle(Game.P_POOF, z.x + z.w / 2, z.y + z.h / 2, 0, 0, 0.4f, 0);
-            for (int i = 0; i < 5; i++) g.fx.sparkle(z.x + z.w / 2, z.y + z.h / 2, 80);
-        }
-        if (soaked > 0) {
-            g.coins += 2 * soaked;
-            g.coinPop = 0.3f;
-            g.sounds.add(Game.S_COIN);
-        }
-        laugh(soaked > 0 ? "MOLHOU O ZUMBI!" : "QUE ÁGUA GELADA!", "HAHAHA!", 2.2f);
-    }
+    // ------------------------------------------------------------------ the other mischief
 
     /** Running through the pigeons: the whole flock flies up. */
     void scarePigeons(Thing t) {
@@ -183,22 +385,6 @@ final class Pranks {
         }
         g.burst(t.x + 4, t.y - 4, 2);
         laugh("HAHAHA!", "HIHIHI!", 2.2f);
-    }
-
-    /** Ding dong, run! The neighbor opens the door and nobody is there. */
-    void ringDoorbell(Thing t) {
-        t.hit = true;
-        count++;
-        g.sounds.add(Game.S_DOORBELL);
-        g.fx.text(t.x, Game.GROUND - 46, "DIM DOM!");
-        bells++;
-        neighborX = t.x;
-        ladyX = t.x;
-        neighborTime = LADY_TIME;
-        giggle = GIGGLE;
-        g.boostTime = Game.BOOST_TIME + GIGGLE + 1.0f;
-        if (g.withPedro()) shirtTime = Game.BOOST_TIME + 0.8f;
-        laugh("CORRE!", "HIHIHI!", 3.0f);
     }
 
     /** The trio jumps into a puddle on purpose: a big splash instead of a slip. */

@@ -1,73 +1,61 @@
 package com.g12k.papai;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
 /**
- * Make the bed: a messy bed seen from the front, a crumpled blanket pulled to one side, a pillow and 2 or 3 toys on the
- * floor. Drag the blanket edge across the bed, drag the pillow to the head of the bed, drag each toy into the toy box.
+ * Make the bed: the boy wakes up in his messy bed (he yawns, stretches, and jumps out, throwing the pillow and the teddy bear
+ * to the floor). Then the child makes the bed: drag the blanket across the bed to cover it neatly, drag the pillow to the head
+ * of the bed, drag the teddy bear onto the bed. The boy cheers beside the bed.
  * Rules only, no Android classes: the drawing lives in BedBonusView.
  */
 final class BedBonus extends Bonus {
-    static final int TOY_TEDDY = 0, TOY_BALL = 1, TOY_CAR = 2;
-    static final int GRAB_NONE = 0, GRAB_BLANKET = 1, GRAB_PILLOW = 2, GRAB_TOY = 3;
-    static final float BED_W = 180;
-    static final float BED_TOP = 96, BED_BOTTOM = 132;
-    static final float KNOB_Y = 104, HEAD_Y = 110;
-    static final float HIT = 14;          // half size of each touch box: 28 virtual pixels
-    static final float SNAP = 24;         // the pillow snaps to the head of the bed when it is this close
-    static final float BLANKET_STEP = 20; // help() pulls the blanket this far
-    static final float W_BLANKET = 0.4f, W_PILLOW = 0.2f, W_TOYS = 0.4f;
+    static final int GRAB_NONE = 0, GRAB_BLANKET = 1, GRAB_PILLOW = 2, GRAB_TEDDY = 3;
+    // the wake up animation, in seconds
+    static final float T_YAWN = 1.3f, T_SIT = 2.6f, T_JUMP = 3.1f, WAKE_TIME = 4.1f;
+    static final float BED_W = 140, BED_TOP = 112; // BED_TOP: the mattress surface, where the blanket and the pillow lie
+    static final float BLANKET_Y = 106;            // the top of a neat blanket
+    static final float HIT = 15;                   // half size of each touch box: 30 virtual pixels
+    static final float SNAP = 26;                  // the pillow and the teddy snap when they are this close to their place
+    static final float BLANKET_STEP = 20;          // help() pulls the blanket this far
+    static final float W_BLANKET = 0.4f, W_PILLOW = 0.25f, W_TEDDY = 0.35f;
+    static final float FLOOR_Y = 168;              // where the boy's feet stand
 
-    final float cx, bedL, bedR;
-    final float startEdge, targetEdge; // blanket edge: where it starts, and where it covers the whole bed
+    final float cx, gx, bedL, bedR;                // gx: left side of the 240 pixel wide room, centered on the screen
+    final float startEdge, targetEdge;             // blanket edge: where it starts, and where it covers the whole bed
+    final int pajama, blanketColor;                // random colors
     float blanketX;
     boolean blanketDone;
-    private float wheel;               // blanket distance pulled since the last whoosh sound
+    private float wheel;                           // blanket distance pulled since the last whoosh sound
     float pillowX, pillowY, pillowShake, pillowSpark;
     boolean pillowSnapped;
-    final int toyCount;
-    final int[] toyKind;
-    final float[] toyX, toyY, toyShake, toySpark;
-    final boolean[] toyIn;             // true once the toy is inside the toy box
+    float teddyX, teddyY, teddyShake, teddySpark;
+    boolean teddySnapped;
+    final float pillowFloorX, pillowFloorY, teddyFloorX, teddyFloorY; // where they land when the boy throws them
+    float wake;                                    // seconds of the wake up animation
     final float[] wrinkle = new float[3];
-    int grab = GRAB_NONE, grabIndex;
-    private float offX, offY;          // finger to object offset, so the object does not jump under the finger
+    int grab = GRAB_NONE;
+    float grabX, grabY;                            // where the finger is while it drags something
+    private float offX, offY;                      // finger to object offset, so the object does not jump under the finger
+    private boolean yawned, jumped, landed;
 
     BedBonus(Game game, long seed) {
         super(game, seed);
         cx = viewW / 2f;
-        bedL = cx - BED_W / 2;
-        bedR = cx + BED_W / 2;
-        startEdge = cx + 20;
-        targetEdge = bedL + 12;
+        gx = cx - 120;
+        bedL = gx + 8;
+        bedR = bedL + BED_W;
+        startEdge = bedR - 46;
+        targetEdge = bedL + 30;
         blanketX = startEdge;
+        pajama = rnd.nextInt(3); // light blue, mint or lilac (BoyArt.PAJAMA)
+        blanketColor = rnd.nextInt(3);
         for (int i = 0; i < wrinkle.length; i++) wrinkle[i] = 0.2f + rnd.nextFloat() * 0.6f;
-
-        List<float[]> placed = new ArrayList<>();
-        float[] pillow = freeSpot(placed);
-        pillowX = pillow[0];
-        pillowY = pillow[1];
-
-        toyCount = 2 + rnd.nextInt(2);
-        List<Integer> kinds = new ArrayList<>();
-        kinds.add(TOY_TEDDY);
-        kinds.add(TOY_BALL);
-        kinds.add(TOY_CAR);
-        Collections.shuffle(kinds, rnd);
-        toyKind = new int[toyCount];
-        toyX = new float[toyCount];
-        toyY = new float[toyCount];
-        toyShake = new float[toyCount];
-        toySpark = new float[toyCount];
-        toyIn = new boolean[toyCount];
-        for (int i = 0; i < toyCount; i++) {
-            toyKind[i] = kinds.get(i);
-            float[] spot = freeSpot(placed);
-            toyX[i] = spot[0];
-            toyY[i] = spot[1];
-        }
+        pillowFloorX = gx + 56 + rnd.nextFloat() * 36;
+        pillowFloorY = 154 + rnd.nextFloat() * 8;
+        teddyFloorX = gx + 112 + rnd.nextFloat() * 30;
+        teddyFloorY = 152 + rnd.nextFloat() * 8;
+        pillowX = pillowTargetX();
+        pillowY = pillowTargetY();
+        teddyX = teddyAsleepX();
+        teddyY = teddyAsleepY();
     }
 
     @Override
@@ -75,116 +63,148 @@ final class BedBonus extends Bonus {
         return "ARRUMAR A CAMA";
     }
 
-    /** Where the pillow goes: the head of the bed. */
-    float headX() {
-        return bedL + 26;
+    /** True once the boy has jumped out of the bed: from now on the child can play. */
+    boolean ready() {
+        return wake >= WAKE_TIME;
     }
 
-    /** 0 when the blanket is pulled to the side, 1 when it covers the whole bed. */
+    /** Where the pillow goes: the head of the bed. */
+    float pillowTargetX() {
+        return bedL + 30;
+    }
+
+    float pillowTargetY() {
+        return 106;
+    }
+
+    /** Where the teddy goes: sitting on the blanket. */
+    float teddyTargetX() {
+        return bedL + 98;
+    }
+
+    float teddyTargetY() {
+        return 94;
+    }
+
+    /** Where the teddy sleeps next to the boy. */
+    float teddyAsleepX() {
+        return bedL + 76;
+    }
+
+    float teddyAsleepY() {
+        return 78;
+    }
+
+    /** Where the boy stands beside the bed. */
+    float boyX() {
+        return gx + 190;
+    }
+
+    /** 0 when the blanket is crumpled at the foot of the bed, 1 when it covers the whole bed. */
     float stretch() {
         return (startEdge - blanketX) / (startEdge - targetEdge);
     }
 
-    int toysInBox() {
-        int n = 0;
-        for (boolean in : toyIn) if (in) n++;
-        return n;
-    }
-
-    /** The first toy not in the box, or -1. */
-    int nextToy() {
-        for (int i = 0; i < toyCount; i++) if (!toyIn[i]) return i;
-        return -1;
-    }
-
-    /** Where the hint hand points: the next thing to drag, or null when everything is done. */
+    /** Where the hint hand points: the next thing to drag, or null when everything is done (or he is still waking up). */
     float[] nextTarget() {
-        if (!blanketDone) return new float[]{blanketX, KNOB_Y};
+        if (!ready()) return null;
+        if (!blanketDone) return new float[]{blanketX + 4, 108};
         if (!pillowSnapped) return new float[]{pillowX, pillowY};
-        int i = nextToy();
-        return i < 0 ? null : new float[]{toyX[i], toyY[i]};
+        if (!teddySnapped) return new float[]{teddyX, teddyY};
+        return null;
     }
 
     @Override
     float progress() {
-        if (blanketDone && pillowSnapped && toysInBox() == toyCount) return 1f;
-        float p = W_BLANKET * stretch() + (pillowSnapped ? W_PILLOW : 0) + W_TOYS * toysInBox() / (float) toyCount;
+        if (blanketDone && pillowSnapped && teddySnapped) return 1f;
+        float p = W_BLANKET * stretch() + (pillowSnapped ? W_PILLOW : 0) + (teddySnapped ? W_TEDDY : 0);
         return Math.min(0.99f, p); // 1 only when everything is done, so float rounding cannot finish it early
+    }
+
+    /** True when a point is over the bed, from the headboard to the foot. */
+    boolean onBed(float x, float y) {
+        return x >= bedL - 4 && x <= bedR + 4 && y >= 66 && y <= BED_TOP + 16;
+    }
+
+    /** True when a point is on the blanket (the whole blanket can be grabbed, not only its edge). */
+    boolean onBlanket(float x, float y) {
+        return x >= blanketX - HIT && x <= bedR && y >= 90 && y <= 134;
     }
 
     @Override
     void onDown(float x, float y) {
         grab = GRAB_NONE;
-        if (!blanketDone && Math.abs(x - blanketX) <= HIT && Math.abs(y - KNOB_Y) <= HIT) {
-            grab = GRAB_BLANKET;
-            wheel = 0;
-            sound(Game.S_BUTTON);
-            return;
-        }
-        if (!pillowSnapped && Math.abs(x - pillowX) <= HIT + 4 && Math.abs(y - pillowY) <= HIT) {
+        if (!ready()) return;
+        grabX = x;
+        grabY = y;
+        if (!pillowSnapped && Math.abs(x - pillowX) <= HIT + 6 && Math.abs(y - pillowY) <= HIT) {
             grab = GRAB_PILLOW;
             offX = pillowX - x;
             offY = pillowY - y;
             sound(Game.S_BUTTON);
             return;
         }
-        for (int i = 0; i < toyCount; i++) {
-            if (toyIn[i]) continue;
-            if (Math.abs(x - toyX[i]) <= HIT && Math.abs(y - toyY[i]) <= HIT) {
-                grab = GRAB_TOY;
-                grabIndex = i;
-                offX = toyX[i] - x;
-                offY = toyY[i] - y;
-                sound(Game.S_BUTTON);
-                return;
-            }
+        if (!teddySnapped && Math.abs(x - teddyX) <= HIT && Math.abs(y - teddyY) <= HIT + 4) {
+            grab = GRAB_TEDDY;
+            offX = teddyX - x;
+            offY = teddyY - y;
+            sound(Game.S_BUTTON);
+            return;
+        }
+        if (!blanketDone && onBlanket(x, y)) {
+            grab = GRAB_BLANKET;
+            offX = blanketX - x;
+            wheel = 0;
+            sound(Game.S_BUTTON);
         }
     }
 
     @Override
     void onMove(float x, float y) {
+        grabX = x;
+        grabY = y;
         if (grab == GRAB_BLANKET) {
-            if (stretchTo(Math.max(x, targetEdge))) progressed();
+            if (stretchTo(Math.max(x + offX, targetEdge))) progressed();
         } else if (grab == GRAB_PILLOW) {
-            pillowX = x + offX;
-            pillowY = y + offY;
-            if (Math.hypot(pillowX - headX(), pillowY - HEAD_Y) <= SNAP) {
+            pillowX = clamp(x + offX, 4, viewW - 4);
+            pillowY = clamp(y + offY, Bonus.TOP + 4, Game.H - 4);
+            if (Math.hypot(pillowX - pillowTargetX(), pillowY - pillowTargetY()) <= SNAP) {
                 snapPillow();
                 progressed();
             }
-        } else if (grab == GRAB_TOY) {
-            toyX[grabIndex] = clamp(x + offX, 4, viewW - 4);
-            toyY[grabIndex] = clamp(y + offY, Bonus.TOP + 4, Game.H - 4);
+        } else if (grab == GRAB_TEDDY) {
+            teddyX = clamp(x + offX, 4, viewW - 4);
+            teddyY = clamp(y + offY, Bonus.TOP + 4, Game.H - 4);
+            if (Math.hypot(teddyX - teddyTargetX(), teddyY - teddyTargetY()) <= SNAP) {
+                snapTeddy();
+                progressed();
+            }
         }
     }
 
     @Override
     void onUp(float x, float y) {
-        if (grab == GRAB_PILLOW) {
-            if (Math.hypot(pillowX - headX(), pillowY - HEAD_Y) <= SNAP) {
-                snapPillow();
-                progressed();
-            } else {
-                pillowShake = 0.4f;
-                sound(Game.S_BOING);
-            }
-        } else if (grab == GRAB_TOY) {
-            int i = grabIndex;
-            if (inToyBox(toyX[i], toyY[i])) {
-                toyIn[i] = true;
-                toySpark[i] = 0.6f;
-                sound(Game.S_COIN);
-                progressed();
-            } else {
-                toyShake[i] = 0.4f;
-                sound(Game.S_BOING);
-            }
+        // a small child lets go anywhere on the bed: that counts, the toy then slides to its neat place
+        if (grab == GRAB_PILLOW && !pillowSnapped && onBed(pillowX, pillowY)) {
+            snapPillow();
+            progressed();
+        } else if (grab == GRAB_TEDDY && !teddySnapped && onBed(teddyX, teddyY)) {
+            snapTeddy();
+            progressed();
+        } else if (grab == GRAB_PILLOW && !pillowSnapped) {
+            pillowShake = 0.4f;
+            sound(Game.S_BOING);
+        } else if (grab == GRAB_TEDDY && !teddySnapped) {
+            teddyShake = 0.4f;
+            sound(Game.S_BOING);
         }
         grab = GRAB_NONE;
     }
 
+    /** One step, only when autoHelp is on (the tests): in the game the child must make the bed, help() only waits for the hint. */
     @Override
     void help() {
+        if (!autoHelp || !ready()) return;
         if (!blanketDone) {
             stretchTo(Math.max(targetEdge, blanketX - BLANKET_STEP));
             return;
@@ -193,30 +213,47 @@ final class BedBonus extends Bonus {
             snapPillow();
             return;
         }
-        int i = nextToy();
-        if (i >= 0) {
-            toyIn[i] = true;
-            toySpark[i] = 0.6f;
-            sound(Game.S_COIN);
-        }
+        if (!teddySnapped) snapTeddy();
     }
 
     @Override
     void tick(float dt) {
         pillowShake = Math.max(0, pillowShake - dt);
         pillowSpark = Math.max(0, pillowSpark - dt);
-        for (int i = 0; i < toyCount; i++) {
-            toyShake[i] = Math.max(0, toyShake[i] - dt);
-            toySpark[i] = Math.max(0, toySpark[i] - dt);
+        teddyShake = Math.max(0, teddyShake - dt);
+        teddySpark = Math.max(0, teddySpark - dt);
+        if (!ready()) {
+            progressed(); // the hint and the help wait until he is out of the bed
+            wake += dt;
+            wakeEvents();
+            if (ready()) {
+                pillowX = pillowFloorX;
+                pillowY = pillowFloorY;
+                teddyX = teddyFloorX;
+                teddyY = teddyFloorY;
+            }
         }
     }
 
-    float toyBoxCx() {
-        return cx - 82;
+    private void wakeEvents() {
+        if (!yawned && wake >= T_YAWN) {
+            yawned = true;
+            sound(Game.S_TALK_LO);
+        }
+        if (!jumped && wake >= T_JUMP) {
+            jumped = true;
+            sound(Game.S_JUMP);
+            say("pt", "BOM DIA!");
+        }
+        if (!landed && wake >= T_JUMP + 0.8f) {
+            landed = true;
+            sound(Game.S_BUMP);
+        }
     }
 
-    boolean inToyBox(float x, float y) {
-        return x >= cx - 102 && x <= cx - 62 && y >= 134 && y <= 176;
+    /** 0..1 along the jump of the boy (and of the things he throws). */
+    float jumpT() {
+        return clamp((wake - T_JUMP) / (WAKE_TIME - T_JUMP), 0, 1);
     }
 
     /** Pulls the blanket edge left to newX. Only ever to the left, so the progress never goes back. Returns true if it moved. */
@@ -238,32 +275,23 @@ final class BedBonus extends Bonus {
 
     private void snapPillow() {
         pillowSnapped = true;
-        pillowX = headX();
-        pillowY = HEAD_Y;
+        pillowX = pillowTargetX();
+        pillowY = pillowTargetY();
         grab = GRAB_NONE;
         pillowSpark = 0.6f;
         sound(Game.S_TWEET);
     }
 
-    /** A random free spot on the floor, in front of the bed and right of the toy box, far from the things already placed. */
-    private float[] freeSpot(List<float[]> placed) {
-        float[] spot = null;
-        for (int tries = 0; tries < 200; tries++) {
-            spot = new float[]{cx - 34 + rnd.nextFloat() * 118, 146 + rnd.nextFloat() * 20};
-            boolean clear = true;
-            for (float[] o : placed) {
-                if (Math.hypot(spot[0] - o[0], spot[1] - o[1]) < 26) {
-                    clear = false;
-                    break;
-                }
-            }
-            if (clear) break;
-        }
-        placed.add(spot);
-        return spot;
+    private void snapTeddy() {
+        teddySnapped = true;
+        teddyX = teddyTargetX();
+        teddyY = teddyTargetY();
+        grab = GRAB_NONE;
+        teddySpark = 0.6f;
+        sound(Game.S_COIN);
     }
 
-    private static float clamp(float v, float lo, float hi) {
+    static float clamp(float v, float lo, float hi) {
         return Math.max(lo, Math.min(hi, v));
     }
 }

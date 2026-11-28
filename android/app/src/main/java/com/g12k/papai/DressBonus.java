@@ -1,65 +1,48 @@
 package com.g12k.papai;
 
 /**
- * Change clothes: the weather in the window is hot, rainy or cold. Drag the clothes that fit the weather onto the boy
- * (in pajamas) and each one snaps on its body slot. A wrong piece wiggles back and the weather icon pulses as a hint.
+ * Get dressed: the boy stands in his pajamas. Drag the four pieces onto him in the right order: the shirt, the shorts,
+ * the socks and the shoes. Each piece snaps on his body with a sparkle. A piece out of order wiggles back and the next
+ * piece pulses as a hint. At the end he wears the red jersey with the blue stripe and the navy shorts, and cheers.
+ * Rules only, no Android classes: the drawing lives in DressBonusView.
  */
 final class DressBonus extends Bonus {
-    static final int HOT = 0, RAIN = 1, COLD = 2;
-    static final int HEAD = 0, TOP = 1, BOTTOM = 2, FEET = 3, HAND = 4, NECK = 5;
-    static final int NEEDED = 4;
-    static final float ITEM = 24;
+    static final int SHIRT = 0, SHORTS = 1, SOCKS = 2, SHOES = 3;
+    static final int PIECES = 4;
+    static final String[] NAME = {"CAMISA", "SHORT", "MEIAS", "TÊNIS"};
+    static final float ITEM = 26;              // size of a piece in the tray
+    static final float FEET_Y = 168, FIG_H = 100; // the boy (see BoyArt.figure)
+    static final float BODY_HALF_W = 46;       // a drop anywhere this close to his middle (x) lands on him: forgiving on purpose
+    static final float BODY_TOP = 46;          // and below this y, down to his feet
+    static final float SNAP_TIME = 0.7f;
+    /** Where each piece lands on the body, as a height above his feet (in virtual pixels). */
+    static final float[] TARGET_UP = {52, 28, 8, 4};
 
-    // 0 t-shirt, 1 shorts, 2 cap, 3 sandals, 4 raincoat, 5 boots, 6 umbrella, 7 pants, 8 coat, 9 beanie, 10 scarf, 11 sneakers
-    static final String[] NAME = {"CAMISETA", "SHORT", "BONÉ", "SANDÁLIA", "CAPA DE CHUVA", "BOTA", "GUARDA-CHUVA", "CALÇA",
-        "CASACO", "TOUCA", "CACHECOL", "TÊNIS"};
-    static final int[] SLOT = {TOP, BOTTOM, HEAD, FEET, TOP, FEET, HAND, BOTTOM, TOP, HEAD, NECK, FEET};
-    static final int[][] RIGHT = {
-        {0, 1, 2, 3},
-        {4, 5, 6, 7},
-        {8, 9, 10, 7, 11}};
-    static final String[] TITLE = {"TROCAR DE ROUPA"};
-
-    final int weather, n = 6;
     final float cx = viewW / 2f;
-    final int[] item = new int[n];
-    final float[] x = new float[n], y = new float[n], homeX = new float[n], homeY = new float[n], shake = new float[n];
-    final boolean[] used = new boolean[n];
-    final int[] worn = {-1, -1, -1, -1, -1, -1}; // clothing id per slot
+    final int[] order = new int[PIECES];       // which piece sits in each tray spot: order[i] is the piece id of item i
+    final float[] x = new float[PIECES], y = new float[PIECES], homeX = new float[PIECES], homeY = new float[PIECES];
+    final float[] shake = new float[PIECES];
+    final boolean[] used = new boolean[PIECES];
     int held = -1, wornCount;
-    float offX, offY, pulse, snapT;
+    float offX, offY, pulse, snapT, sparkX, sparkY;
 
     DressBonus(Game game, long seed) {
         super(game, seed);
-        weather = rnd.nextInt(3);
-        int[] right = RIGHT[weather].clone();
-        shuffle(right);
-        boolean[] isRight = new boolean[12];
-        for (int id : RIGHT[weather]) isRight[id] = true;
-        int[] wrong = new int[12];
-        int wn = 0;
-        for (int id = 0; id < 12; id++) if (!isRight[id]) wrong[wn++] = id;
-        int[] w2 = new int[wn];
-        System.arraycopy(wrong, 0, w2, 0, wn);
-        shuffle(w2);
-        for (int i = 0; i < NEEDED; i++) item[i] = right[i];
-        for (int i = NEEDED; i < n; i++) item[i] = w2[i - NEEDED];
-        // random spots: 3 rows x 4 columns (2 on each side of the boy), pick 6 of the 12
-        int[] spots = new int[12];
-        for (int i = 0; i < 12; i++) spots[i] = i;
+        // the four tray spots: two columns on each side of the boy, two rows. The pieces take 4 of the 8 spots at random.
+        float[] cols = {cx - 56, cx - 92, cx + 56, cx + 92};
+        float[] rows = {64, 118};
+        int[] spots = new int[8];
+        for (int i = 0; i < 8; i++) spots[i] = i;
         shuffle(spots);
-        int[] order = new int[n];
-        for (int i = 0; i < n; i++) order[i] = i;
-        shuffle(order);
-        float[] cols = {cx - 96, cx - 62, cx + 62, cx + 96};
-        float[] rows = {60, 96, 132};
-        for (int i = 0; i < n; i++) {
+        int[] ids = {SHIRT, SHORTS, SOCKS, SHOES};
+        shuffle(ids);
+        for (int i = 0; i < PIECES; i++) {
+            order[i] = ids[i];
             int s = spots[i];
-            int slotIndex = order[i];
-            homeX[slotIndex] = cols[s % 4] + rnd.nextInt(5) - 2;
-            homeY[slotIndex] = rows[s / 4] + rnd.nextInt(5) - 2;
-            x[slotIndex] = homeX[slotIndex];
-            y[slotIndex] = homeY[slotIndex];
+            homeX[i] = cols[s % 4] + rnd.nextInt(5) - 2;
+            homeY[i] = rows[s / 4] + rnd.nextInt(5) - 2;
+            x[i] = homeX[i];
+            y[i] = homeY[i];
         }
     }
 
@@ -74,44 +57,53 @@ final class DressBonus extends Bonus {
 
     @Override
     String title() {
-        return TITLE[0];
+        return "VESTIR A ROUPA";
     }
 
-    boolean fits(int i) {
-        for (int id : RIGHT[weather]) if (id == item[i]) return true;
-        return false;
-    }
-
+    /** Never 1 before the last piece is on. */
     @Override
     float progress() {
-        return Math.min(1f, wornCount / (float) NEEDED);
+        if (wornCount >= PIECES) return 1f;
+        return Math.min(0.99f, wornCount / (float) PIECES);
+    }
+
+    /** The piece the boy needs now (the shirt first, the shoes last), or -1 when he is dressed. */
+    int nextPiece() {
+        return wornCount < PIECES ? wornCount : -1;
+    }
+
+    /** The tray item that holds a piece. */
+    int itemOf(int piece) {
+        for (int i = 0; i < PIECES; i++) if (order[i] == piece) return i;
+        return -1;
+    }
+
+    boolean worn(int piece) {
+        return piece < wornCount;
     }
 
     boolean onBoy(float px, float py) {
-        return Math.abs(px - cx) <= 26 && py >= 52 && py <= 128;
+        return Math.abs(px - cx) <= BODY_HALF_W && py >= BODY_TOP && py <= FEET_Y + 12;
     }
 
     int itemAt(float px, float py) {
-        for (int i = n - 1; i >= 0; i--) {
+        for (int i = PIECES - 1; i >= 0; i--) {
             if (used[i]) continue;
             if (Math.abs(px - x[i]) <= ITEM / 2 + 3 && Math.abs(py - y[i]) <= ITEM / 2 + 3) return i;
         }
         return -1;
     }
 
-    /** First right piece still in the pile, or -1. */
-    int firstRight() {
-        for (int i = 0; i < n; i++) if (!used[i] && fits(i)) return i;
-        return -1;
-    }
-
     private void dress(int i, boolean byChild) {
         used[i] = true;
-        worn[SLOT[item[i]]] = item[i];
+        int piece = order[i];
         wornCount++;
-        snapT = 0.6f;
+        snapT = SNAP_TIME;
+        sparkX = cx;
+        sparkY = FEET_Y - TARGET_UP[piece];
         sound(Game.S_COIN);
-        say("pt", NAME[item[i]]);
+        say("pt", NAME[piece]);
+        if (wornCount >= PIECES) sound(Game.S_UNLOCK);
         if (byChild) progressed();
     }
 
@@ -137,7 +129,7 @@ final class DressBonus extends Bonus {
         int i = held;
         held = -1;
         if (onBoy(x[i], y[i])) {
-            if (fits(i)) {
+            if (order[i] == nextPiece()) {
                 dress(i, true);
                 return;
             }
@@ -149,16 +141,18 @@ final class DressBonus extends Bonus {
         y[i] = homeY[i];
     }
 
+    /** One step, only when autoHelp is on (the tests): in the game the child must dress him, help() only waits for the hint. */
     @Override
     void help() {
-        int i = firstRight();
-        if (i >= 0) dress(i, false);
+        if (!autoHelp) return;
+        int p = nextPiece();
+        if (p >= 0) dress(itemOf(p), false);
     }
 
     @Override
     void tick(float dt) {
         pulse = Math.max(0, pulse - dt);
         snapT = Math.max(0, snapT - dt);
-        for (int i = 0; i < n; i++) shake[i] = Math.max(0, shake[i] - dt);
+        for (int i = 0; i < PIECES; i++) shake[i] = Math.max(0, shake[i] - dt);
     }
 }

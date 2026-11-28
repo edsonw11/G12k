@@ -1,16 +1,19 @@
 package com.g12k.papai;
 
 /**
- * Comb the hair: a big friendly boy face with 8 to 12 messy tufts sticking out on top. Drag the comb over a tuft: each
- * tuft takes two strokes to lie flat along the scalp. When every tuft is flat the hair looks neat. Rules only, no Android
- * classes: the drawing lives in HairBonusView.
+ * Comb the hair: the boy's big face with 8 to 12 messy tufts sticking out on top. Drag the comb over a tuft: each tuft takes
+ * two strokes to lie flat along the scalp (and sparkles). When every tuft is flat a mirror appears: tap it and the boy looks
+ * at himself and smiles. Rules only, no Android classes: the drawing lives in HairBonusView.
  */
 final class HairBonus extends Bonus {
     static final int MIN_TUFTS = 8, MAX_TUFTS = 12;
     static final int STROKES = 2;              // strokes of the comb to flatten one tuft
     static final float SCRUB_PER_STROKE = 30;  // pixels of combing over a tuft for one stroke
     static final float TUFT_HIT = 20;          // the comb this close to the middle of a tuft touches it
-    static final float CAP_Y = 70, CAP_RX = 52, CAP_RY = 30; // the hair on top of the head: an ellipse
+    static final float HEAD_Y = 104, HEAD_R = 56;            // the face of the boy (see BoyArt.head)
+    static final float CAP_Y = 78, CAP_RX = 52, CAP_RY = 31; // the hair on top of the head: an ellipse
+    static final float W_COMB = 0.9f;          // the mirror is the rest of the progress bar
+    static final float MIRROR_DX = 84, MIRROR_Y = 112, MIRROR_HIT = 28; // the mirror, to the right of the face
     static final float SPAN = 2.4f;            // radians of hair the tufts are spread over, from one side to the other
 
     /** One tuft of hair. Its base is on the edge of the hair, its tip is messy until it is combed. */
@@ -35,7 +38,8 @@ final class HairBonus extends Bonus {
     final float cx;
     final Tuft[] tufts;
     float combX, combY;
-    boolean combing;
+    boolean combing, mirrored;
+    float mirrorTime, giggle;
 
     HairBonus(Game game, long seed) {
         super(game, seed);
@@ -104,7 +108,31 @@ final class HairBonus extends Bonus {
 
     @Override
     float progress() {
-        return 1f - remainingStrokes() / (float) (tufts.length * STROKES);
+        if (mirrored) return 1f;
+        return Math.min(0.99f, W_COMB * (1f - remainingStrokes() / (float) (tufts.length * STROKES)));
+    }
+
+    /** True when every tuft lies flat: the mirror is the last step. */
+    boolean combed() {
+        return remainingStrokes() == 0;
+    }
+
+    float mirrorX() {
+        return cx + MIRROR_DX;
+    }
+
+    boolean onMirror(float x, float y) {
+        return Math.hypot(x - mirrorX(), y - MIRROR_Y) <= MIRROR_HIT;
+    }
+
+    private void lookInMirror() {
+        if (mirrored) return;
+        mirrored = true;
+        giggle = 1f;
+        sound(Game.S_COIN);
+        sound(Game.S_TWEET);
+        say("pt", "QUE LINDO!");
+        progressed();
     }
 
     /** The first tuft still messy, or null: where the hint hand points. */
@@ -130,6 +158,10 @@ final class HairBonus extends Bonus {
 
     @Override
     void onDown(float x, float y) {
+        if (combed()) {
+            if (onMirror(x, y)) lookInMirror();
+            return;
+        }
         combing = true;
         combX = x;
         combY = y;
@@ -160,6 +192,7 @@ final class HairBonus extends Bonus {
     /** One stroke of the comb over a tuft: it lies a little flatter, and sparkles when it is flat. */
     private void stroke(Tuft t) {
         t.strokes--;
+        giggle = 0.4f;
         if (t.strokes > 0) {
             sound(Game.S_WHOOSH);
         } else {
@@ -168,10 +201,15 @@ final class HairBonus extends Bonus {
         }
     }
 
+    /** One step, only when autoHelp is on (the tests): in the game the child must comb the hair, help() only waits for the hint. */
     @Override
     void help() {
+        if (!autoHelp) return;
         Tuft t = nextTuft();
-        if (t == null) return;
+        if (t == null) {
+            lookInMirror();
+            return;
+        }
         combX = midX(t);
         combY = midY(t);
         stroke(t);
@@ -179,6 +217,8 @@ final class HairBonus extends Bonus {
 
     @Override
     void tick(float dt) {
+        giggle = Math.max(0, giggle - dt);
+        if (mirrored) mirrorTime += dt;
         for (Tuft t : tufts) t.spark = Math.max(0, t.spark - dt);
     }
 }

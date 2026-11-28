@@ -46,8 +46,20 @@ final class FineArt {
         polyOut(c, px, color, x + w, y, x + w + 5, y + 2, x + w + 5, y + h + 2, x + w, y + h);
     }
 
-    /** The dad's red pickup truck, facing right. x is the left end, y the ground. Length 60. */
+    /** The game's own picture of a car, 60 long, bottom on y: the car on the road is the car that is towed. */
+    private static boolean own(Canvas c, Pix px, android.graphics.Bitmap b, float x, float y) {
+        if (b == null) return false;
+        float h = 60f * b.getHeight() / b.getWidth();
+        c.drawBitmap(b, null, new android.graphics.RectF(x, y - h, x + 60, y), null);
+        return true;
+    }
+
+    /** The family pickup, facing right. x is the left end, y the ground. Length 60. */
     static void pickup(Canvas c, Pix px, float x, float y, boolean doorOpen) {
+        if (own(c, px, px.truckSide, x, y)) {
+            if (doorOpen) openDoor(c, px, x + 34, y - 23, 8, 10, 0xFFBEC6CE);
+            return;
+        }
         px.roundBox(c, x, y - 12, 60, 8, 2, RED);
         px.box(c, x + 1, y - 17, 25, 5, RED_DARK);
         px.rect(c, x + 2, y - 16, 23, 3, 0xFF6E2420);
@@ -64,6 +76,10 @@ final class FineArt {
 
     /** The small round green car, facing right. x is the left end, y the ground. Length about 60. */
     static void fusca(Canvas c, Pix px, float x, float y, boolean doorOpen) {
+        if (own(c, px, px.fuscaSide, x, y)) {
+            if (doorOpen) openDoor(c, px, x + 32, y - 24, 8, 10, 0xFFA0CE78);
+            return;
+        }
         float s = 0.94f;
         px.ball(c, x + 30 * s, y - 17 * s, 17 * s, GREEN);
         px.roundBox(c, x + 1 * s, y - 18 * s, 62 * s, 11 * s, 3, GREEN);
