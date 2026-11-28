@@ -33,6 +33,7 @@ final class Renderer {
     private Pix pix;
     private final BonusViews bonusViews = new BonusViews();
     private final PrankView prankView = new PrankView();
+    private final SkateView skateView;
     private final WeatherView weatherView = new WeatherView();
     private Game cur; // the game being drawn this frame
     private final StageViews stageViews = new StageViews();
@@ -109,6 +110,7 @@ final class Renderer {
         faded.setFilterBitmap(false);
         faded.setAlpha(120);
         driveRenderer = new DriveRenderer(res, this);
+        skateView = new SkateView(res);
         pix = new Pix(font, kid0, kid1, kidJump, coin, star, heart, dog0, dog1, cats[0], cats[1], fruit, comp);
         pix.truckSide = truckSide;
         pix.fuscaSide = fuscaSide;
@@ -189,6 +191,7 @@ final class Renderer {
         else if (g.mode == Game.Mode.PICK) picker(c, g);
         else if (g.mode == Game.Mode.PLAY && g.phase != Game.Phase.ENDING && g.phase != Game.Phase.BONUS && g.phase != Game.Phase.STAGE) hud(c, g);
         if (g.mode == Game.Mode.PLAY) speech(c, g);
+        if (g.mode == Game.Mode.PLAY && g.phase == Game.Phase.RUN) skateView.hud(pix, c, g); // ALVOS counter and the cheering banner
         if (g.mode == Game.Mode.PLAY && g.phase == Game.Phase.RUN && (g.cross == Game.Cross.WAIT || g.cross == Game.Cross.PRESSED
                 || (g.cross == Game.Cross.GREEN && g.crossTime < 1.2f))) {
             bigSignal(c, w / 2f, 52, g.lightIsGreen(), true, g.cross == Game.Cross.WAIT && g.crossTime > 0.3f, g.time);
@@ -254,6 +257,7 @@ final class Renderer {
         trafficLight(c, g, cam);
         boolean menu = g.mode == Game.Mode.TITLE || g.mode == Game.Mode.PICK;
         if (!menu) for (Thing t : g.things) if (!t.gone) thing(c, g, t, t.x - cam);
+        if (!menu) skateView.world(pix, c, g, cam); // the skate pickup and the street of the ride
         if (g.pranks.neighborTime > 0) neighbor(c, g, g.pranks.neighborX - cam);
         if (g.pranks.windowTime > 0) windowShout(c, g, g.pranks.windowX - cam);
         truck(c, g, cam);
@@ -777,6 +781,10 @@ final class Renderer {
             familyLine(c, g);
             return;
         }
+        if (g.skate.active()) { // Pedro on the skateboard, the boy and Beatriz running behind
+            skateView.rider(pix, c, g, cam);
+            return;
+        }
         boolean ending = g.phase == Game.Phase.ENDING || g.mode == Game.Mode.END;
         boolean stopped = !title && (g.bumpTime > 0 || g.cross == Game.Cross.WAIT || g.cross == Game.Cross.PRESSED
                 || g.introTime < Game.INTRO_TIME || g.phase == Game.Phase.BOARD || ending);
@@ -851,6 +859,7 @@ final class Renderer {
         } else {
             squashed(c, dad, dx + jitter, feet + hop + b, sqX, sqY, use);
         }
+        if (g.skate.carrying && pedro && !title) skateView.carried(pix, c, dx, feet + hop + b); // the board under his arm
         if (g.fearTime > 0) { // sweat drops and hands up
             float k = (g.time * 3) % 1f;
             p.setColor(0xFF6EC6FF);

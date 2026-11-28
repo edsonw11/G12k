@@ -1344,6 +1344,8 @@ def build_sprites():
     out.update(jungle_art.build(sprite, PAL))
     import road_art  # the drive extras: the powerful motorbike, bridges, overpasses, open tunnels (its own module)
     out.update(road_art.build(sprite, PAL))
+    import skate_art  # Pedro's skate ride: Pedro on the board, ramps, rails, obstacles, targets and tag effects (its own module)
+    out.update(skate_art.build(sprite, PAL, PEDRO_TOP, psprite, PEOPLE["pedro"][3]))
     return out
 
 

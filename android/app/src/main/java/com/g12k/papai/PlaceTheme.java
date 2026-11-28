@@ -60,7 +60,7 @@ final class PlaceTheme {
         // Egypt: dunes, palms, warm sky, sand
         THEMES[Landmarks.PYRAMIDS] = new PlaceTheme(FAR_DUNES, 0xFFE8B964, 0xFFF4D488, MID_PALMS, 0xFFFFC46B, 0.42f, 0xFFEDC878, 0.78f, false, false);
         // Rio: green sugarloaf mountains, sea, palms
-        THEMES[Landmarks.CHRIST_REDEEMER] = new PlaceTheme(FAR_MOUNTAINS, 0xFF2F8F52, 0xFF4DB36A, MID_PALMS, 0xFF8AD8FF, 0.22f, 0xFF2FA6D8, 0.62f, true, false);
+        THEMES[Landmarks.SUGARLOAF] = new PlaceTheme(FAR_MOUNTAINS, 0xFF2F8F52, 0xFF4DB36A, MID_PALMS, 0xFF8AD8FF, 0.22f, 0xFF2FA6D8, 0.62f, true, false);
         // Tuscany: golden rolling hills, cypress
         THEMES[Landmarks.LEANING_TOWER_PISA] = new PlaceTheme(FAR_HILLS, 0xFF9DBB5A, 0xFFD2C46A, MID_CYPRESS, 0xFFFFE2A0, 0.30f, 0xFF9CC25A, 0.50f, false, false);
         // Sydney: harbor with sails and low houses

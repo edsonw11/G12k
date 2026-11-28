@@ -129,6 +129,12 @@ final class Pranks {
         }
     }
 
+    /** The skate ride takes the street: a prank on its way is dropped and the next one waits the usual time after it. */
+    void pause() {
+        if (phase != Phase.IDLE) abort();
+        sinceLast = GAP - FIRST_DELAY;
+    }
+
     /** Kept for Game: all the waiting is done in update(). */
     void waitTarget(float dt) {
     }
@@ -217,6 +223,7 @@ final class Pranks {
 
     private boolean canSpawn() {
         if (g.mode != Game.Mode.PLAY || g.phase != Game.Phase.RUN || onTrike() || g.bumpTime > 0 || g.boostTime > 0) return false;
+        if (g.skate.blocksPrank(g.x + g.viewW + 24)) return false; // the skate ride and its pickup have the street
         if (g.cross != Game.Cross.BEFORE && g.cross != Game.Cross.DONE) return false;
         float sx = g.x + g.viewW + 24;
         if (sx < 320 || sx > Game.SCHOOL_X - 230) return false;

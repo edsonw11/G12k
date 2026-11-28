@@ -835,7 +835,12 @@ public final class GameTest {
         return started(Game.C_PAPAI);
     }
 
+    /** A walk without the skate pickup: the other tests count their own pranks and props (SkateRideTest has the ride). */
     static Game started(int who) {
+        return started(who, false);
+    }
+
+    static Game started(int who, boolean skate) {
         Game g = new Game();
         g.onDown(100, 100);
         for (int i = 0; i < 30; i++) g.update(DT);
@@ -844,6 +849,7 @@ public final class GameTest {
         g.stagesOn = false; // and the special stages (StageJourneyTest plays them)
         g.varyTracks = false; // the same roads every time
         g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
+        if (!skate) g.skate.clear(); // no pickup
         return g;
     }
 

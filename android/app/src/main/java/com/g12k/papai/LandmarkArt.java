@@ -37,7 +37,7 @@ final class LandmarkArt {
             case Landmarks.NEW_YORK_SKYLINE: a.skyline(); break;
             case Landmarks.BIG_BEN: a.bigBen(); break;
             case Landmarks.PYRAMIDS: a.pyramids(); break;
-            case Landmarks.CHRIST_REDEEMER: a.christ(); break;
+            case Landmarks.SUGARLOAF: a.sugarloaf(); break;
             case Landmarks.LEANING_TOWER_PISA: a.pisa(); break;
             case Landmarks.SYDNEY_OPERA: a.sydney(); break;
             case Landmarks.TAJ_MAHAL: a.taj(); break;
@@ -333,21 +333,20 @@ final class LandmarkArt {
         lamp(47, 3);
     }
 
-    private void christ() {
-        int white = 0xFFE8EEF0, grey = 0xFFB4BEC4;
-        hill(25, 25, 30, 0xFF4FAE5A);
-        ball(12, 19, 2.5f, 0xFF3E8E48);
-        ball(38, 19, 2.5f, 0xFF3E8E48);
-        line(8, 8, 12, 8, 1, 0xFF6FCB78);
-        line(30, 12, 36, 12, 1, 0xFF6FCB78);
-        box(20, 28, 10, 12, grey);
-        poly(white, 22, 40, 28, 40, 27, 66, 23, 66);
-        box(5, 62, 40, 3, white);
-        line(25, 40, 25, 62, 1, grey);
-        ball(25, 69, 3.5f, white);
-        lamp(25, 73);
-        lamp(6, 66);
-        lamp(44, 66);
+    /** Sugarloaf Mountain: the tall round rock, the small hill beside it and the cable car line between them. */
+    private void sugarloaf() {
+        int rock = 0xFF7F8C8D, green = 0xFF4FAE5A;
+        hill(11, 11, 34, green);
+        hill(34, 14, 70, rock);
+        poly(0xFF5FA86A, 22, 0, 46, 0, 45, 18, 40, 30, 30, 26, 24, 12);
+        ball(14, 30, 2.5f, 0xFF3E8E48);
+        ball(7, 26, 2f, 0xFF3E8E48);
+        line(12, 34, 33, 69, 1, 0xFF2B1D1A);
+        box(21, 47, 4, 3, 0xFFE8503A);
+        box(0, 0, 50, 3, 0xFF2FA6D8);
+        lamp(12, 34);
+        lamp(34, 69);
+        lamp(23, 48);
     }
 
     private void pisa() {

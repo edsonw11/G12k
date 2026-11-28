@@ -9,7 +9,7 @@ import java.util.List;
  */
 final class DevMenu {
     static final String[] TABS = {"BÔNUS", "FASE 1", "FASE 2", "FASE 3", "FASE 4", "FASE 5", "TELAS"};
-    static final int INFO = 0, BONUS = 1, STAGE = 2, CHAPTER = 3, DRIVE = 4;
+    static final int INFO = 0, BONUS = 1, STAGE = 2, CHAPTER = 3, DRIVE = 4, SKATE = 5;
     static final float TOP = 30, ROW = 15;
 
     static final class Item {
@@ -64,6 +64,7 @@ final class DevMenu {
             out.add(new Item(DRIVE, Drive.TRUCK, "CORRIDA: PICAPE"));
             out.add(new Item(DRIVE, Drive.FUSCA, "CORRIDA: FUSCA"));
             out.add(new Item(DRIVE, Drive.JEEP, "CORRIDA: JIPE"));
+            out.add(new Item(SKATE, 0, "SKATE DO PEDRO"));
             for (int k : Stages.ALL) out.add(new Item(STAGE, k, Stages.label(k)));
         }
         return out;
@@ -94,6 +95,7 @@ final class DevMenu {
             if (it.type == BONUS) g.devPlayBonus(it.kind);
             else if (it.type == STAGE) g.devPlayStage(it.kind);
             else if (it.type == DRIVE) g.devPlayDrive(it.kind);
+            else if (it.type == SKATE) g.devPlaySkate();
             else g.devPlayChapter(it.kind);
             return true;
         }

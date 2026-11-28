@@ -108,6 +108,8 @@ final class Game {
     final DevMenu devMenu = new DevMenu();
     /** Something was started from the validation menu: go back to it when it ends. */
     boolean devReturn;
+    /** The validation menu started the skate ride on the street: it goes back to the menu when the ride is over. */
+    boolean devSkate;
     /** The passage between two screens (circle closes, caption, circle opens). */
     final Transition transition = new Transition();
     /** The exit option: a house chip while playing and a confirm; the game is frozen only while it shows. */
@@ -159,6 +161,8 @@ final class Game {
     final Fx fx = new Fx(rnd);
     final Speech speech = new Speech(sounds);
     final Pranks pranks = new Pranks(this);
+    /** Pedro's skateboard ride on the street. */
+    final SkateRide skate = new SkateRide(this);
     final Powers powers = new Powers();
     final BonusFlow bonuses = new BonusFlow(this);
     private final Level level = new Level(this);
@@ -252,6 +256,8 @@ final class Game {
         weather = new Weather(stagesOn ? chapter.weather : Weather.DAY, bonuses.rnd.nextLong());
         tripSeed = varyTracks ? bonuses.rnd.nextLong() : 11;
         level.build();
+        skate.plan();
+        devSkate = false;
     }
 
     void start() {
@@ -284,6 +290,14 @@ final class Game {
             drive = new Drive(this, kind);
             phase = Phase.DRIVE;
         });
+    }
+
+    /** Validation menu: a walk with Pedro where the skate pickup waits right ahead, back to the menu when the ride ends. */
+    void devPlaySkate() {
+        companion = C_TRIO;
+        startFromMenu();
+        skate.placeAhead(x + 90);
+        devSkate = true;
     }
 
     /** Validation menu: a whole phase from the start. */
@@ -496,7 +510,7 @@ final class Game {
 
     boolean backAllowed() {
         return mode == Mode.PLAY && phase == Phase.RUN && introTime >= INTRO_TIME && (cross == Cross.BEFORE || cross == Cross.DONE)
-                && bumpTime <= 0 && !pranks.onTrike() && pranks.target == null;
+                && bumpTime <= 0 && !pranks.onTrike() && pranks.target == null && !skate.active();
     }
 
     /** How far back they may walk: never onto the road after crossing it, never behind the house. */
@@ -615,6 +629,10 @@ final class Game {
                     return;
                 }
                 if (phase != Phase.RUN || introTime < INTRO_TIME) return;
+                if (skate.active()) { // riding: the tap is an ollie, a grind or a tag
+                    skate.tap();
+                    return;
+                }
                 if (pranks.target != null) { // stopped in front of a prank: any tap does it
                     pranks.doIt(px, py);
                     return;
@@ -694,7 +712,7 @@ final class Game {
             titleScroll += RUN * dt;
             walkAnim += dt;
             pickTime += dt;
-        } else if (mode == Mode.PLAY && devReturn && phase == Phase.RUN && stage == null) { // back to the validation menu
+        } else if (mode == Mode.PLAY && devReturn && phase == Phase.RUN && stage == null && (!devSkate || skate.finished())) { // back to the validation menu
             devReturn = false;
             reset();
             mode = Mode.DEV;
@@ -766,6 +784,7 @@ final class Game {
         }
         safeTime -= dt;
         boostTime -= dt;
+        skate.update(dt);
         float speed;
         if (bumpTime > 0) {
             bumpTime -= dt;
@@ -774,6 +793,8 @@ final class Game {
             speed = 0;
         } else if (cross == Cross.GREEN && crossTime < 0.4f) {
             speed = 0;
+        } else if (skate.active()) {
+            speed = skate.speed();
         } else if (boostTime > 0) {
             speed = BOOST_SPEED;
         } else if (pranks.giggle > 0) {
@@ -790,7 +811,7 @@ final class Game {
         x += speed * dt;
         if (speed < 0 && bumpTime <= 0) x = Math.max(x, backLimit());
         walkingBack = speed < 0 && bumpTime <= 0;
-        if (mischief() && bumpTime <= 0) pranks.lookAhead();
+        if (mischief() && bumpTime <= 0 && !skate.active()) pranks.lookAhead();
         if (speed > 0) pranks.ride(speed * dt);
         if (speed != 0) {
             walkAnim += dt * Math.abs(speed) / RUN;
@@ -819,7 +840,8 @@ final class Game {
         spotLandmarks();
         updateThings(dt, prevFeet);
         powers.update(dt);
-        if (grounded && bumpTime <= 0 && cross != Cross.WAIT && cross != Cross.PRESSED && bonuses.checkpoint(x)) return;
+        if (skate.active()) return; // the bonus stops and the stages wait until the ride is over
+        if (!devSkate && grounded && bumpTime <= 0 && cross != Cross.WAIT && cross != Cross.PRESSED && bonuses.checkpoint(x)) return;
         if (stagesOn && !bottleDone && x >= BOTTLE_X && grounded && bumpTime <= 0) { // the first special stage of this phase
             bottleDone = true;
             speech.clear();
@@ -852,6 +874,7 @@ final class Game {
 
     /** Current running speed (the test bot uses it to time its jumps). */
     float runSpeed() {
+        if (skate.active()) return skate.speed();
         if (boostTime > 0) return BOOST_SPEED;
         if (pranks.onTrike()) return Pranks.TRIKE_SPEED;
         return grounded ? RUN : AIR_RUN;

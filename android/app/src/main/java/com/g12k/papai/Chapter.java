@@ -36,7 +36,7 @@ final class Chapter {
         switch (Math.max(1, Math.min(COUNT, number))) {
             case 1:
                 return new Chapter(1, "O BAIRRO", Stages.BOTTLE, Stages.TAXI, Weather.DAY,
-                        Landmarks.CHRIST_REDEEMER, Landmarks.NEW_YORK_SKYLINE, Landmarks.EIFFEL_TOWER, Landmarks.BIG_BEN);
+                        Landmarks.SUGARLOAF, Landmarks.NEW_YORK_SKYLINE, Landmarks.EIFFEL_TOWER, Landmarks.BIG_BEN);
             case 2:
                 return new Chapter(2, "A FAZENDA", Stages.FARM_RIDE, Stages.BRIDGE, Weather.SUNSET,
                         Landmarks.WINDMILLS_HOLLAND, Landmarks.LEANING_TOWER_PISA, Landmarks.COLOSSEUM, Landmarks.MOUNT_FUJI);
@@ -48,7 +48,7 @@ final class Chapter {
                         Landmarks.NEW_YORK_SKYLINE, Landmarks.ARC_DE_TRIOMPHE, Landmarks.TAJ_MAHAL, Landmarks.BIG_BEN);
             default:
                 return new Chapter(5, "O ESPAÇO", Stages.SPACE, Stages.MOON, Weather.SNOW,
-                        Landmarks.PYRAMIDS, Landmarks.GREAT_WALL, Landmarks.EIFFEL_TOWER, Landmarks.CHRIST_REDEEMER);
+                        Landmarks.PYRAMIDS, Landmarks.GREAT_WALL, Landmarks.EIFFEL_TOWER, Landmarks.SUGARLOAF);
         }
     }
 

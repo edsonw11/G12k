@@ -615,7 +615,12 @@ def _kid_classes():
 CHARACTER_NAMES = (
     ["kid_0", "kid_1", "kid_jump", "kid_tank_0", "kid_tank_1", "pedro_tank_0", "pedro_tank_1"]
     + [f"{n}_{f}" for n in PEOPLE_NAMES for f in ("0", "1", "jump")]
+    + [f"pedro_skate_{f}" for f in range(3)]  # Pedro with his helmet on the skateboard
 )
+# Pedro's skate ride: the faces (dog, statue, sleeping neighbor, sticker) get the round dot eyes, the props keep their solid features
+SKATE_FACES = ["sk_dog_0", "sk_dog_1", "sk_statue", "sk_neighbor_0", "sk_neighbor_1", "sk_neighbor_2", "sk_sticker"]
+SKATE_PROPS = ["sk_board", "sk_hydrant", "sk_trash", "sk_cone", "sk_fence", "sk_bench", "sk_ramp", "sk_mailbox", "sk_balloon", "sk_splash",
+               "sk_chalk", "sk_pigeons_0", "sk_pigeons_1", "sk_pigeon_fly_0", "sk_pigeon_fly_1"]
 ANIMAL_NAMES = ["dog_0", "dog_1", "cat_0", "cat_1", "raccoon_0", "raccoon_1", "bird_0", "bird_1"]
 MONSTER_NAMES = ["monster_0", "monster_1"]
 ZOMBIE_NAMES = ["zombie_0", "zombie_1", "zombie_cone_0", "zombie_cone_1", "zombie_cool_0", "zombie_cool_1", "zombie_skate"]
@@ -649,6 +654,10 @@ def build_hd_sprites():
             out[name] = stylize(sprites[name], cheeks=False, sheen=False)
     for name in ITEM_NAMES:
         out[name] = stylize(sprites[name], cheeks=False, sheen=False)
+    for name in SKATE_FACES:
+        out[name] = stylize(sprites[name], cheeks=False, sheen=False)
+    for name in SKATE_PROPS:
+        out[name] = stylize(sprites[name], cheeks=False, sheen=False, eyes=False)
     # everything else except the bitmap font: scenery, props, signs, icons, jungle sprites
     for name, img in sprites.items():
         if name not in out and name != "font":
