@@ -8,7 +8,7 @@ final class MoonArt {
     static final int GLASS = 0xFFB5E0FF, SKIN = 0xFFF6CCA6, BOW = 0xFFDE202C;
     static final int MOON = 0xFFBDB8B2, MOON_LIGHT = 0xFFDAD6D0, MOON_DARK = 0xFF98938E, MOON_DEEP = 0xFF77726E;
     /** Hair colors in the order of Game.C_* (same as the driving scenes), and the boy. */
-    static final int[] HAIR = {0xFF28201C, 0xFFF0CE78, 0xFF1C1A1E, 0xFF54341F, 0xFFECECEC, 0xFF964228, 0xFF6E4628, 0xFFB27C4A, 0xFF6E4628};
+    static final int[] HAIR = {0xFF28201C, 0xFFF0CE78, 0xFF1C1A1E, 0xFF54341F, 0xFFECECEC, 0xFF964228, 0xFF6E4628, 0xFF2A2030, 0xFF6E4628};
     static final int KID_HAIR = 0xFF7A4A26;
     /** Suit stripe color of each companion (and of the boy). */
     static final int[] STRIPE = {0xFF2F7DE0, 0xFFB05AE0, 0xFF9B59D6, 0xFF2BB3A3, 0xFFFF9F43, 0xFF4CAF50, 0xFFE0402F, 0xFFE05AA8, 0xFFE0402F};

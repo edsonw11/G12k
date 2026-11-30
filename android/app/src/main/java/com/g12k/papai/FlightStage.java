@@ -9,8 +9,13 @@ import java.util.List;
  * Flappy style controls: every tap flaps up, a soft gravity pulls down, the fall speed is capped. Holding a finger flaps
  * again and again. Touching the sky band or the ground line only bumps (1 coin, a blink), never more. After AUTO_AFTER
  * seconds without a tap an auto pilot flaps gently around the safe altitude (a bit slower), so the stage always ends.
- * The plane rolls down a runway, takes off, flies and lands on another runway; the helicopter lifts off a roof and lands
- * on another roof. A hit never ends anything: a blink, a wobble and 2 coins.
+ * The plane rolls down a runway, takes off, flies through rings, around birds and storm clouds, and the PLAYER lands it:
+ * a glide path guide shows where to be, a gentle touchdown on the runway lands, a high, short or steep one bounces and
+ * goes around (after 3 go arounds the tower helps), then the player holds the screen to brake.
+ * The helicopter lifts off a roof and flies between tall buildings, cranes and bridges (Flappy style gates). If it hits
+ * a gate or falls to the ground it crashes (cartoon smoke, nobody is hurt) and the screen restarts from its beginning
+ * after a short get ready. Gates start wide and narrow over the course; after 3 crashes they widen; after 5 the tower
+ * helps (soft hits, auto pilot) so a small child always finishes. A plane hit never ends anything: a blink and 2 coins.
  *
  * Fairness: the world is cut into slots. Every slot has a free corridor (cy +- h). Ground obstacles stay below it, sky
  * obstacles stay above or below it, coins are inside it, and neighbour corridors always overlap, so a free path exists.
@@ -24,10 +29,28 @@ final class FlightStage extends Stage {
     // object kinds: ground obstacles, sky obstacles, pickups, decoration
     static final int K_BUILDING = 0, K_TREE = 1, K_PALM = 2, K_SILO = 3, K_BARN = 4, K_PEAK = 5;
     static final int K_BIRD = 10, K_GULL = 11, K_BALLOON = 12, K_KITE = 13, K_STORM = 14;
-    static final int K_COIN = 20, K_FRUIT = 21, K_STAR = 22;
+    static final int K_CRANE = 15, K_BRIDGE = 16;
+    static final int K_COIN = 20, K_FRUIT = 21, K_STAR = 22, K_RING = 23;
     static final int K_COW = 30, K_UMBRELLA = 31, K_BUSH = 32, K_CAR = 33;
 
-    static final int GROUND = 0, CLIMB = 1, CRUISE = 2, LANDING = 3, ROLLOUT = 4;
+    static final int GROUND = 0, CLIMB = 1, CRUISE = 2, LANDING = 3, ROLLOUT = 4, CRASH = 5, PREPARE = 6, AROUND = 7;
+
+    // plane landing
+    static final float APPROACH = 370f;     // distance from the start of the approach to the runway
+    static final float RUNWAY_LEN = 360f;
+    static final float TOUCH_OFF = 50f;     // the glide path meets the ground this far into the runway
+    static final float PATH_Y0 = 62f;       // the glide path starts at this altitude
+    static final float LAND_G = 30f, LAND_KICK = 18f, LAND_FALL = 24f, LAND_HOLD = 1.2f;
+    static final float TOUCH_VY = 16f;      // a touchdown faster than this bounces
+    static final float TOUCH_EXTRA = 4f;    // more tolerance after each go around
+    static final int HELP_AROUNDS = 3;      // go arounds before the tower helps with the glide path
+    static final float BAND = 9f;           // the guide band around the path
+    static final float ROLL_FRICTION = 0.1f, ROLL_BRAKE = 1.1f;
+
+    // helicopter gates
+    static final float GAP_START = 86f, GAP_END = 54f;
+    static final int WIDEN_AFTER = 3, SOFT_AFTER = 5;
+    static final float CRASH_T = 1.4f, PREPARE_T = 1.8f;
 
     static final float GY = 150f;          // the ground line
     static final float PX = 70f;           // the aircraft screen x
@@ -77,12 +100,17 @@ final class FlightStage extends Stage {
     }
 
     static final class Slot {
-        float x0, x1, cy, h;
+        float x0, x1, cy, h, gx;
     }
 
     static final class Pop {
         float x, y, age;
         boolean star;
+    }
+
+    /** Smoke of a cartoon crash. */
+    static final class Puff {
+        float x, y, vx, vy, age, r;
     }
 
     final boolean helicopter;
@@ -96,6 +124,7 @@ final class FlightStage extends Stage {
     final List<Obj> objs = new ArrayList<>();
     final List<Slot> slots = new ArrayList<>();
     final List<Pop> pops = new ArrayList<>();
+    final List<Puff> puffs = new ArrayList<>();
 
     float dist, y, vy, f;
     int phase = GROUND;
@@ -105,16 +134,23 @@ final class FlightStage extends Stage {
     int flaps;
     boolean auto;
     float blink, invincible, wobble;
-    int hits, nearMisses, coinsGot, zoneIdx = -1;
+    int hits, nearMisses, coinsGot, ringsGot, zoneIdx = -1;
     float labelT;
     int labelKind;
     float lastNear = -10f, holdT;
     private float nextSlot = START_X + 40f;
     private float landX0, landY0, stormCool;
-    private boolean beachTold, landed;
+    private boolean beachTold, cloudTold;
+    boolean landed, brakeUsed, goodLanding;
+    int goArounds, crashes;
+    float crashX, crashY, roll, goAroundT, rollEnd;
+    String landMsg = "";
+    float landMsgT;
+    private final long seed;
 
     FlightStage(Game game, long seed, boolean helicopter) {
         super(game, seed);
+        this.seed = seed;
         this.helicopter = helicopter;
         this.speed = helicopter ? 47f : 48f;
         List<Integer> kinds = new ArrayList<>();
@@ -137,13 +173,54 @@ final class FlightStage extends Stage {
         for (int i = 0; i < n; i++) {
             zoneKind[i] = kinds.get(i);
             zoneStart[i] = x;
-            x += 640 + rnd.nextInt(320) + (i == 0 ? START_X : 0) + (i == n - 1 ? 400 : 0);
+            x += (helicopter ? 400 + rnd.nextInt(240) : 640 + rnd.nextInt(320)) + (i == 0 ? START_X : 0) + (i == n - 1 ? (helicopter ? 300 : 400) : 0);
         }
         length = x;
         runwayX = length - 330f;
         padX = length - 200f;
         goal = helicopter ? padX - PX : length - 300f;
         y = helicopter ? PAD_TOP - 8f : GY - 8f;
+        rnd.setSeed(seed ^ 0x5DEECE66DL);   // the layout is the same after every restart
+    }
+
+    float approachX() {
+        return runwayX - APPROACH;
+    }
+
+    float touchX() {
+        return runwayX + TOUCH_OFF;
+    }
+
+    /** The altitude of the glide path at a world x. */
+    float pathY(float wx) {
+        float u = clamp((wx - approachX()) / (touchX() - approachX()), 0f, 1f);
+        return PATH_Y0 + (GY - 8f - PATH_Y0) * u;
+    }
+
+    boolean soft() {
+        return helicopter && crashes >= SOFT_AFTER;
+    }
+
+    /** Gate gap widening after crashes (the helicopter). */
+    float widen() {
+        return crashes >= SOFT_AFTER ? 1.45f : crashes >= WIDEN_AFTER ? 1.2f : 1f;
+    }
+
+    /** Full height of the gate gap at a difficulty 0..1 for the current crash count. */
+    float gapFor(float d) {
+        float base = d < 0.12f ? GAP_START + 6f : GAP_START + (GAP_END - GAP_START) * clamp((d - 0.12f) / 0.88f, 0f, 1f);
+        return base * widen();
+    }
+
+    boolean landingPhase() {
+        return phase == LANDING || phase == AROUND;
+    }
+
+    /** The tower speaks a short word in Portuguese, then English and Spanish. */
+    private void tower(String pt, String en, String es) {
+        talk(0, "TORRE: " + pt + "!");
+        say("en", en);
+        say("es", es);
     }
 
     @Override
@@ -182,6 +259,7 @@ final class FlightStage extends Stage {
         holdFlap = 0f;
         auto = false;
         if (phase == CRUISE) flap(1f);
+        else if (phase == LANDING && !helicopter) lift();
     }
 
     @Override
@@ -219,9 +297,16 @@ final class FlightStage extends Stage {
         return phase == CRUISE;
     }
 
+    /** One gentle tap while landing: it slows the sink or lifts a little. */
+    void lift() {
+        vy = Math.max(-LAND_KICK, vy - 16f);   // slows the sink, so one tap near the ground is a soft flare
+        flaps++;
+        sound(Game.S_JUMP);
+    }
+
     /** The arrows show at the start and whenever the child does nothing. */
     boolean showArrows() {
-        return phase <= CRUISE && !touching && (time < 7f || idleTime > 2.5f);
+        return (phase <= CRUISE || phase == PREPARE) && !touching && (time < 7f || idleTime > 2.5f);
     }
 
     float difficulty() {
@@ -257,6 +342,12 @@ final class FlightStage extends Stage {
     /** Where a good player aims: the next coin inside the corridor, or the corridor centre. */
     float guideY() {
         float wx = worldX();
+        if (landingPhase()) return pathY(wx + 10f);
+        if (helicopter) {
+            for (Slot s : slots) {
+                if (s.gx + 34f > wx) return s.cy;
+            }
+        }
         Obj best = null;
         for (Obj o : objs) {
             if (o.kind == K_COIN && !o.taken && o.x > wx + 8 && o.x < wx + 70 && (best == null || o.x < best.x)) best = o;
@@ -266,7 +357,7 @@ final class FlightStage extends Stage {
     }
 
     boolean onGround() {
-        return phase == GROUND || phase == ROLLOUT;
+        return phase == GROUND || phase == ROLLOUT || phase == PREPARE;
     }
 
     // ---- rules ----
@@ -274,20 +365,22 @@ final class FlightStage extends Stage {
     @Override
     void tick(float dt) {
         idleTime = touching ? 0f : idleTime + dt;
-        auto = phase == CRUISE && idleTime > AUTO_AFTER;
+        auto = phase == CRUISE && idleTime > AUTO_AFTER && (!helicopter || soft());
         autoCool = Math.max(0f, autoCool - dt);
         bumpCool = Math.max(0f, bumpCool - dt);
         phaseT += dt;
         float oldY = y;
         stepFlight(dt);
-        if (dt > 0) vy = phase == GROUND || phase == ROLLOUT ? 0f : (phase == CRUISE ? vy : (y - oldY) / dt);
+        boolean ownVy = phase == CRUISE || phase == CRASH || (phase == LANDING && !helicopter) || phase == AROUND;
+        if (dt > 0 && !ownVy) vy = phase == GROUND || phase == ROLLOUT || phase == PREPARE ? 0f : (y - oldY) / dt;
         dist += speed * f * dt;
         blink = Math.max(0f, blink - dt);
         invincible = Math.max(0f, invincible - dt);
         wobble = Math.max(0f, wobble - dt);
         labelT = Math.max(0f, labelT - dt);
+        landMsgT = Math.max(0f, landMsgT - dt);
         stormCool -= dt;
-        while (nextSlot < worldX() + viewW + 90f && nextSlot < length - 620f) spawnSlot();
+        while (nextSlot < worldX() + viewW + 90f && nextSlot < spawnCap() && phase < LANDING) spawnSlot();
         for (Obj o : objs) moveObj(o, dt);
         for (int i = objs.size() - 1; i >= 0; i--) {
             if (objs.get(i).x < dist - 70f) objs.remove(i);
@@ -297,8 +390,33 @@ final class FlightStage extends Stage {
             p.age += dt;
             if (p.age > 0.6f) pops.remove(i);
         }
-        if (phase >= CLIMB && phase <= LANDING) collide();
-        zones();
+        for (int i = puffs.size() - 1; i >= 0; i--) {
+            Puff p = puffs.get(i);
+            p.age += dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            if (p.age > 1.4f) puffs.remove(i);
+        }
+        if (phase == CLIMB || phase == CRUISE) collide();
+        if (phase != CRASH && phase != PREPARE) zones();
+        if (phase == CRUISE) cloudHint();
+    }
+
+    /** The last world x where gates, obstacles or slots may start. */
+    private float spawnCap() {
+        return helicopter ? length - 520f : approachX() - 140f;
+    }
+
+    private void cloudHint() {
+        if (cloudTold || helicopter) return;
+        float wx = worldX();
+        for (Obj o : objs) {
+            if (o.kind == K_STORM && o.x > wx + 20f && o.x < wx + viewW - 30f) {
+                cloudTold = true;
+                tower("NUVEM", "CLOUD", "NUBE");
+                return;
+            }
+        }
     }
 
     private void stepFlight(float dt) {
@@ -316,6 +434,15 @@ final class FlightStage extends Stage {
                     if (game.trio()) talk(2, "UHUUU!");
                 }
                 break;
+            case PREPARE:
+                f = 0f;
+                if (phaseT >= PREPARE_T) {
+                    setPhase(CLIMB);
+                    sound(Game.S_GO);
+                } else if ((int) (phaseT * 2f) != (int) ((phaseT - dt) * 2f)) {
+                    sound(Game.S_BEEP);
+                }
+                break;
             case CLIMB:
                 f = helicopter ? Math.min(1f, phaseT / 3f) : 1f;
                 y -= (helicopter ? 40f : 36f) * dt;
@@ -329,14 +456,21 @@ final class FlightStage extends Stage {
                 f = helicopter ? Math.max(f, Math.min(1f, phaseT / 3f + 0.3f)) : 1f;
                 if (auto) f *= AUTO_PACE;
                 steer(dt);
-                if (worldX() >= length - (helicopter ? 480f : 700f)) {
+                if (phase == CRUISE && worldX() >= (helicopter ? length - 480f : approachX())) {
                     landX0 = worldX();
                     landY0 = y;
                     setPhase(LANDING);
+                    if (!helicopter) startApproach(true);
                 }
                 break;
             case LANDING:
                 landing(dt);
+                break;
+            case AROUND:
+                goAround(dt);
+                break;
+            case CRASH:
+                crashing(dt);
                 break;
             default:
                 rollout(dt);
@@ -364,10 +498,14 @@ final class FlightStage extends Stage {
         if (y < YMIN) {
             y = YMIN;
             vy = Math.max(vy, 18f);
-            bump();
+            if (!helicopter) bump();
         }
         if (y > YMAX) {
             y = YMAX;
+            if (helicopter && !soft()) {
+                crash();
+                return;
+            }
             vy = -22f;
             bump();
         }
@@ -384,6 +522,92 @@ final class FlightStage extends Stage {
         addCoins(-1);
     }
 
+    // ---- helicopter crash and restart ----
+
+    private void crash() {
+        crashes++;
+        crashX = worldX();
+        crashY = y;
+        vy = 0f;
+        f = 0f;
+        touching = false;
+        setPhase(CRASH);
+        sound(Game.S_CRASH);
+        if (crashes == WIDEN_AFTER) {
+            talk(0, "VAMOS DE NOVO, A PASSAGEM FICOU MAIS LARGA!");
+        } else if (crashes == SOFT_AFTER) {
+            talk(0, "A TORRE VAI AJUDAR, " + game.who().call + "!");
+        } else {
+            talk(0, crashes % 2 == 1 ? "PUF! NINGUÉM SE MACHUCOU!" : "UI! VAMOS DE NOVO!");
+        }
+    }
+
+    private void crashing(float dt) {
+        f = 0f;
+        float ground = GY - 8f;
+        if (y < ground) {
+            vy += 150f * dt;
+            y = Math.min(ground, y + vy * dt);
+            if (y >= ground) puff();
+        } else if (phaseT % 0.25f < dt) {
+            puff();
+        }
+        if (phaseT >= CRASH_T) restart();
+    }
+
+    private void puff() {
+        for (int i = 0; i < 3; i++) {
+            Puff p = new Puff();
+            p.x = worldX() + (rnd.nextFloat() - 0.5f) * 12f;
+            p.y = y - 4f;
+            p.vx = (rnd.nextFloat() - 0.5f) * 14f;
+            p.vy = -10f - rnd.nextFloat() * 12f;
+            p.r = 4f + rnd.nextFloat() * 4f;
+            puffs.add(p);
+        }
+    }
+
+    /** Back to the very beginning of the helicopter screen: the same course, wider gates after some crashes. */
+    private void restart() {
+        dist = 0f;
+        y = PAD_TOP - 8f;
+        vy = 0f;
+        f = 0f;
+        ramp = 0f;
+        objs.clear();
+        slots.clear();
+        pops.clear();
+        nextSlot = START_X + 40f;
+        zoneIdx = -1;
+        stormCool = 0f;
+        blink = invincible = wobble = 0f;
+        idleTime = 0f;
+        holdFlap = 0f;
+        touching = false;
+        rnd.setSeed(seed ^ 0x5DEECE66DL);
+        setPhase(PREPARE);
+    }
+
+    // ---- plane landing ----
+
+    private void startApproach(boolean first) {
+        // the approach is free of obstacles
+        for (int i = objs.size() - 1; i >= 0; i--) {
+            Obj o = objs.get(i);
+            if (o.kind < K_COW && o.x > approachX() - 80f) objs.remove(i);
+        }
+        y = pathY(approachX()) - (first ? 0f : 0f);
+        if (first) y = Math.min(y, landY0);
+        vy = 0f;
+        f = 1f;
+        holdFlap = 0f;
+        if (first) {
+            tower("PISTA", "RUNWAY", "PISTA");
+        } else {
+            talk(0, "TORRE: DE NOVO, VOCÊ CONSEGUE!");
+        }
+    }
+
     private void landing(float dt) {
         float wx = worldX();
         if (helicopter) {
@@ -393,18 +617,83 @@ final class FlightStage extends Stage {
                 f = 0f;
                 setPhase(ROLLOUT);
             }
-        } else {
-            float touchX = runwayX + 40f;
-            float u = clamp((wx - landX0) / (touchX - landX0), 0f, 1f);
-            float yT = landY0 + (GY - 8f - landY0) * u;
-            y += (yT - y) * Math.min(1f, 6f * dt);
-            f = 1f;
-            if (u >= 1f) {
-                y = GY - 8f;
+            return;
+        }
+        f = 1f;
+        if (phaseT > 2.6f && phaseT - dt <= 2.6f && goArounds == 0) tower("POUSO", "LANDING", "ATERRIZAJE");
+        if (touching) {
+            holdFlap += dt;
+            if (holdFlap >= LAND_HOLD) {
+                holdFlap = 0f;
+                lift();
+            }
+        }
+        vy = Math.min(LAND_FALL, vy + LAND_G * dt);
+        y += vy * dt;
+        if (goArounds >= HELP_AROUNDS) {
+            // the tower helps: the plane is pulled to the glide path
+            float p = pathY(wx);
+            y += (p - y) * Math.min(1f, 2.5f * dt);
+            vy = Math.min(vy, 9f);
+        }
+        if (y < YMIN) {
+            y = YMIN;
+            vy = Math.max(vy, 10f);
+        }
+        float ground = GY - 8f;
+        boolean onRunway = wx >= runwayX - 4f && wx <= runwayX + RUNWAY_LEN - 10f;
+        if (y >= ground) {
+            y = ground;
+            float limit = TOUCH_VY + TOUCH_EXTRA * Math.min(goArounds, HELP_AROUNDS);
+            if (!onRunway) {
+                bounce(wx < runwayX ? "CURTO" : "LONGE", "PISTA DE POUSO!");
+            } else if (vy > limit) {
+                bounce("FORTE", "DEVAGAR!");
+            } else {
+                goodLanding = vy < 9f;
                 setPhase(ROLLOUT);
+                roll = 0f;
                 sound(Game.S_STOMP);
                 touchdown();
+                int gain = goodLanding ? 3 : 1;
+                addCoins(gain);
+                landMsg = goodLanding ? "POUSO PERFEITO!" : "POUSOU!";
+                landMsgT = 2f;
+                talk(0, "TORRE: FREIA! SEGURA A TELA!");
             }
+        } else if (wx >= runwayX + RUNWAY_LEN - 60f || (wx >= runwayX + 70f && y < pathY(wx) - 34f)) {
+            goAroundNow("ALTO", "ARREMETE!");
+        }
+    }
+
+    private void bounce(String why, String line) {
+        sound(Game.S_BOING);
+        addCoins(-1);
+        hits++;
+        wobble = 1f;
+        goAroundNow(why, line);
+    }
+
+    private void goAroundNow(String why, String line) {
+        goArounds++;
+        landMsg = "OUTRA VOLTA!";
+        landMsgT = 2f;
+        goAroundT = 0f;
+        setPhase(AROUND);
+        vy = -30f;
+        sound(Game.S_WHOOSH);
+        talk(0, "TORRE: " + line);
+    }
+
+    private void goAround(float dt) {
+        f = 1f;
+        vy = Math.max(-34f, vy - 20f * dt);
+        y = Math.max(YMIN + 8f, y + vy * dt);
+        if (phaseT >= 2.2f) {
+            // the circuit: back to the start of the approach
+            dist = approachX() - PX;
+            setPhase(LANDING);
+            startApproach(false);
         }
     }
 
@@ -421,9 +710,27 @@ final class FlightStage extends Stage {
             }
             if (landed) holdT += dt;
         } else {
-            f = Math.max(0f, f - 0.4f * dt);
+            boolean brake = touching;
+            if (brake) brakeUsed = true;
+            f = Math.max(0f, f - (brake ? ROLL_BRAKE : ROLL_FRICTION) * dt);
             y = GY - 8f;
-            if (f <= 0f) holdT += dt;
+            if (worldX() > runwayX + RUNWAY_LEN - 10f && f > 0.2f) {
+                // off the end of the runway: a soft stop on the grass
+                f = 0f;
+                sound(Game.S_BUMP);
+                addCoins(-1);
+                landMsg = "UFA!";
+                landMsgT = 2f;
+                brakeUsed = false;
+            }
+            if (f <= 0f) {
+                if (holdT == 0f && brakeUsed && worldX() < runwayX + RUNWAY_LEN - 40f) {
+                    addCoins(2);
+                    landMsg = "FREIOU!";
+                    landMsgT = 2f;
+                }
+                holdT += dt;
+            }
         }
         if (holdT > 0.8f) finish();
     }
@@ -437,7 +744,7 @@ final class FlightStage extends Stage {
     private void zones() {
         float wx = worldX();
         int idx = zoneIndexAt(wx);
-        if (idx != zoneIdx && wx >= Math.max(zoneStart[idx], 230f) && phase >= CLIMB) {
+        if (idx != zoneIdx && wx >= Math.max(zoneStart[idx], 230f) && phase >= CLIMB && phase <= CRUISE) {
             zoneIdx = idx;
             int k = zoneKind[idx];
             labelKind = k;
@@ -486,6 +793,11 @@ final class FlightStage extends Stage {
                         talk(1, "UFA!");
                     }
                 }
+            } else if (o.kind == K_RING) {
+                if (Math.abs(o.x - ax) < 3f && Math.abs(o.y - y) < o.hh - 1f) {
+                    ringsGot++;
+                    take(o);
+                }
             } else if (Math.abs(o.x - ax) < ahw + o.hw + 2f && Math.abs(o.y - y) < ahh + o.hh + 3f) {
                 take(o);
             }
@@ -498,7 +810,11 @@ final class FlightStage extends Stage {
         p.x = o.x;
         p.y = o.y;
         pops.add(p);
-        if (o.kind == K_COIN) {
+        if (o.kind == K_RING) {
+            addCoins(2);
+            p.star = true;
+            if (ringsGot == 1) talk(1, "UHUU, UM ANEL!");
+        } else if (o.kind == K_COIN) {
             coinsGot++;
             addCoins(1);
         } else if (o.kind == K_FRUIT) {
@@ -513,6 +829,11 @@ final class FlightStage extends Stage {
 
     private void hurt() {
         if (blink > 0f || invincible > 0f) return;
+        if (helicopter && !soft()) {
+            hits++;
+            crash();
+            return;
+        }
         hits++;
         blink = 1.5f;
         wobble = 1.5f;
@@ -523,6 +844,10 @@ final class FlightStage extends Stage {
     // ---- the pattern generator ----
 
     private void spawnSlot() {
+        if (helicopter) {
+            spawnGate();
+            return;
+        }
         Slot s = new Slot();
         s.x0 = nextSlot;
         s.x1 = s.x0 + 105 + rnd.nextInt(30);
@@ -542,6 +867,47 @@ final class FlightStage extends Stage {
         skyObstacles(s, zone, d);
         pickups(s, d);
         decor(s, zone);
+    }
+
+    /** One gate: a tall building under the gap and a crane or a bridge over it, coins through the middle. */
+    private void spawnGate() {
+        Slot s = new Slot();
+        s.x0 = nextSlot;
+        float d = clamp((s.x0 - START_X) / (spawnCap() - START_X), 0f, 1f);
+        s.x1 = s.x0 + 175f - 35f * d + rnd.nextInt(16);
+        s.gx = s.x0 + 60f;
+        nextSlot = s.x1;
+        float gap = gapFor(d);
+        s.h = gap / 2f;
+        float prev = slots.isEmpty() ? MID : slots.get(slots.size() - 1).cy;
+        float lo = s.h + 16f, hi = GY - 26f - s.h;
+        if (soft()) {
+            s.cy = clamp(MID + (rnd.nextFloat() - 0.5f) * 12f, lo, hi);
+        } else {
+            float step = 14f + 24f * d;
+            s.cy = clamp(prev + (rnd.nextFloat() * 2f - 1f) * step, lo, hi);
+        }
+        slots.add(s);
+        float top = s.cy - s.h, bot = s.cy + s.h;
+        int variant = rnd.nextInt(6);
+        float bw = 13f + rnd.nextInt(6);
+        float bh = GY - bot;
+        Obj b = Obj.make(K_BUILDING, s.gx, GY - bh / 2f, bw, bh / 2f);
+        b.len = bh;
+        b.variant = variant;
+        objs.add(b);
+        boolean bridge = rnd.nextInt(3) == 0;
+        Obj t = bridge ? Obj.make(K_BRIDGE, s.gx, top / 2f, 24f, top / 2f) : Obj.make(K_CRANE, s.gx, top / 2f, 8f, top / 2f);
+        t.len = top;
+        t.variant = rnd.nextInt(4);
+        objs.add(t);
+        for (int i = -1; i <= 1; i++) objs.add(Obj.make(K_COIN, s.gx + i * 24f, s.cy, 4f, 4f));
+        if (rnd.nextInt(4) == 0) {
+            Obj fr = Obj.make(K_FRUIT, s.x0 + 130f, clamp(s.cy + (rnd.nextFloat() - 0.5f) * 20f, YMIN + 8f, YMAX - 8f), 6f, 6f);
+            fr.variant = rnd.nextInt(4);
+            objs.add(fr);
+        }
+        decor(s, zoneAt((s.x0 + s.x1) / 2f));
     }
 
     private void groundObstacles(Slot s, int zone, float d) {
@@ -686,6 +1052,13 @@ final class FlightStage extends Stage {
         float r = rnd.nextFloat();
         float a = s.h - 9f;
         float x0 = s.x0 + 16f;
+        if (slots.size() > 1 && rnd.nextFloat() < 0.4f) {
+            // a ring with a coin in it, inside the free corridor
+            Obj ring = Obj.make(K_RING, x0 + 36f, s.cy + (rnd.nextFloat() * 2f - 1f) * Math.max(0f, s.h - 12f), 4f, 12f);
+            objs.add(ring);
+            objs.add(Obj.make(K_COIN, ring.x, ring.y, 4f, 4f));
+            return;
+        }
         if (r < 0.55f) {
             // arcs that match one flap each: a hop, two small hops, a climb of hops, a glide down
             int shape = rnd.nextInt(4);

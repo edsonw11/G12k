@@ -90,7 +90,7 @@ public final class BottleStageTest {
         int coins = s.game.coins;
         boolean jumped = false;
         for (float t = 0; t < 3; t += DT) {
-            if (!jumped && s.x - r.x < 14) {
+            if (!jumped && s.x - r.x < 8) {
                 s.jump();
                 jumped = true;
             }
@@ -158,7 +158,28 @@ public final class BottleStageTest {
                 }
         k.check(ok, "the jump clears balls, oranges, ducks and the toy car with margin");
         float apex = BottleStage.JUMP_V * BottleStage.JUMP_V / (2 * BottleStage.GRAVITY);
-        k.check(apex >= 45, "the jump is high (" + (int) apex + " px)");
+        float tallest = 2 * BottleStage.KIND_R[BottleStage.DUCK] + 5;
+        k.check(apex >= tallest * 1.2f && apex <= tallest * 1.5f, "a short hop about 1.3x the tallest toy (" + (int) apex + " px)");
+        BottleStage a = quiet(320, 31);
+        a.jump();
+        float air = 0, maxUp = 0, base = a.feet;
+        while (a.air && air < 3) {
+            a.update(DT);
+            air += DT;
+            maxUp = Math.max(maxUp, base - a.feet);
+        }
+        k.check(air > 0.38f && air < 0.52f, "a quick hop: " + air + " s in the air");
+        k.check(a.squash() > 0.5f, "a small squash on landing");
+        BottleStage h = quiet(320, 32);
+        h.touching = true;
+        h.jump();
+        float hMax = 0, hb = h.feet, ha = 0;
+        while (h.air && ha < 3) {
+            h.update(DT);
+            ha += DT;
+            hMax = Math.max(hMax, hb - h.feet);
+        }
+        k.check(hMax > maxUp + 3 && hMax <= tallest * 2.1f && ha < 0.7f, "a held jump is a bit higher but capped (" + (int) hMax + " px, " + ha + " s)");
     }
 
     static void jumpBufferingWorks(StageKit k) {

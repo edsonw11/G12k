@@ -41,7 +41,7 @@ final class Sounds {
         for (MediaPlayer m : music) {
             if (m == null) continue;
             m.setLooping(true);
-            m.setVolume(0.28f, 0.28f);
+            m.setVolume(0.34f, 0.34f);
         }
     }
 

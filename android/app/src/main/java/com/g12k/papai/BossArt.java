@@ -258,11 +258,17 @@ final class BossArt {
     /** The fence and the school gate, with a giant padlock until he is defeated. */
     static void gate(Canvas c, Pix px, int viewW, float ground, boolean broken, float t) {
         float fy = ground - 26;
-        px.rect(c, 0, fy + 4, viewW, 2, Pix.OUTLINE);
-        px.rect(c, 0, fy + 18, viewW, 2, Pix.OUTLINE);
+        boolean hd = c instanceof HdCanvas;
+        if (hd) { // 32 bits: soft rails behind the pointed pickets
+            px.rail(c, 0, fy + 3.5f, viewW, 3, 0xFF3A5E80);
+            px.rail(c, 0, fy + 17.5f, viewW, 3, 0xFF3A5E80);
+        } else {
+            px.rect(c, 0, fy + 4, viewW, 2, Pix.OUTLINE);
+            px.rect(c, 0, fy + 18, viewW, 2, Pix.OUTLINE);
+        }
         for (float x = 3; x < viewW; x += 8) {
             if (Math.abs(x - viewW / 2f) < 24) continue;
-            px.box(c, x, fy, 3, 26, 0xFF4E7FA8);
+            px.picket(c, x, fy, 3, 26, 0xFF4E7FA8);
         }
         float gx = viewW / 2f;
         px.box(c, gx - 26, fy - 8, 4, 34, 0xFF3A5E80);

@@ -162,6 +162,8 @@ final class Renderer {
         Bitmap b = BitmapFactory.decodeResource(res, id, o);
         int hd = res.getIdentifier(res.getResourceEntryName(id) + "_hd", "drawable", res.getResourcePackageName(id));
         if (hd != 0) HdCanvas.TWINS.put(b, BitmapFactory.decodeResource(res, hd, o)); // the 32 bit look
+        int hd4 = res.getIdentifier(res.getResourceEntryName(id) + "_hd4", "drawable", res.getResourcePackageName(id));
+        if (hd4 != 0) HdCanvas.TWINS4.put(b, BitmapFactory.decodeResource(res, hd4, o)); // the same, for sprites blown up more than 2x
         return b;
     }
 
@@ -1064,15 +1066,18 @@ final class Renderer {
         // progress path: home to school
         float x0 = Math.max(g.viewW / 2f - 30, bx + bw + 32), x1 = Math.min(g.viewW / 2f + 70, g.muteRect()[0] - 14);
         if (x1 - x0 < 30) return;
-        rect(c, x0, 9, x1 - x0, 3, OUTLINE);
-        rect(c, x0 + 1, 10, x1 - x0 - 2, 1, WHITE);
-        miniHouse(c, x0 - 9, 4, 0xFFE0504D);
-        miniHouse(c, x1 + 2, 4, 0xFFF5B942);
+        if (c instanceof HdCanvas) {
+            pix.round(c, x0 - 0.5f, 8.5f, x1 - x0 + 1, 4, 2, OUTLINE);
+            pix.round(c, x0 + 0.5f, 9.5f, x1 - x0 - 1, 2, 1, WHITE);
+        } else {
+            rect(c, x0, 9, x1 - x0, 3, OUTLINE);
+            rect(c, x0 + 1, 10, x1 - x0 - 2, 1, WHITE);
+        }
+        pix.miniHouse(c, x0 - 9, 4, 0xFFE0504D);
+        pix.miniHouse(c, x1 + 2, 4, 0xFFF5B942);
         float prog = g.phase == Game.Phase.DRIVE && g.drive != null ? g.courseStart + g.courseSpan * g.drive.progress() : g.runProgress();
         float px = x0 + prog * (x1 - x0);
-        rect(c, px - 3, 6, 6, 8, OUTLINE);
-        rect(c, px - 2, 7, 4, 3, 0xFF7A4A26);
-        rect(c, px - 2, 10, 4, 3, 0xFFDC2830);
+        pix.marker(c, px, 6);
     }
 
     private void miniTruck(Canvas c, float x, float y, boolean on) {
@@ -1122,6 +1127,12 @@ final class Renderer {
 
     /** "QUEM VAI TE LEVAR?": seven cards, one tap picks who takes the boy to school. */
     private void picker(Canvas c, Game g) {
+        p.setAntiAlias(c instanceof HdCanvas);
+        pickerCards(c, g);
+        p.setAntiAlias(false);
+    }
+
+    private void pickerCards(Canvas c, Game g) {
         int w = g.viewW;
         float b = (float) Math.abs(Math.sin(g.time * 2.5f)) * 2;
         font.drawCentered(c, "QUEM VAI TE LEVAR?", w / 2f, 14 - b, 2, 0xFFFFD23A, OUTLINE);
@@ -1139,7 +1150,9 @@ final class Renderer {
             int f = ((int) (g.time * 4 + i)) % 2 == 0 || !hi ? 0 : 1;
             float cx = r[0] + r[2] / 2, bottom = r[1] + r[3] - 14;
             float hop = hi ? -Math.abs((float) Math.sin(g.time * 8)) * 3 : 0;
-            if (i == Game.C_TRIO) { // Beatriz, the boy and Pedro
+            if (c instanceof HdCanvas) { // the 32 bit look: the vector cartoon people, drawn at the card size like the title
+                cardPeople(c, g, i, hi, cx, bottom + hop, r[2]);
+            } else if (i == Game.C_TRIO) { // Beatriz, the boy and Pedro
                 float o = r[2] >= 38 ? 8 : 5;
                 cardSprite(c, comp[Game.C_BIA][f], cx - o, bottom + hop, r[2] - 2, r[2] >= 38 ? 1 : 2);
                 cardSprite(c, comp[Game.C_PEDRO][f], cx + o, bottom + hop, r[2] - 2, r[2] >= 38 ? 1 : 2);
@@ -1148,6 +1161,47 @@ final class Renderer {
                 cardSprite(c, comp[i][f], cx, bottom + hop, r[2] - 2, 1);
             }
             font.drawCentered(c, Companions.get(i).label, cx, r[1] + r[3] - 10, 1, OUTLINE, 0);
+        }
+    }
+
+    /** The base height of the people on a picker card, from the card width (share people on the card). */
+    private static float cardBase(float cardW, int share) {
+        return Math.min(share == 1 ? 71f : 62f, (cardW - 2) / (share == 1 ? 0.46f : 0.8f));
+    }
+
+    /** The 32 bit people of one picker card: vector figures standing on the card, the chosen one walks and hops. */
+    private void cardPeople(Canvas c, Game g, int i, boolean hi, float cx, float feet, float cardW) {
+        float t = g.time;
+        if (i == Game.C_TRIO) { // Beatriz, Pedro and the boy
+            float base = cardBase(cardW, 3), o = cardW * 0.24f;
+            cardFigure(c, Game.C_BIA, cx - o, feet, base, hi, t, 0f);
+            cardFigure(c, Game.C_PEDRO, cx + o, feet, base, hi, t, 1.7f);
+            cardFigure(c, -1, cx, feet + 1, base, hi, t, 3.4f);
+        } else {
+            cardFigure(c, i, cx, feet, cardBase(cardW, 1), hi, t, 0f);
+        }
+    }
+
+    private void cardFigure(Canvas c, int who, float cx, float feet, float base, boolean hi, float t, float beat) {
+        float h = base * FamilyArt.factor(who);
+        FamilyArt.Pose pose = new FamilyArt.Pose();
+        if (hi) {
+            FamilyArt.walk(pose, t, beat);
+            if (Math.sin(t * 8) > 0.3) FamilyArt.hop(pose);
+        }
+        pix.oval(c, cx, feet + 1, h * 0.2f, h * 0.04f, 0x33000000);
+        if (who < 0) {
+            BoyArt.Look lk = new BoyArt.Look();
+            lk.hair = BoyArt.HAIR_COMBED;
+            lk.backpack = true;
+            lk.mouth = hi ? BoyArt.MOUTH_GIGGLE : BoyArt.MOUTH_SMILE;
+            lk.legL = pose.legL;
+            lk.legR = pose.legR;
+            lk.armL = pose.armL;
+            lk.armR = pose.armR;
+            BoyArt.figure(c, pix, cx, feet, h, lk, t);
+        } else {
+            FamilyArt.figure(c, pix, who, cx, feet, h, pose, t);
         }
     }
 
@@ -1192,13 +1246,6 @@ final class Renderer {
         path.close();
         c.drawPath(path, p);
         font.drawCentered(c, text, cx, bottom - th + 5, 1, OUTLINE, 0);
-    }
-
-    private void miniHouse(Canvas c, float x, float y, int color) {
-        rect(c, x, y + 3, 8, 6, OUTLINE);
-        rect(c, x + 1, y + 4, 6, 4, color);
-        rect(c, x + 1, y + 1, 6, 2, OUTLINE);
-        rect(c, x + 3, y, 2, 1, OUTLINE);
     }
 
     /** "FASE 2" and the phase name, big, when the run starts; it slides away at the end. */

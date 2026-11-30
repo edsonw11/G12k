@@ -237,6 +237,133 @@ def boat(kind, frame):
     return _outline(_pad(img))
 
 
+# ------------------------------------------------------------------ the traffic: seven different looks, seen from behind
+# Original cartoon designs, no brands. None of them looks like the player's pickup.
+
+GLASS = (150, 200, 235, 255)
+LIGHT_RED = (255, 60, 60, 255)
+PLATE = (240, 240, 240, 255)
+BODY_COLORS = [((224, 48, 48, 255), (170, 30, 36, 255)), ((61, 123, 224, 255), (38, 80, 170, 255)),
+               ((70, 190, 110, 255), (40, 130, 70, 255))]
+
+
+def _wheels(d, w, h, inset=2, size=(6, 5)):
+    d.rectangle([inset, h - size[1], inset + size[0], h - 1], fill=TIRE)
+    d.rectangle([w - 1 - inset - size[0], h - size[1], w - 1 - inset, h - 1], fill=TIRE)
+
+
+def sedan(i):
+    """A low sedan: long trunk, small cabin, red tail lights on the sides."""
+    body, dark = BODY_COLORS[i]
+    img, d = _canvas(34, 24)
+    _wheels(d, 34, 24, 2, (6, 5))
+    d.rounded_rectangle([8, 1, 25, 11], radius=3, fill=body)  # cabin
+    d.rectangle([10, 3, 23, 9], fill=GLASS)
+    d.rectangle([10, 3, 23, 4], fill=WHITE)
+    d.rounded_rectangle([1, 9, 32, 20], radius=2, fill=body)  # trunk and bumper
+    d.rectangle([2, 17, 31, 19], fill=dark)
+    d.rectangle([3, 12, 8, 14], fill=LIGHT_RED)
+    d.rectangle([25, 12, 30, 14], fill=LIGHT_RED)
+    d.rectangle([13, 14, 20, 16], fill=PLATE)
+    return _outline(_pad(img))
+
+
+def hatch(i):
+    """A tall little hatchback: a big sloped rear window and a round look."""
+    body, dark = BODY_COLORS[(i + 1) % 3]
+    img, d = _canvas(30, 26)
+    _wheels(d, 30, 26, 2, (5, 5))
+    d.rounded_rectangle([3, 1, 26, 21], radius=6, fill=body)
+    d.rectangle([6, 4, 23, 12], fill=GLASS)
+    d.polygon([(6, 12), (23, 12), (21, 4), (8, 4)], fill=(120, 170, 210, 255))
+    d.line([(10, 5), (8, 11)], fill=WHITE)
+    d.rectangle([2, 15, 27, 19], fill=dark)
+    d.rectangle([2, 13, 5, 16], fill=LIGHT_RED)
+    d.rectangle([24, 13, 27, 16], fill=LIGHT_RED)
+    d.rectangle([11, 16, 18, 18], fill=PLATE)
+    return _outline(_pad(img))
+
+
+def van(i):
+    """A boxy delivery van: tall back with two doors, a thin window, a stripe."""
+    body, dark = ((250, 250, 244, 255), (200, 204, 210, 255)) if i == 0 else ((255, 170, 60, 255), (214, 120, 30, 255))
+    img, d = _canvas(36, 34)
+    _wheels(d, 36, 34, 3, (6, 6))
+    d.rounded_rectangle([2, 1, 33, 29], radius=3, fill=body)
+    d.rectangle([4, 3, 31, 9], fill=GLASS)
+    d.rectangle([4, 3, 31, 4], fill=WHITE)
+    d.line([(17, 10), (17, 27)], fill=dark)  # the two back doors
+    d.rectangle([2, 22, 33, 27], fill=dark)
+    d.rectangle([2, 14, 33, 16], fill=BLUE if i == 0 else RED)
+    d.rectangle([3, 18, 6, 21], fill=LIGHT_RED)
+    d.rectangle([29, 18, 32, 21], fill=LIGHT_RED)
+    d.rectangle([14, 23, 21, 25], fill=PLATE)
+    return _outline(_pad(img))
+
+
+def box_truck(i):
+    """A delivery truck: a huge cargo box (green or blue) on a small cab, rolling doors, mudflaps."""
+    body, dark = ((70, 160, 200, 255), (40, 110, 150, 255)) if i == 0 else ((120, 190, 90, 255), (80, 140, 60, 255))
+    img, d = _canvas(42, 40)
+    _wheels(d, 42, 40, 2, (7, 7))
+    d.rectangle([2, 1, 39, 31], fill=body)  # cargo box
+    d.rectangle([2, 1, 39, 3], fill=WHITE)
+    for x in range(6, 38, 5):
+        d.line([(x, 5), (x, 28)], fill=dark)  # rolling door ribs
+    d.rectangle([2, 28, 39, 31], fill=dark)
+    d.rectangle([5, 32, 36, 36], fill=GRAY_D)  # chassis
+    d.rectangle([3, 29, 6, 32], fill=LIGHT_RED)
+    d.rectangle([35, 29, 38, 32], fill=LIGHT_RED)
+    d.rectangle([17, 33, 24, 35], fill=PLATE)
+    return _outline(_pad(img))
+
+
+def taxi():
+    """A yellow taxi with a checker stripe and a lit sign on the roof."""
+    img, d = _canvas(34, 26)
+    _wheels(d, 34, 26, 2, (6, 5))
+    d.rectangle([13, 0, 20, 3], fill=WHITE)  # roof sign
+    d.rectangle([15, 1, 18, 2], fill=ORANGE)
+    d.rounded_rectangle([8, 3, 25, 13], radius=3, fill=YELLOW)
+    d.rectangle([10, 5, 23, 11], fill=GLASS)
+    d.rounded_rectangle([1, 11, 32, 22], radius=2, fill=YELLOW)
+    for x in range(1, 32, 4):  # the checker stripe
+        d.rectangle([x, 15, x + 1, 16], fill=K)
+        d.rectangle([x + 2, 17, x + 3, 18], fill=K)
+    d.rectangle([2, 19, 31, 21], fill=YELLOW_D)
+    d.rectangle([3, 13, 7, 14], fill=LIGHT_RED)
+    d.rectangle([26, 13, 30, 14], fill=LIGHT_RED)
+    d.rectangle([13, 19, 20, 21], fill=PLATE)
+    return _outline(_pad(img))
+
+
+def ice_cream_van():
+    """The ice cream van: pink and cream, a striped awning over a serving window, a giant cone on the roof."""
+    pink, pink_d, cream = (255, 150, 190, 255), (220, 100, 150, 255), (255, 244, 214, 255)
+    img, d = _canvas(38, 44)
+    _wheels(d, 38, 44, 3, (6, 6))
+    d.polygon([(19, 15), (13, 1), (25, 1)], fill=(236, 190, 110, 255))  # the cone on the roof
+    d.ellipse([12, 0, 26, 7], fill=cream)
+    d.ellipse([16, 0, 22, 3], fill=RED)
+    d.rounded_rectangle([2, 12, 35, 38], radius=3, fill=pink)
+    d.rectangle([2, 12, 35, 14], fill=cream)
+    d.rectangle([6, 18, 31, 28], fill=(70, 70, 90, 255))  # the serving window
+    d.rectangle([8, 20, 29, 27], fill=GLASS)
+    for k, x in enumerate(range(6, 31, 5)):  # the awning
+        d.rectangle([x, 16, x + 4, 19], fill=WHITE if k % 2 == 0 else RED)
+    d.rectangle([2, 31, 35, 36], fill=pink_d)
+    d.rectangle([3, 29, 6, 32], fill=LIGHT_RED)
+    d.rectangle([31, 29, 34, 32], fill=LIGHT_RED)
+    d.rectangle([16, 32, 22, 34], fill=PLATE)
+    return _outline(_pad(img))
+
+
+# the sprite names of every traffic look and color: keep in step with Drive.spriteName
+TRAFFIC = ([("tr_sedan_%d" % i, sedan(i)) for i in range(3)] + [("tr_hatch_%d" % i, hatch(i)) for i in range(3)]
+           + [("tr_van_%d" % i, van(i)) for i in range(2)] + [("tr_box_%d" % i, box_truck(i)) for i in range(2)]
+           + [("tr_taxi_0", taxi()), ("tr_ice_0", ice_cream_van())])
+
+
 def build(sprite, pal):
     out = {}
     out["moto_0"] = moto(0)
@@ -249,6 +376,7 @@ def build(sprite, pal):
     out["tractor_rear"] = tractor()
     out["bus_rear"] = bus()
     out["bus_stop"] = bus_stop()
+    out.update(dict(TRAFFIC))
     for kind in range(2):
         for frame in range(2):
             out[f"boat_{kind}{frame}"] = boat(kind, frame)

@@ -10,19 +10,13 @@ final class Bonuses {
     static final int ENGLISH = 7, SPANISH = 8, MEMORY = 9, CAR = 10, MATH = 11, NUMBERS = 12, LETTERS = 13;
     /** Meals shown by the journey, not picked at random: lunch at the school, dinner at home after the last phase. */
     static final int LUNCH = 14, DINNER = 15;
+    /** The day cycle screens, not in any random pool: waking up (the opening and every morning) and going to sleep (every night, the finale). */
+    static final int WAKE = 16, SLEEP = 17;
 
-    /** Daily routine screens (shown at the start, before leaving home). */
+    /** Morning routine screens at home (one at the start of phases 2 to 5: breakfast first, then the others in turn). */
     static final int[] ROUTINE = {TEETH, BED, SHOWER, HAIR, DRESS, MEAL, PETS};
-    /** Learning screens in the middle of the journey. */
-    static final int[] LANGUAGE = {ENGLISH, SPANISH};
-    /** Puzzles in the middle of the journey that give a power. */
-    static final int[] POWER = {MEMORY, CAR};
-    /** Everything shown in the middle of the journey. */
-    static final int[] MIDDLE = {ENGLISH, SPANISH, MEMORY, CAR};
-    /** The numbers stop: the math screen. */
-    static final int[] COUNTING = {MATH, NUMBERS};
-    /** The words stop after the crossing: letters and their sounds, English, Spanish. */
-    static final int[] READING = {LETTERS, ENGLISH, SPANISH};
+    /** Screens of the school after arriving (the school is where you learn: one per phase, then lunch). */
+    static final int[] SCHOOL = {LETTERS, ENGLISH, SPANISH, MATH, NUMBERS, MEMORY, CAR};
 
     private Bonuses() {
     }
@@ -36,6 +30,8 @@ final class Bonuses {
             case MEAL: return new MealBonus(g, seed, MealBonus.BREAKFAST);
             case LUNCH: return new MealBonus(g, seed, MealBonus.LUNCH);
             case DINNER: return new MealBonus(g, seed, MealBonus.DINNER);
+            case WAKE: return new WakeBonus(g, seed);
+            case SLEEP: return new SleepBonus(g, seed);
             case PETS: return new FeedPetsBonus(g, seed);
             case ENGLISH: return new LanguageBonus(g, seed, "en");
             case SPANISH: return new LanguageBonus(g, seed, "es");

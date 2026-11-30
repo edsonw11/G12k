@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The 32 bit sprites are loaded by name (Renderer.load): keep them in the release build. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/*_hd" />
+<!-- The 32 bit sprites are loaded by name (Renderer.load): keep both twins (2x and 4x) in the release build, or the shrinker drops the 4x ones. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@drawable/*_hd,@drawable/*_hd4" />

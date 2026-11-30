@@ -1,6 +1,6 @@
 # Writing a bonus screen
 
-A bonus screen is a short mini game between parts of the journey. The player is a 4 to 5 year old boy who **cannot read**.
+A bonus screen is a short mini game between phases of the journey (never in the middle of a run). The player is a 4 to 5 year old boy who **cannot read**.
 Every bonus is 3 new files and nothing else:
 
 | File | What |
@@ -11,6 +11,27 @@ Every bonus is 3 new files and nothing else:
 
 **Never edit any other file.** Other people are editing other bonuses at the same time. The registration in
 `Bonuses.java` / `BonusViews.java` is done afterwards by the lead.
+
+## Where it shows
+
+`BonusFlow.java` decides when, following the day, never in the middle of a phase:
+
+- `Bonuses.WAKE` (ACORDAR): the story opening before the picker, and every morning after DORMIR.
+- `Bonuses.SCHOOL` (letters, English, Spanish, math, numbers, memory, car puzzle): one right after arriving at the school
+  ("NA ESCOLA!"), then `LUNCH`.
+- `Bonuses.ROUTINE` (teeth, shower, hair, dress, bed, pets, breakfast): one at the start of phases 2 to 5 (breakfast in
+  phase 2, then the others in turn, never the one of the last morning).
+- `Bonuses.SLEEP` (DORMIR, "BOA NOITE!"): between phases, and the finale after `DINNER` at the end of the last phase.
+
+`WAKE`, `SLEEP`, `LUNCH` and `DINNER` are in no random pool. Add your kind to the pool that fits it; the kinds never shown
+come first, so every kind shows over two full games. The dev menu (BÔNUS page) opens each kind directly.
+
+## Not in the flow (kept for the bonus module)
+
+None right now: every bonus is used by the flow above. If one stops fitting the day, take it out of its pool in
+`Bonuses.java` but never delete it: keep its classes, view, art and test, keep it in the dev menu and list it here. The
+bonuses stay self contained (only the `Bonus` contract, no new dependency on `Game` internals) because they will move to
+a reusable bonus screens module.
 
 ## Read first
 

@@ -12,6 +12,7 @@ final class BoyArt {
     static final int RED = 0xFFDC2830, RED_SH = 0xFFA0182A, BLUE = 0xFF2A3FA8, NAVY = 0xFF1D1D29, NAVY_HI = 0xFF3A3A55;
     static final int SHOE = 0xFF3D7BE0, CHEEK = 0xFFF59AA0, MOUTH_C = 0xFF6A1F2B, TONGUE = 0xFFF08A96, EYE = 0xFF2B1D1A;
     static final int WHITE = 0xFFFFFFFF, STAR = 0xFFFFD84A;
+    static final int PACK = 0xFF35B15A, PACK_SH = 0xFF248040, PACK_STRAP = 0xFF1F6B36, PACK_POCKET = 0xFF5CCB7C;
 
     static final int HAIR_MESSY = 0, HAIR_COMBED = 1, HAIR_CAP = 2, HAIR_CAP_MESSY = 3; // CAP: only the hair cap (the screen draws the tufts); CAP_MESSY has messy locks over the forehead
     static final int MOUTH_SMILE = 0, MOUTH_OPEN = 1, MOUTH_GIGGLE = 2, MOUTH_YAWN = 3, MOUTH_SLEEP = 4, MOUTH_NONE = 5, MOUTH_OH = 6;
@@ -28,6 +29,7 @@ final class BoyArt {
     /** How the boy looks right now. Angles are in radians: 0 arm or leg down, bigger raises it outward and up. */
     static final class Look {
         int hair = HAIR_MESSY, mouth = MOUTH_SMILE, eyes = EYES_AUTO, outfit = OUT_JERSEY, pajama;
+        boolean backpack;         // the school backpack: on for walking and school scenes, off for the home routine screens
         float lookX, lookY;       // where the eyes look, -1..1
         float armL, armR, legL, legR;
         float[] reachL, reachR;   // an arm that reaches a point {x, y} (it stretches a little, cartoon style)
@@ -35,8 +37,14 @@ final class BoyArt {
 
     // ------------------------------------------------------------------------------------------------ small helpers
 
+    /** The boy's own blink (slot 9). */
     static boolean blinking(float time) {
-        return time % 3.4f > 3.26f;
+        return blinking(time, -1);
+    }
+
+    /** Each person blinks on their own beat: who is a Game.C_* value, or -1 for the boy. Each blink lasts 0.12 s, never together with another person's (see Blink). */
+    static boolean blinking(float time, int who) {
+        return Blink.closed(time, who);
     }
 
     /** A limb: a thick line with round ends and a dark outline. */
@@ -269,7 +277,12 @@ final class BoyArt {
         // torso
         float ty = feetY - 65 * u, tw = 28 * u, th = 30 * u;
         px.circle(c, cx, ty, 6 * u, SKIN); // neck
+        boolean pack = lk.backpack && lk.outfit == OUT_JERSEY;
+        if (pack) backpack(c, px, cx, ty, tw, th, u);
         torso(c, px, cx - tw / 2, ty, tw, th, u, lk.outfit, pc, ps);
+        if (pack) { // the two straps over the shoulders, thin so the jersey stripe stays readable
+            for (int k = -1; k <= 1; k += 2) px.rect(c, cx + k * 9f * u - 1.5f * u, ty + 1f * u, 3 * u, 17 * u, PACK_STRAP);
+        }
         // arms
         for (int s = -1; s <= 1; s += 2) {
             float sx = cx + s * 14.5f * u, syy = feetY - 60 * u;
@@ -294,6 +307,15 @@ final class BoyArt {
             }
         }
         head(c, px, cx, headY, r, lk, time);
+    }
+
+    /** The school backpack behind the torso: it peeks out on both sides and above the shoulders, with a pocket and a handle. */
+    private static void backpack(Canvas c, Pix px, float cx, float ty, float tw, float th, float u) {
+        float x = cx - tw / 2 - 4.5f * u, w = tw + 9 * u, y = ty - 2 * u;
+        px.roundBox(c, x, y, w, th - 1 * u, 6 * u, PACK_SH);
+        px.round(c, x, y, w * 0.8f, th - 1 * u, 6 * u, PACK);
+        px.roundBox(c, x + 1 * u, y + th * 0.55f, 5 * u, 9 * u, 2 * u, PACK_POCKET);
+        px.rect(c, cx - 3 * u, y - 2.5f * u, 6 * u, 2.5f * u, PACK_STRAP);
     }
 
     private static void torso(Canvas c, Pix px, float x, float y, float w, float h, float u, int outfit, int pc, int ps) {

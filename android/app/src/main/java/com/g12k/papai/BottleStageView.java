@@ -140,8 +140,10 @@ final class BottleStageView implements StageView {
         if (s.phase == BottleStage.GIVE) bx = Math.min(bx, s.boyX - 14 - b.getWidth());
         boolean visible = s.blink <= 0 || ((int) (s.blink * 12)) % 2 == 0;
         if (visible) {
+            BottleStageArt.squashBegin(c, s.x, s.feet, s.squash());
             if (s.face < 0 && !s.climbing) px.spriteFlipped(c, b, bx, by, 1);
             else px.sprite(c, b, bx, by, 1);
+            BottleStageArt.squashEnd(c);
         }
         if (s.dizzy > 0 || s.blink > 0.9f) BottleArt.dizzy(c, px, s.x, by - 2, s.time);
         if (s.pillowTime > 0) {

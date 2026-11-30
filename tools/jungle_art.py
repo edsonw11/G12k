@@ -262,15 +262,67 @@ def crocodile():
     return _outline(img)
 
 
+def lion(frame):
+    """A friendly lion walking by: big round mane, a smile, a tail with a tuft. Two frames swap the legs."""
+    img, d = _canvas(48, 36)
+    fur, mane, belly = (240, 186, 80, 255), (170, 98, 38, 255), (255, 224, 160, 255)
+    a, b = (8, 12) if frame == 0 else (10, 10)
+    for x in (a, a + 5, 26 + b - 12, 31 + b - 12):  # four legs, the two sets swap
+        d.rectangle([x, 24, x + 3, 33], fill=fur)
+        d.rectangle([x, 32, x + 3, 34], fill=belly)
+    d.ellipse([4, 12, 32, 28], fill=fur)  # body
+    d.line([(5, 17), (1, 22), (2, 28)], fill=fur, width=2)  # tail
+    d.rectangle([0, 27, 3, 30], fill=mane)  # tuft
+    d.ellipse([24, 3, 47, 27], fill=mane)  # mane
+    d.ellipse([29, 9, 44, 25], fill=fur)  # face
+    d.ellipse([34, 17, 43, 24], fill=belly)  # muzzle
+    d.ellipse([30, 5, 34, 9], fill=mane)  # ears
+    d.ellipse([40, 5, 44, 9], fill=mane)
+    _eye(d, 33, 13, True)
+    _eye(d, 39, 13, True)
+    d.rectangle([37, 18, 39, 19], fill=(80, 40, 40, 255))  # nose
+    d.line([(35, 21), (41, 21)], fill=K)  # smile
+    return _outline(img)
+
+
+def log():
+    """A fallen log lying across the road: brown trunk, ring ends, a little moss. Jump over it."""
+    img, d = _canvas(56, 20)
+    d.rounded_rectangle([4, 4, 52, 17], radius=5, fill=BARK1)
+    d.rectangle([6, 13, 50, 16], fill=BARK0)
+    d.line([(8, 7), (46, 7)], fill=BARK2)
+    d.line([(14, 10), (40, 10)], fill=BARK0)
+    d.ellipse([0, 3, 12, 18], fill=BARK2)  # the cut end with rings
+    d.ellipse([3, 6, 9, 15], fill=(214, 168, 104, 255))
+    d.ellipse([5, 9, 7, 12], fill=BARK1)
+    d.ellipse([44, 3, 56, 18], fill=BARK0)
+    d.rectangle([20, 3, 30, 5], fill=G2)  # moss
+    d.rectangle([34, 3, 38, 4], fill=G3)
+    return _outline(img)
+
+
+def banana():
+    """A thrown banana: yellow curve with a brown tip."""
+    img, d = _canvas(16, 14)
+    y, yd = (255, 226, 70, 255), (214, 170, 30, 255)
+    d.arc([1, -6, 15, 12], 20, 160, fill=y, width=5)
+    d.arc([1, -3, 15, 12], 30, 150, fill=yd, width=2)
+    d.rectangle([1, 6, 3, 8], fill=BARK1)
+    d.rectangle([12, 7, 14, 9], fill=BARK1)
+    return _outline(img)
+
+
 def build(sprite, pal):
     """sprite and pal are gen_assets' char map helper and palette; this module draws with its own primitives."""
     out = {
         "jt_tree": tree(), "jt_palm": palm(), "jt_fern": fern(), "jt_vine": vine(), "jt_fall": waterfall(),
         "jt_mush_0": mushroom(0), "jt_mush_1": mushroom(1),
         "jt_jaguar": jaguar(), "jt_giraffe": giraffe(), "jt_zebra": zebra(), "jt_croc": crocodile(),
+        "jt_log": log(), "jt_banana": banana(),
     }
     for f in (0, 1):
         out["jt_monkey_%d" % f] = monkey(f)
         out["jt_toucan_%d" % f] = toucan(f)
         out["jt_elephant_%d" % f] = elephant(f)
+        out["jt_lion_%d" % f] = lion(f)
     return out

@@ -31,6 +31,11 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (game.dev) prefs.edit().putInt(KEY_BEST, Chapter.COUNT).apply(); // every phase open in the -dev build
         game.bestChapter = Math.max(1, Math.min(Chapter.COUNT, prefs.getInt(KEY_BEST, 1)));
         game.chapterNo = Math.max(1, Math.min(game.bestChapter, prefs.getInt(KEY_CHAPTER, 1)));
+        if (game.dev && getIntent() != null) { // automated checks: adb shell am start -n ... --ei bits 32 --es screen bonus:3
+            int bits = getIntent().getIntExtra("bits", 0);
+            if (bits == 16 || bits == 32) game.hd = bits == 32;
+            DevLaunch.apply(game, getIntent().getStringExtra("screen"));
+        }
         sounds = new Sounds(this);
         sounds.setMuted(game.muted);
         view = new GameView(this, game, sounds, this);

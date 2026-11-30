@@ -7,6 +7,16 @@ final class BottleStageArt {
     private BottleStageArt() {
     }
 
+    /** Starts the landing squash around the feet (k 0..1); pair it with squashEnd. */
+    static void squashBegin(Canvas c, float cx, float feet, float k) {
+        c.save();
+        c.scale(1 + 0.18f * k, 1 - 0.2f * k, cx, feet);
+    }
+
+    static void squashEnd(Canvas c) {
+        c.restore();
+    }
+
     /** The big round button: a blue JUMP button (up arrow and PULAR) or, at a ladder, a green climb button (SUBIR). */
     static void jumpButton(Canvas c, Pix px, float cx, float cy, float r, float t, boolean climb, boolean glow) {
         float pulse = glow ? (float) Math.sin(t * 14) * 1.5f : 0;

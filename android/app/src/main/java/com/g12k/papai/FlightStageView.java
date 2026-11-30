@@ -17,6 +17,7 @@ final class FlightStageView implements StageView {
         ground(c, px, f, w);
         airport(c, px, f, w, t);
         objects(c, px, f, w, t);
+        guide(c, px, f, w);
         aircraft(c, px, f, t);
         for (FlightStage.Pop p : f.pops) {
             float sx = p.x - f.dist;
@@ -29,9 +30,11 @@ final class FlightStageView implements StageView {
                 break;
             }
         }
+        smoke(c, px, f);
         label(c, px, f, w);
         hud(c, px, f, w);
         arrows(c, px, f, w);
+        messages(c, px, f, w);
     }
 
     private void sky(Canvas c, Pix px, FlightStage f, int w) {
@@ -185,7 +188,8 @@ final class FlightStageView implements StageView {
             return;
         }
         runway(c, px, -400f - f.dist, 650f - f.dist, w);
-        runway(c, px, f.runwayX - f.dist, f.runwayX + 700f - f.dist, w);
+        runway(c, px, f.runwayX - f.dist, f.runwayX + FlightStage.RUNWAY_LEN - f.dist, w);
+        threshold(c, px, f.runwayX - f.dist, w);
     }
 
     private void runway(Canvas c, Pix px, float x0, float x1, int w) {
@@ -200,6 +204,14 @@ final class FlightStageView implements StageView {
         for (float x = x0; x < x1; x += 40) {
             if (x > -10 && x < w) px.rect(c, x, gy + 11, 2, 2, 0xFFFFE04A);
         }
+    }
+
+    /** The numbers and bars at the start of the runway. */
+    private void threshold(Canvas c, Pix px, float x, int w) {
+        if (x < -60 || x > w + 20) return;
+        float gy = FlightStage.GY;
+        for (int i = 0; i < 4; i++) px.rect(c, x + 4 + i * 4, gy + 1, 2, 8, 0xFFFFFFFF);
+        for (int i = 0; i < 5; i++) px.rect(c, x - 14 + (i % 2) * 4, gy - 2 + i * 3, 3, 2, 0xFFFFE04A);
     }
 
     private void pad(Canvas c, Pix px, float cx, int w, float t) {
@@ -268,6 +280,15 @@ final class FlightStageView implements StageView {
             case FlightStage.K_STORM:
                 FlightArt.storm(c, px, o, sx);
                 break;
+            case FlightStage.K_CRANE:
+                crane(c, px, sx, o.len, t);
+                break;
+            case FlightStage.K_BRIDGE:
+                bridge(c, px, sx, o.len, o.hw);
+                break;
+            case FlightStage.K_RING:
+                ring(c, px, sx, o.y, o.hh, t);
+                break;
             case FlightStage.K_COIN:
                 px.sprite(c, px.coin, sx - px.coin.getWidth() / 2f, o.y - px.coin.getHeight() / 2f, 1);
                 break;
@@ -291,10 +312,95 @@ final class FlightStageView implements StageView {
         }
     }
 
+    /** A crane hanging a load: a lattice mast from the top, a cable, a hook and a container. */
+    private void crane(Canvas c, Pix px, float x, float len, float t) {
+        float bottom = len;
+        float sway = (float) Math.sin(t * 2f) * 1.5f;
+        px.rect(c, x - 14, 0, 28, 5, Pix.OUTLINE);
+        px.rect(c, x - 13, 0, 26, 4, 0xFFF5C542);
+        px.rect(c, x - 3, 0, 6, bottom - 14, Pix.OUTLINE);
+        px.rect(c, x - 2, 0, 4, bottom - 15, 0xFFF5C542);
+        for (float y = 4; y < bottom - 18; y += 6) px.line(c, x - 2, y, x + 2, y + 5, 1, 0xFFB5841E);
+        px.rect(c, x + sway, bottom - 15, 1, 6, Pix.OUTLINE);
+        px.box(c, x - 7 + sway, bottom - 9, 14, 9, 0xFFE8503A);
+        px.rect(c, x - 7 + sway, bottom - 6, 14, 1, 0x55000000);
+    }
+
+    /** A bridge deck with steel trusses and cables going up. */
+    private void bridge(Canvas c, Pix px, float x, float len, float hw) {
+        float bottom = len;
+        px.box(c, x - hw, bottom - 10, hw * 2, 10, 0xFFD9573F);
+        for (float bx = x - hw + 2; bx < x + hw - 4; bx += 6) px.line(c, bx, bottom - 9, bx + 4, bottom - 2, 1, 0xFF7A2A1E);
+        px.rect(c, x - hw, bottom - 12, hw * 2, 2, 0xFFFFFFFF);
+        px.rect(c, x - hw + 3, 0, 4, bottom - 12, Pix.OUTLINE);
+        px.rect(c, x - hw + 4, 0, 2, bottom - 12, 0xFFB8452F);
+        px.rect(c, x + hw - 7, 0, 4, bottom - 12, Pix.OUTLINE);
+        px.rect(c, x + hw - 6, 0, 2, bottom - 12, 0xFFB8452F);
+        px.line(c, x - hw + 5, 4, x, bottom - 12, 1, 0xFF7A2A1E);
+        px.line(c, x + hw - 5, 4, x, bottom - 12, 1, 0xFF7A2A1E);
+    }
+
+    /** A golden ring seen from the side (a thin tall oval). */
+    private void ring(Canvas c, Pix px, float x, float y, float hh, float t) {
+        px.oval(c, x, y, 4.5f, hh + 1f, Pix.OUTLINE);
+        px.oval(c, x, y, 3.5f, hh, 0xFFFFD84A);
+        px.oval(c, x, y, 1.5f, hh - 3f, 0xFFFFF2A0);
+        px.oval(c, x, y, 0.8f, hh - 3.5f, 0x4463BEF2);
+        px.sparkle(c, x, y - hh + (t * 12f) % (hh * 2f), 0.6f);
+    }
+
+    private void smoke(Canvas c, Pix px, FlightStage f) {
+        for (FlightStage.Puff p : f.puffs) {
+            float u = p.age / 1.4f;
+            int a = (int) (200 * (1f - u)) & 0xFF;
+            float r = p.r * (1f + u);
+            px.ball(c, p.x - f.dist, p.y, r, (a << 24) | 0x555B66);
+            px.ball(c, p.x - f.dist - r / 3f, p.y - r / 3f, r * 0.6f, (a << 24) | 0x8A909C);
+        }
+    }
+
+    /** The glide path: dots, a green band and a marker that moves ahead of the plane. */
+    private void guide(Canvas c, Pix px, FlightStage f, int w) {
+        if (f.helicopter || !f.landingPhase() || f.phase == FlightStage.AROUND) return;
+        float wx = f.worldX();
+        for (float x = Math.max(wx, f.approachX()); x < f.touchX(); x += 12f) {
+            float sx = x - f.dist;
+            if (sx < 0 || sx > w) continue;
+            float py = f.pathY(x);
+            px.rect(c, sx - 1, py - FlightStage.BAND, 2, 1, 0x55FFFFFF);
+            px.rect(c, sx - 1, py + FlightStage.BAND, 2, 1, 0x55FFFFFF);
+            px.ball(c, sx, py, 1.6f, 0xFFFFE04A);
+        }
+        float ay = f.pathY(wx + 16f);
+        boolean ok = Math.abs(f.y - ay) <= FlightStage.BAND;
+        float mx = FlightStage.PX + 16f;
+        px.ball(c, mx, ay, 3.5f, Pix.OUTLINE);
+        px.ball(c, mx, ay, 2.6f, ok ? 0xFF59C36A : 0xFFFFA63A);
+    }
+
+    private void messages(Canvas c, Pix px, FlightStage f, int w) {
+        if (f.phase == FlightStage.PREPARE) {
+            px.text(c, "PREPARAR", w / 2f, 52, 2, 0xFFFFFFFF);
+            int n = 3 - (int) (f.phaseT / FlightStage.PREPARE_T * 3f);
+            if (n >= 1) px.text(c, "" + n, w / 2f, 76, 3, 0xFFFFE04A);
+        } else if (f.phase == FlightStage.CRASH) {
+            px.text(c, "PUF!", w / 2f, 52, 2, 0xFFFFFFFF);
+        }
+        if (f.landMsgT > 0f) px.text(c, f.landMsg, w / 2f, 40, 1, 0xFFFFE04A);
+        if (!f.helicopter && f.phase == FlightStage.ROLLOUT && !f.touching && f.f > 0.05f) {
+            px.text(c, "FREAR", w / 2f, 60, 2, 0xFFFFFFFF);
+            px.hand(c, w / 2f + 30, 100);
+        }
+        if (!f.helicopter && f.phase == FlightStage.LANDING && !f.touching && f.y > f.pathY(f.worldX()) + FlightStage.BAND) {
+            px.hand(c, FlightStage.PX + 30, Math.min(150f, f.y + 24f));
+        }
+    }
+
     private void aircraft(Canvas c, Pix px, FlightStage f, float t) {
         if (f.blink > 0 && ((int) (f.blink * 12) % 2 == 0)) return;
         float wob = f.wobble > 0 ? (float) Math.sin(t * 30) * 0.18f * f.wobble / 1.5f : 0f;
         float tilt = f.onGround() ? 0f : FlightStage.clamp(f.vy / 160f, -0.3f, 0.3f);
+        if (f.phase == FlightStage.CRASH) tilt = Math.min(0.9f, f.phaseT * 3f) + (float) Math.sin(t * 20) * 0.05f;
         float ay = f.y + (f.wobble > 0 ? (float) Math.sin(t * 25) * 1.5f : 0f);
         if (f.invincible > 0) {
             px.sparkle(c, FlightStage.PX - 14, ay - 8, (t * 2f) % 1f);

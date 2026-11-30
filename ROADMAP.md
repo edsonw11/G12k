@@ -1,5 +1,7 @@
 # Roadmap (updated 2026-11-28, v4.4)
 
+Done after v4.4: bonus screens follow the day and never show inside a phase (ACORDAR before the picker, phase 1 runs at once; at the school one learning screen then lunch; between phases BOA NOITE, DORMIR, NO DIA SEGUINTE, ACORDAR and one morning routine; after the last phase dinner then DORMIR).
+
 Done in v4.4: fixed story per phase (only the bonus screens are drawn at random), iris passage with a caption between screens, the 7 routine screens redone with the big cartoon boy (BoyArt), big cartoon family on the 32 bit title (FamilyArt), close up screens drawn at 4x in 32 bits, hand tuned 32 bit sprites (tools/hd_art.py), Enduro style car drive (day, sunset, night, snow, rain, fog, tunnels with the headlight bulb, speed steps, overtakes), longer and smoother taxi, faster moon with pads, race, meteor shower and crystal cave, a simpler boss, the fine scene with the car really used, Beatriz in the title line with hops, better phone voice, police chase stage removed, two APKs: full and -dev (validation menu with every bonus and its frequency, each phase in order, every stage and the drives).
 
 

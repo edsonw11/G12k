@@ -77,11 +77,11 @@ KID_TOP = [
     "..KSsSSSSSK.",
     "..KSSSSKKSK.",
     "...KKSSSSK..",
-    "..KYKRRBRK..",
-    ".KYYKRRBBRK.",
-    ".KYYKRBBRRK.",
-    ".KYYKBBRRRK.",
-    "..KKKRRRRRK.",
+    "..KZKzRBRK..",  # the green school backpack on his back (left), with a strap over the shoulder
+    ".KZZKzRBBRK.",
+    ".KZzKRBBRRK.",
+    ".KZzKBBRRRK.",
+    ".KKKKRRRRRK.",
 ]
 KID_LEGS = [
     ["...KNNNNNK..",
@@ -787,49 +787,103 @@ def shorts(legs, covered):
     return [r if i < covered else r.replace("J", "A").replace("j", "A") for i, r in enumerate(legs)]
 
 
-PAPAI_LEGS = [shorts(f, 3) for f in DAD_LEGS]
-PAPAI_JUMP_LEGS = shorts(DAD_JUMP_LEGS, 2)
-MAMAE_TOP = [
+def socks(legs, rows=2):
+    """White short ankle socks: the `rows` skin rows right above every sneaker (G) turn white (W)."""
+    out = [list(r) for r in legs]
+    for x in range(max(len(r) for r in legs)):
+        shoe = next((i for i, r in enumerate(legs) if x < len(r) and r[x] in "GL"), None)
+        if shoe is None:
+            continue
+        for i in range(max(0, shoe - rows), shoe):
+            if out[i][x] in "Aa":
+                out[i][x] = "W"
+    return ["".join(r) for r in out]
+
+
+def tall(legs):
+    """Two more rows of leg (the grandpa and the tall grandma are taller than the others)."""
+    return legs[:4] + [legs[3]] * 2 + legs[4:]
+
+
+def tall_all(frames):
+    return [tall(f) for f in frames]
+
+
+def tall_jump(legs):
+    return legs[:3] + [legs[3]] * 2 + legs[3:]
+
+
+PAPAI_LEGS = [socks(shorts(f, 3)) for f in DAD_LEGS]
+PAPAI_JUMP_LEGS = socks(shorts(DAD_JUMP_LEGS, 2))
+MAMAE_TOP = [  # the teacher: hair in a bun, round glasses, cream blouse under a cardigan, a book in the hand
     "....KKKKKK......",
-    "...KDDDDDDK.....",
-    "..KDDDDDDDDK....",
-    ".KDDDDDDDDDDK...",
-    ".KDDDDAAAAADK...",
-    ".KDDDAAAAKAAK...",
-    ".KDDDaAAAKAAK...",
-    ".KDDDAAAAAAAAK..",
-    ".KDDDAAAAAAAK...",
-    ".KDDDAAAAllAK...",
-    ".KDDDDKAAAAK....",
-    ".KDDDDKKAAKK....",
-    ".KDDDDKKAAKK....",
-    "..KDDKTNTTNTKK..",
-    "..KTTTTNTNTTTK..",
-    "..KTtTTBBBTTtK..",
-    "..KTtTTBbBTKKKK.",
-    "..KTtTTBBBTKOOK.",
+    ".KKKDDDDDDK.....",
+    "KDDDDDDDDDDK....",
+    "KDDdDDDDDDDDK...",
+    ".KKKDDAAAAADDK..",
+    "...KDAAAEEEAAK..",
+    "...KDaAEeKeEAK..",
+    "...KAAAAEEEAAK..",
+    "...KDAAAAAAAK...",
+    "...KAAAAAllAK...",
+    "....KKAAAAK.....",
+    ".....KKAAKK.....",
+    ".....KKAAKK.....",
+    "...KKTwwwwTKK...",
+    "..KTTTwwwwTTTK..",
+    "..KTtTTwwTTTtK..",
+    "..KTtTTTwTTKKKK.",
+    "..KTtTTTTTTKOOK.",
     "..KAKTTTTTTKOoK.",
     "..KAKTTTTTTKOOK.",
     "...K.KTTTTTKKKK.",
     ".....KJJJJJK....",
     "....KJJJJJJJK...",
 ]
-# the teacher: a badge on a lanyard, a book under the arm, a knee length skirt
-MAMAE_LEGS = [shorts(f, 2) for f in DAD_LEGS]
-MAMAE_JUMP_LEGS = shorts(DAD_JUMP_LEGS, 2)
+MAMAE_LEGS = [  # a long pleated skirt down to the ankles, flat shoes peeking out
+    ["....KJJjJJJK....",
+     "...KJJJJjJJJK...",
+     "...KJJjJJJJJK...",
+     "..KJJJJJjJJJJK..",
+     "..KJjJJJJJJjJK..",
+     "..KJJJJJjJJJJK..",
+     "..KjjjjjjjjjjK..",
+     "...KGGK..KGGK...",
+     "...KLLLK.KLLLK.."],
+    ["....KJJjJJJK....",
+     "....KJJJjJJK....",
+     "...KJJjJJJJJK...",
+     "...KJJJJJjJJK...",
+     "..KJJjJJJJJJjK..",
+     "..KJJJJjJJJJJK..",
+     "..KjjjjjjjjjjK..",
+     ".....KGGKGGK....",
+     ".....KLLKLLK...."],
+]
+MAMAE_JUMP_LEGS = [
+    "....KJJjJJJK....",
+    "...KJJJJjJJJK...",
+    "..KJJjJJJJJJJK..",
+    ".KJJJJJJJjJJJJK.",
+    ".KJjJJJJJJJJjJK.",
+    ".KjjjjjjjjjjjjK.",
+    "..KGGK....KGGK..",
+    "..KGGGK..KGGGK..",
+    "..KLLLK..KLLLK..",
+]
 TIA_TOP = [  # hippie: headband with a flower, long wavy hair, tie dye top
     "....KKKKKK......",
     "...KDDDDDDK.....",
     "..KHHFHHHHHK....",
     "..KDDDDDDDDDK...",
     ".KDDDDAAAAADK...",
-    ".KDDDAAAAKAAK...",
-    ".KDDDaAAAKAAK...",
-    ".KDDKAAAAAAAAK..",
+    ".KDDDAAAEEEAK...",
+    ".KDDDaAEeKeEK...",
+    ".KDDKAAAEEEAAK..",
 ] + [".KD" + r[3:] for r in FACE_ROWS[:3]] + FACE_ROWS[3:] + [
     ".KDKKTTTTTTKK...",
-    ".KDTwTTtTTwTTK..",
-    "..KTtTwTTtTTtK..",
+    ".KDTwTqYPTwTTK..",
+    "..KTtTwqTtTTtK..",
     "..KTtTTtwTTwtK..",
     "..KTtwTTTtTTtK..",
     "..KAKTtTwTTKAK..",
@@ -858,11 +912,11 @@ TIA_LEGS = [  # long flowing hippie dress and sandals
      ".....KAAKAAK....",
      ".....KGGKGGK...."],
 ]
-VOVO_A_TOP = [  # tall, long black hair, red framed glasses, dance/gym tank top and leggings
+VOVO_A_TOP = [  # tall, long black hair to the waist, white sweatband, red framed glasses, dance leotard and leggings
     "....KKKKKK......",
     "...KDDDDDDK.....",
     "..KDDdDDdDDK....",
-    ".KDdDDDDDDdDK...",
+    ".KDWWWWWWWWWK...",
     ".KDDDDAAAAADK...",
     ".KDDDAAEEEAAK...",
     ".KDDDaEeKeEAK...",
@@ -873,17 +927,18 @@ VOVO_A_TOP = [  # tall, long black hair, red framed glasses, dance/gym tank top 
     ".KDDDDKKAAKK....",
     ".KDDDDKKAAKK....",
     "..KDDATAATAAK...",
-    "..KAAATTTTAAAK..",
-    "..KAKTTwwTTKAK..",
-    "..KAKTTTTTTKAK..",
-    "..KAKTTTTTTKAK..",
-    "..KAKTTTTTTKAK..",
-    "..KAKTTTTTTKAK..",
-    "...K.KTTTTTK.K..",
+    ".KDAAATTTTAAAK..",
+    ".KDAKTTwwTTKAK..",
+    ".KDAKTTTTTTKAK..",
+    ".KDAKTTTTTTKAK..",
+    ".KDAKTTTTTTKAK..",
+    ".KDWKTTTTTTKWK..",
+    ".KDK.KTTTTTK.K..",
     ".....KJJJJJK....",
     ".....KJJJJJK....",
 ]
-VOVO_A_LEGS = [[f[0], f[1], f[2], f[3]] + f[3:] for f in DAD_LEGS]  # she is tall: longer legs
+VOVO_A_LEGS = [tall(f) for f in DAD_LEGS]
+VOVO_A_JUMP_LEGS = tall_jump(DAD_JUMP_LEGS)
 
 VOVO_TOP = [  # grandpa: full white hair, light green shirt
     "....KKKKKK......",
@@ -894,7 +949,7 @@ VOVO_TOP = [  # grandpa: full white hair, light green shirt
     "..KDDAAAAKAAK...",
     "..KDaAAAAKAAK...",
     "..KDAAAAAAAAAK..",
-] + FACE_ROWS + [
+] + FACE_ROWS + [  # a friendly smile, no moustache
     "...KKTTTTTTKK...",
     "..KTTTTTTTTTTK..",
     "..KTtTTTTwwTtK..",
@@ -906,17 +961,17 @@ VOVO_TOP = [  # grandpa: full white hair, light green shirt
     ".....KJJJJJK....",
     ".....KJJJJJK....",
 ]
-# the short grandma: hair tied in a bun, clear glasses, black jacket over a brown top (14 x 26)
-VOVO_B_TOP = [  # short and a bit chubby, hair in a bun, glasses
-    ".....KKKKKK.....",
-    "....KDDDDDDK....",
-    "...KDDDDDDDDK...",
-    "...KDDDDDDDDDK..",
-    "....KDDAAAAADK..",
-    "....KDAEEEEEK...",
-    "....KaAEeKeEK...",
-    "....KAAEEEEEAK..",
-    "....KAAAAAAAK...",
+# the short grandma: curly hair with a headband, glasses, purple track suit (16 x 25)
+VOVO_B_TOP = [  # short and a bit chubby, curly hair, headband, glasses
+    "....KKK.KKK.....",
+    "...KDDDKDDDK....",
+    "..KDDdDDDDdDDK..",
+    "...KFFFFFFFFFK..",
+    "..KDDDDAAAAADK..",
+    "..KDDDAEEEEEK...",
+    "..KDDaAEeKeEK...",
+    "..KDDAAEEEEEAK..",
+    "...KDAAAAAAAK...",
     ".....KAAAAllK...",
     ".....KKAAAAK....",
     "......KKAAK.....",
@@ -964,7 +1019,7 @@ PEDRO_TOP = [
     ".KAKTTTTTKAK",
     "...KTTTTTK..",
 ]
-PEDRO_LEGS = [
+PEDRO_PANTS_LEGS = [
     ["...KJJJJJK..",
      "...KJJKJJK..",
      "..KJJK.KJJK.",
@@ -981,11 +1036,13 @@ PEDRO_LEGS = [
      "....KLLLLK.."],
 ]
 
-BIA_TOP = [  # cousin Beatriz: light brown long hair, red bow, an original hero girl outfit (star, gold bracelets)
-    "..KK.KKKKK..",
-    ".KQQKDDDDDK.",
-    ".KQQDDDDDDDK",
-    ".KDDDDDDDDDK",
+PEDRO_LEGS = [socks(shorts(f, 2)) for f in PEDRO_PANTS_LEGS]  # shorts and white short ankle socks above the sneakers
+
+BIA_TOP = [  # cousin Beatriz as an original heroine: gold tiara with a star, red top, gold belt, small cape, gold bracelets
+    "....KCCK....",
+    "..KKCCCCKK..",
+    ".KDDKCCKDDK.",
+    ".KDCCCCCCCDK",
     ".KDDAAAAADDK",
     ".KDAAAAAKAK.",
     ".KDaAAAAKAK.",
@@ -993,12 +1050,28 @@ BIA_TOP = [  # cousin Beatriz: light brown long hair, red bow, an original hero 
     ".KDAAAAllAK.",
     ".KDDKAAAAK..",
     ".KDDKKAAK...",
-    "..KKTTTTTKK.",
-    ".KTTTYYTTTTK",
-    ".KTtTYYTTtTK",
-    ".KYKTTTTTKYK",
-    ".KAKSSSSSKAK",
-    "..KSSwSSwSK.",
+    ".KQKKTTTTKK.",
+    ".KQQKTTTTTTK",
+    ".KQQKTtTTtTK",
+    ".KQQKTTTTKYK",
+    ".KQQKYYYYKAK",
+    ".KQQKSSwSSK.",
+]
+BIA_LEGS = [
+    ["...KSSSwSK..",
+     "...KSSKSSK..",
+     "..KAAK.KAAK.",
+     "..KAAK.KAAK.",
+     "..KYK...KYK.",
+     "..KGGK..KGGK",
+     "..KLLK..KLLK"],
+    ["...KSSwSSK..",
+     "....KSSSK...",
+     "....KAAAK...",
+     "....KAAAK...",
+     "....KYYYK...",
+     "....KGGGGK..",
+     "....KLLLLK.."],
 ]
 
 LIPS_W = (206, 84, 96)
@@ -1008,28 +1081,28 @@ PEOPLE = {
     # name: (top, legs, jump legs, palette)
     "papai": (PAPAI_TOP, PAPAI_LEGS, PAPAI_JUMP_LEGS, dict(JEANS, l=LIPS_M, D=(40, 32, 28), T=(128, 130, 136), t=(96, 98, 104),
                                                          J=(44, 62, 110), j=(32, 46, 84),
-                                                         G=(214, 242, 44), L=(244, 244, 236))),  # lime green sneakers, white sole
-    "mamae": (MAMAE_TOP, MAMAE_LEGS, MAMAE_JUMP_LEGS, dict(JEANS, l=LIPS_W, D=(240, 206, 120), d=(210, 170, 90), T=(242, 160, 150),
-                                                        t=(214, 124, 118), w=(255, 220, 215), N=(40, 60, 140), B=(250, 250, 250), b=(120, 120, 130),
-                                                        O=(60, 120, 210), o=(250, 250, 250), J=(56, 56, 96), j=(40, 40, 70),
-                                                        G=(170, 44, 64), L=(110, 30, 40))),  # teacher: navy skirt, red flats
-    "vovo_a": (VOVO_A_TOP, VOVO_A_LEGS, DAD_JUMP_LEGS, dict(JEANS, l=LIPS_W, D=(28, 26, 30), d=(70, 66, 74), E=(150, 44, 56), e=(225, 240, 250),
+                                                         G=(214, 242, 44), L=(244, 244, 236))),  # grey tank top, navy shorts, white socks, lime sneakers
+    "mamae": (MAMAE_TOP, MAMAE_LEGS, MAMAE_JUMP_LEGS, dict(JEANS, l=LIPS_W, D=(240, 206, 120), d=(210, 170, 90), T=(70, 156, 146),
+                                                        t=(44, 114, 106), w=(255, 246, 226), E=(120, 84, 50), e=(228, 242, 250),
+                                                        O=(60, 120, 210), o=(250, 250, 250), J=(74, 64, 120), j=(54, 46, 94),
+                                                        G=(170, 44, 64), L=(110, 30, 40))),  # teacher: teal cardigan, cream blouse, plum long skirt
+    "vovo_a": (VOVO_A_TOP, VOVO_A_LEGS, VOVO_A_JUMP_LEGS, dict(JEANS, l=LIPS_W, D=(28, 26, 30), d=(70, 66, 74), E=(150, 44, 56), e=(225, 240, 250),
                                                               T=(226, 70, 140), w=(250, 250, 250), J=(36, 36, 44), j=(24, 24, 30),
-                                                              G=(250, 250, 250), L=(170, 170, 180))),  # gym/dance: pink top, black leggings
+                                                              G=(250, 250, 250), L=(170, 170, 180))),  # gym dance: pink leotard, black leggings, white sweatband
     "vovo_b": (VOVO_B_TOP, VOVO_B_LEGS, None, dict(JEANS, l=LIPS_W, D=(84, 52, 34), d=(60, 36, 24), E=(205, 205, 212), e=(235, 245, 255),
                                                    T=(124, 76, 186), t=(96, 56, 150), w=(250, 250, 250), J=(124, 76, 186), j=(96, 56, 150),
-                                                   G=(250, 250, 250), L=(170, 170, 180))),  # gym: purple track suit with a zipper
-    "vovo": (VOVO_TOP, DAD_LEGS, DAD_JUMP_LEGS, dict(l=LIPS_M, D=(236, 236, 236), d=(200, 200, 200), T=(206, 226, 112), t=(168, 190, 80),
+                                                   F=(40, 200, 190), G=(250, 250, 250), L=(170, 170, 180))),  # gym: purple track suit, teal headband
+    "vovo": (VOVO_TOP, tall_all(DAD_LEGS), tall_jump(DAD_JUMP_LEGS), dict(l=LIPS_M, D=(236, 236, 236), d=(200, 200, 200), T=(206, 226, 112), t=(168, 190, 80),
                                                      w=(150, 170, 60), J=(196, 172, 128), j=(160, 138, 98),
                                                      G=(110, 70, 50), L=(70, 44, 30))),
     "tia": (TIA_TOP, TIA_LEGS, None, dict(JEANS, l=LIPS_W, D=(150, 66, 40), d=(110, 46, 28), T=(244, 140, 60), t=(150, 90, 200),
-                                                 w=(250, 220, 70), H=(60, 170, 120), F=(250, 90, 140), G=(150, 96, 52))),  # brown sandals
+                                                 w=(250, 220, 70), H=(60, 170, 120), F=(250, 90, 140), G=(150, 96, 52),
+                                                 E=(130, 70, 170), e=(255, 196, 120), q=(220, 60, 70), P=(120, 70, 200))),  # hippie: tinted round glasses, beads, sandals
     "pedro": (PEDRO_TOP, PEDRO_LEGS, None, dict(l=LIPS_M, D=(110, 70, 40), T=(160, 34, 46), t=(120, 22, 34), w=(240, 240, 240),
-                                                J=(40, 48, 80), j=(28, 34, 60), G=(60, 60, 66), L=(30, 30, 34))),
-    "bia": (BIA_TOP, [shorts(f, 1) for f in PEDRO_LEGS], None, dict(l=LIPS_W, D=(178, 124, 74), d=(140, 94, 52), Q=(222, 32, 44),
-                                                                    T=(240, 100, 170), t=(200, 70, 140), Y=(250, 204, 40), S=(80, 150, 232),
-                                                                    w=(250, 250, 250), J=(80, 150, 232), j=(60, 120, 200),
-                                                                    G=(210, 40, 60), L=(130, 20, 40))),
+                                                J=(60, 104, 188), j=(44, 78, 148), G=(60, 60, 66), L=(30, 30, 34))),  # denim shorts, white socks
+    "bia": (BIA_TOP, BIA_LEGS, None, dict(l=LIPS_W, D=(40, 30, 44), d=(70, 56, 76), Q=(150, 22, 44), C=(255, 214, 64),
+                                          T=(226, 40, 52), t=(170, 24, 40), Y=(250, 204, 40), S=(52, 98, 214), w=(250, 250, 250),
+                                          G=(214, 40, 60), L=(130, 20, 40))),  # the heroine: red top, gold belt, starry blue skirt, red boots
 }
 
 
@@ -1433,67 +1506,6 @@ def pad_note(freq, dur, vol):
     return out
 
 
-def song(bpm, melody, chords, style="cozy"):
-    """Calm kids music: sparse pentatonic melody, soft sine bass, light pad or arpeggio, echo, seamless loop.
-    melody: one string per bar of 8 eighth steps ('.' rest, '-' hold); chords: (bass note, [pad notes]) per bar."""
-    eighth = 60 / bpm / 2
-    bar_len = int(SR * eighth * 8)
-    total = bar_len * len(melody)
-    tail = int(SR * 2.5)
-    mix = [0.0] * (total + tail)
-
-    def put(start, samples, gain=1.0):
-        for k, v in enumerate(samples):
-            if start + k < len(mix):
-                mix[start + k] += v * gain
-
-    for bar, (steps_s, (root, pad)) in enumerate(zip(melody, chords)):
-        pos = bar * bar_len
-        steps = steps_s.split()
-        for i, st in enumerate(steps):
-            if st in (".", "-"):
-                continue
-            length = 1
-            while i + length < len(steps) and steps[i + length] == "-":
-                length += 1
-            bouncy = style == "bouncy"
-            dur = eighth * length * (0.8 if bouncy else 1.6)
-            put(pos + int(SR * eighth * i), soft(note(st), dur, 0.16, 0.012 if bouncy else 0.03, 5.0 if bouncy else 3.0))
-        r = note(root)
-        if style == "bouncy":
-            for e in (0, 3, 4, 7):  # gentle bouncing bass, offbeat skips
-                put(pos + int(SR * eighth * e), soft(r * (2 if e in (3, 7) else 1), eighth * 1.6, 0.17, 0.01, 4.0, 0.1))
-        else:
-            put(pos, soft(r, eighth * 4.5, 0.17, 0.03, 2.0, 0.1))
-            put(pos + int(SR * eighth * 4), soft(r * 1.5, eighth * 3.5, 0.1, 0.03, 2.5, 0.1))
-        for nm in pad:
-            put(pos, pad_note(note(nm), eighth * 8.5, 0.05 if style != "airy" else 0.07))
-        if style in ("bouncy", "airy"):  # soft arpeggio on top of the chord
-            step = 1 if style == "bouncy" else 2
-            for e in range(0, 8, step):
-                nm = pad[e // step % len(pad)]
-                put(pos + int(SR * eighth * e), soft(note(nm) * 2, eighth * 1.5, 0.045, 0.01, 4.0, 0.05))
-    # echo: delayed quieter copies (the pair of taps wraps around so the loop is seamless)
-    delay = int(SR * eighth * 3)
-    wet = list(mix)
-    for k, v in enumerate(mix):
-        if v:
-            for mult, g in ((1, 0.32), (2, 0.14)):
-                j = k + delay * mult
-                if j < len(wet):
-                    wet[j] += v * g
-    out = wet[:total]
-    for k in range(total, len(wet)):  # tail folds into the start: the loop has no gap and no click
-        out[k - total] += wet[k]
-    fade = int(SR * 0.05)
-    for k in range(fade):
-        g = k / fade
-        out[k] *= g
-        out[total - 1 - k] *= g
-    peak = max(abs(v) for v in out)
-    return [v * 0.28 / peak for v in out]
-
-
 def laugh_voice():
     """HA HA HA: 4 descending goofy syllables, formant-ish saw/square mix, vibrato and a quick pitch fall each."""
     out = []
@@ -1518,6 +1530,45 @@ def laugh_voice():
             out.append(lp)
         out += silence(0.06)
     return out
+
+
+def song_classic(bpm, melody, bass, arp=False, repeats=2):
+    """The first background music, which the owner prefers: original chiptune: square lead, pulsing triangle bass, noise drums."""
+    eighth = 60 / bpm / 2
+    bar_len = int(SR * eighth * 8)
+    mix = [0.0] * (bar_len * len(melody) * repeats + SR)
+
+    def put(start, samples):
+        for k, v in enumerate(samples):
+            if start + k < len(mix):
+                mix[start + k] += v
+
+    pos = 0
+    for rep in range(repeats):
+        for bar, root in zip(melody, bass):
+            steps = bar.split()
+            for i, st in enumerate(steps):
+                if st in (".", "-"):
+                    continue
+                length = 1
+                while i + length < len(steps) and steps[i + length] == "-":
+                    length += 1
+                put(pos + int(SR * eighth * i), tone(note(st), eighth * length * 0.92, 0.17, "square", 0.25))
+            r = note(root)
+            for e in range(8):  # driving bass: root and octave on eighths
+                f = r * (2 if e % 2 else 1)
+                put(pos + int(SR * eighth * e), tone(f, eighth * 0.9, 0.2, "tri", decay=False))
+                if arp:
+                    put(pos + int(SR * eighth * e), tone(r * [4, 5, 6, 8][e % 4], eighth * 0.45, 0.05, "square", 0.5))
+            for beat in range(4):
+                t0 = pos + int(SR * eighth * 2 * beat)
+                if beat % 2 == 0:
+                    put(t0, tone(160, 0.09, 0.35, "sine", sweep_to=50))  # kick
+                else:
+                    put(t0, tone(0, 0.08, 0.16, "noise"))  # snare
+                put(t0 + int(SR * eighth), tone(0, 0.025, 0.05, "noise"))  # hat
+            pos += bar_len
+    return mix[:pos]
 
 
 def build_sounds():
@@ -1564,30 +1615,22 @@ def build_sounds():
     # engine loop: whole number of periods so it loops without a click
     eng = [0.18 * (1.0 if (i * 68 / SR) % 1.0 < 0.3 else -1.0) + random.uniform(-0.03, 0.03) for i in range(int(SR * 0.5))]
     write_wav("sfx_engine", eng)
-    C, Am, F, G = ("C2", ["C4", "E4", "G4"]), ("A1", ["A3", "C4", "E4"]), ("F2", ["F3", "A3", "C4"]), ("G2", ["G3", "B3", "D4"])
-    home_melody = [
-        "E5 - . G5 - - . .", ". . A5 - G5 - . .", "C5 - . . D5 - E5 -", ". . D5 - . . . .",
-        "E5 - . G5 - - . .", ". A5 - - G5 - E5 .", "D5 - . C5 - - . .", ". . D5 - - - . .",
-        "G5 - . A5 - - . .", ". . G5 - E5 - . .", "A5 - . G5 - E5 - .", ". . D5 - - - . .",
-        "E5 - . G5 - - . .", ". A5 - G5 - . E5 -", "D5 - E5 - D5 - . .", "C5 - - - - - . .",
+    # the owner found the calm remake worse (2026-11-30): back to the first chiptune
+    run_melody = [
+        "E5 E5 . B4 E5 . G5 .", "F#5 . E5 D5 B4 - . .", "C5 C5 . A4 C5 . E5 .", "D5 . C5 B4 G4 - . .",
+        "E5 . G5 . B5 - A5 G5", "F#5 - D5 . F#5 G5 A5 .", "G5 F#5 E5 D5 C5 . D5 E5", "B4 - - . B4 C5 D5 F#5",
     ]
-    write_wav("music", song(84, home_melody, [C, Am, F, G] * 4, "cozy"))
-    g1, em, c1, d1 = ("G1", ["G3", "B3", "D4"]), ("E2", ["E3", "G3", "B3"]), ("C2", ["C4", "E4", "G4"]), ("D2", ["D3", "F#3", "A3"])
+    write_wav("music", song_classic(152, run_melody, ["E2", "D2", "C2", "G2", "E2", "D2", "C2", "B1"]), bits=8)
     drive_melody = [
-        "B4 . D5 . E5 . . .", "G5 . . E5 . D5 . .", "E5 . G5 . . E5 . .", "D5 . . B4 . . . .",
-        "D5 . E5 . G5 . . .", "A5 . . G5 . E5 . .", "B5 . . A5 . G5 . .", "A5 . . . D5 . . .",
-        "B4 . D5 . E5 . . .", "G5 . . E5 . D5 . .", "E5 . G5 . A5 . . .", "G5 . . E5 . . . .",
-        "D5 . . E5 . G5 . .", "A5 . . G5 . E5 . .", "D5 . E5 . D5 . B4 .", "G4 - - - . . . .",
+        "A4 . C5 . E5 . A5 G5", "F5 . E5 . C5 . D5 .", "G4 . B4 . D5 . G5 F5", "E5 . D5 . B4 . C5 .",
+        "A5 - G5 - E5 - C5 D5", "F5 - E5 - D5 - C5 .", "B4 C5 D5 E5 F5 G5 A5 B5", "C6 - - . G5 - - .",
     ]
-    write_wav("music_drive", song(96, drive_melody, [g1, em, c1, d1] * 4, "bouncy"))
-    fc, fa, fm, fg = ("C2", ["E4", "G4", "B4"]), ("F2", ["A3", "C4", "E4"]), ("A1", ["C4", "E4", "G4"]), ("G2", ["D4", "G4", "B4"])
     fly_melody = [
-        "G5 - - - E5 - . .", ". . . . D5 - - -", "C5 - - - . . E5 -", "G5 - - - - - . .",
-        "A5 - - - G5 - . .", ". . E5 - - - . .", "D5 - - - E5 - G5 -", "E5 - - - - - . .",
-        "G5 - - - A5 - . .", ". . C6 - - - . .", "A5 - - - G5 - E5 -", "G5 - - - - - . .",
-        "E5 - - - G5 - . .", ". . A5 - - - G5 -", "E5 - - - D5 - . .", "C5 - - - - - . .",
+        "C5 . E5 G5 C6 - B5 G5", "A5 - G5 E5 F5 - . .", "D5 . F5 A5 D6 - C6 A5", "B5 - A5 G5 G5 - . .",
+        "E5 F5 G5 . C6 . G5 .", "A5 G5 F5 . A5 . F5 .", "G5 F5 E5 D5 E5 F5 G5 A5", "C6 - - . . . . .",
     ]
-    write_wav("music_fly", song(80, fly_melody, [fc, fa, fm, fg] * 4, "airy"))
+    write_wav("music_fly", song_classic(140, fly_melody, ["C2", "F2", "D2", "G2", "C2", "F2", "G2", "C2"], arp=True), bits=8)
+    write_wav("music_drive", song_classic(168, drive_melody, ["A1", "F1", "G1", "C2", "A1", "F1", "G1", "C2"], arp=True), bits=8)
 
 
 ICON_SIZES = (("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192))

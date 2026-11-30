@@ -5,9 +5,10 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * When the bonus screens show: one routine task in the morning, then single screens spread along the way (never two in
- * a row): a puzzle that gives a power in the park, letters or a language screen after the crossing, math or numbers near the end.
- * The screens read game.chapterNo, so they get harder phase after phase.
+ * When the bonus screens show: never in the middle of a phase, they follow the day. The game opens with ACORDAR before the
+ * picker. Every phase ends at the school with one learning screen ("NA ESCOLA!") and lunch. Between phases: "BOA NOITE!",
+ * DORMIR, "NO DIA SEGUINTE...", ACORDAR and one morning routine screen (breakfast in phase 2, then the others in turn).
+ * After the last phase: dinner and DORMIR. The screens read game.chapterNo, so they get harder phase after phase.
  */
 final class BonusFlow {
     static final float CELEBRATION = 1.6f;
@@ -17,18 +18,16 @@ final class BonusFlow {
     boolean on = true; // the journey tests turn them off
     Bonus current;
     int done;
-    boolean middleDone;
-    /** Where the stops on foot are, and which screens each one picks from. */
-    static final float[] STOPS = {1500f, Game.ROAD_END + 30, 5900f};
-    static final int[][] STOP_POOLS = {Bonuses.POWER, Bonuses.READING, Bonuses.COUNTING};
-    int stopsDone;
-    /** The meals of the journey: lunch once per phase at the school, dinner once after the last phase. */
-    boolean lunchDone, dinnerDone;
-    /** What happens when the screen ends (the meals resume the ending), instead of going back to a phase. */
+    /** The school and the dinner happen once per phase; the ending is entered again when they finish. */
+    boolean schoolDone, dinnerDone;
+    /** The screens still to come in this sequence, and what happens when the last one ends. */
+    private final List<Integer> next = new ArrayList<>();
+    private final List<String> nextCaps = new ArrayList<>();
     private Runnable afterAction;
     /** Kept across replays, so the next game picks other screens. */
     final List<Integer> history = new ArrayList<>();
-    private final List<Integer> next = new ArrayList<>();
+    /** The two screens of the last morning: the next morning picks others. */
+    private final List<Integer> lastMorning = new ArrayList<>();
     private Game.Phase after = Game.Phase.RUN;
     /** Seeded by the clock: every time the app opens the morning is different. */
     Random rnd = new Random(System.nanoTime());
@@ -40,10 +39,9 @@ final class BonusFlow {
     void clear() {
         current = null;
         next.clear();
-        middleDone = false;
-        stopsDone = 0;
+        nextCaps.clear();
         done = 0;
-        lunchDone = false;
+        schoolDone = false;
         dinnerDone = false;
         afterAction = null;
     }
@@ -52,35 +50,46 @@ final class BonusFlow {
         return g.phase == Game.Phase.BONUS && current != null;
     }
 
-    /** The morning at home: one routine task. Returns false when the bonuses are off. */
-    boolean morning() {
+    /** The story opening: the boy wakes up, before the picker. False when the bonuses are off. */
+    boolean wakeUp(Runnable resume) {
         if (!on) return false;
-        start(pick(Bonuses.ROUTINE), Game.Phase.RUN);
+        sequence(resume, Bonuses.WAKE, null);
         return true;
     }
 
-    /** On foot: the next stop shows one screen when the pair reaches it. True when a screen started. */
-    boolean checkpoint(float x) {
-        if (!on || stopsDone >= STOPS.length || x < STOPS[stopsDone]) return false;
-        int[] pool = STOP_POOLS[stopsDone++];
-        if (stopsDone == 2) middleDone = true;
-        start(pick(pool), Game.Phase.RUN);
+    /**
+     * The evening and the next morning (phases 2 to 5): sleep, wake up, one routine screen. Breakfast in phase 2, then the
+     * others in turn (the ones never shown come first, never the one of the last morning).
+     */
+    boolean night(int chapterNo, Runnable resume) {
+        if (!on) return false;
+        int kind;
+        if (chapterNo <= 2) {
+            kind = Bonuses.MEAL;
+        } else {
+            List<Integer> skip = new ArrayList<>(lastMorning);
+            skip.add(Bonuses.MEAL);
+            kind = fresh(Bonuses.ROUTINE, skip);
+        }
+        lastMorning.clear();
+        lastMorning.add(kind);
+        sequence(resume, Bonuses.SLEEP, "BOA NOITE!", Bonuses.WAKE, "NO DIA SEGUINTE...", kind, null);
         return true;
     }
 
-    /** Lunch at the school, right after arriving: true when it starts (then `resume` runs when it ends). Once per phase. */
-    boolean lunch(Runnable resume) {
-        if (!on || lunchDone) return false;
-        lunchDone = true;
-        start(Bonuses.LUNCH, Game.Phase.RUN, resume);
+    /** Arrival at the school: one learning screen, then lunch, then `resume` (the ending). Once per phase. */
+    boolean school(Runnable resume) {
+        if (!on || schoolDone) return false;
+        schoolDone = true;
+        sequence(resume, fresh(Bonuses.SCHOOL, new ArrayList<Integer>()), "NA ESCOLA!", Bonuses.LUNCH, null);
         return true;
     }
 
-    /** Dinner at home, the whole family at the table, after the last phase is won. Once. */
+    /** Dinner at home, the whole family at the table, then the boy goes to sleep, after the last phase is won. Once. */
     boolean dinner(Runnable resume) {
         if (!on || dinnerDone) return false;
         dinnerDone = true;
-        start(Bonuses.DINNER, Game.Phase.RUN, resume);
+        sequence(resume, Bonuses.DINNER, null, Bonuses.SLEEP, "BOA NOITE!");
         return true;
     }
 
@@ -90,31 +99,59 @@ final class BonusFlow {
             case Bonuses.MEAL: return "HORA DO CAFÉ!";
             case Bonuses.LUNCH: return "HORA DO ALMOÇO!";
             case Bonuses.DINNER: return "HORA DO JANTAR!";
+            case Bonuses.SLEEP: return "BOA NOITE!";
             default: return b.title();
         }
     }
 
     /** A single screen from a pool, then back to the given phase. */
     void show(int[] pool, Game.Phase then) {
-        start(pick(pool), then);
+        after = then;
+        sequence(null, pick(pool), null);
     }
 
     private int pick(int[] pool) {
-        List<Integer> seen = new ArrayList<>(history);
-        seen.addAll(next);
-        return Bonuses.pick(pool, seen, rnd);
+        return Bonuses.pick(pool, history, rnd);
     }
 
-    private void start(int kind, Game.Phase then) {
-        start(kind, then, null);
+    /** A kind of the pool that was never shown yet when there is one, else the usual pick; never one of `skip`. */
+    private int fresh(int[] pool, List<Integer> skip) {
+        List<Integer> unseen = new ArrayList<>(), others = new ArrayList<>();
+        for (int k : pool) {
+            if (skip.contains(k)) continue;
+            (history.contains(k) ? others : unseen).add(k);
+        }
+        if (!unseen.isEmpty()) return unseen.get(rnd.nextInt(unseen.size()));
+        List<Integer> recent = new ArrayList<>(skip);
+        for (int i = history.size() - 1; i >= 0 && recent.size() < skip.size() + pool.length / 2; i--) {
+            if (Bonuses.in(pool, history.get(i)) && !recent.contains(history.get(i))) recent.add(history.get(i));
+        }
+        List<Integer> pickFrom = new ArrayList<>();
+        for (int k : others) if (!recent.contains(k)) pickFrom.add(k);
+        if (pickFrom.isEmpty()) pickFrom = others;
+        return pickFrom.get(rnd.nextInt(pickFrom.size()));
     }
 
-    private void start(int kind, Game.Phase then, Runnable resume) {
+    /** Plays screens one after the other: pairs of (kind, card caption; null: the usual card), then `resume`. */
+    private void sequence(Runnable resume, Object... kindsAndCaptions) {
+        next.clear();
+        nextCaps.clear();
+        for (int i = 0; i < kindsAndCaptions.length; i += 2) {
+            next.add((Integer) kindsAndCaptions[i]);
+            nextCaps.add((String) kindsAndCaptions[i + 1]);
+        }
+        afterAction = resume;
+        launchNext();
+    }
+
+    private void launchNext() {
+        launch(next.remove(0), nextCaps.remove(0));
+    }
+
+    private void launch(int kind, String caption) {
         Bonus b = Bonuses.create(kind, g, rnd.nextLong());
         history.add(kind);
-        after = then;
-        afterAction = resume;
-        g.transition.start(caption(kind, b), () -> { // the screen changes behind the closed circle
+        g.transition.start(caption != null ? caption : caption(kind, b), () -> { // the screen changes behind the closed circle
             current = b;
             g.phase = Game.Phase.BONUS;
             g.sounds.add(Game.S_UNLOCK);
@@ -130,9 +167,9 @@ final class BonusFlow {
         g.powers.give(current.reward());
         done++;
         g.coins += COINS;
-        if (!next.isEmpty()) { // the next screen of the same stop
+        if (!next.isEmpty()) { // the next screen of the same sequence
             current = null;
-            start(next.remove(0), after);
+            launchNext();
             return;
         }
         Runnable resume = afterAction;
@@ -140,6 +177,7 @@ final class BonusFlow {
         if (resume != null) {
             g.transition.start("", () -> {
                 current = null;
+                g.phase = after;
                 resume.run();
             });
             return;
@@ -151,13 +189,17 @@ final class BonusFlow {
         });
     }
 
-    /** For the tests: finish the screens of this stop at once. */
+    /** For the tests: finish the screens of this sequence at once. */
     void skip() {
         g.transition.finishNow();
-        while (active()) {
-            end();
-            g.transition.finishNow();
-        }
+        while (active()) skipCurrent();
+    }
+
+    /** For the tests: finish the screen on show (the next one of the sequence, if any, starts). */
+    void skipCurrent() {
+        g.transition.finishNow();
+        if (active()) end();
+        g.transition.finishNow();
     }
 
     void onDown(float x, float y) {

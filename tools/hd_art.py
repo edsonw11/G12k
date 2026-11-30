@@ -330,6 +330,10 @@ class Canvas:
         """Return a layer; whatever is drawn on it only shows inside the shape mask_draw draws."""
         return _Layer(self, mask_draw)
 
+    def finish_soft(self):
+        """Like finish(), but keeps the soft (anti-aliased) alpha: for the 4x twins, which are drawn magnified and bilinear filtered."""
+        return self.im.convert("RGBa").resize((self.w, self.h), Image.BOX).convert("RGBA")
+
     def finish(self):
         small = self.im.convert("RGBa").resize((self.w, self.h), Image.BOX).convert("RGBA")
         px = [(r, g, b, 255) if a >= 128 else CLEAR for r, g, b, a in small.getdata()]
@@ -664,3 +668,52 @@ def build_hd_sprites():
             out[name] = stylize(img, cheeks=False, sheen=False, eyes=False)
     out.update(vehicle_sprites(sprites))
     return out
+
+
+# ------------------------------------------------------------------ 4x twins drawn natively (smooth edges, not a second Scale2x)
+def _shade(c, k):
+    return tuple(max(0, min(255, round(v * k))) for v in c)
+
+
+def _fruit4(name):
+    """A fruit of the 10x10 sprite drawn as vector art on a 40x40 canvas (4 px per source pixel) with soft edges."""
+    P = gen_assets.PAL
+    f = 4
+    cv = Canvas(40, 40)
+
+    def e(x0, y0, x1, y1, fill, outline=None, w=1.0):
+        cv.ellipse(x0 * f, y0 * f, x1 * f, y1 * f, fill, outline, w * f)
+
+    if name == "fruit_0":
+        cv.line([(5.2 * f, 3 * f), (4.6 * f, 0.9 * f)], P["D"], 1.1 * f)
+        e(0.6, 2.0, 9.4, 9.6, P["R"], K, 0.9)
+        e(1.2, 5.6, 8.8, 9.0, P["r"])
+        e(1.6, 2.9, 8.6, 8.2, P["R"])
+        cv.poly([(5 * f, 2.6 * f), (6.4 * f, 1.0 * f), (7.6 * f, 1.8 * f), (6.4 * f, 2.9 * f)], P["V"], K, 0.5 * f)
+        e(6.4, 3.2, 8.0, 4.8, P["W"])
+    elif name == "fruit_1":
+        body = [(1.0 * f, 5.0 * f), (3.0 * f, 8.6 * f), (6.0 * f, 8.0 * f), (8.2 * f, 4.6 * f), (8.6 * f, 1.6 * f),
+                (7.0 * f, 1.8 * f), (5.4 * f, 5.4 * f), (2.6 * f, 6.0 * f)]
+        cv.poly(body, P["Y"], K, 0.9 * f)
+        cv.line([(2.4 * f, 7.4 * f), (5.2 * f, 6.8 * f), (7.4 * f, 3.6 * f)], P["y"], 0.9 * f)
+        cv.rect(7.0 * f, 0.4 * f, 8.8 * f, 2.0 * f, P["D"], K, 0.5 * f)
+    elif name == "fruit_2":
+        e(0.6, 1.6, 9.4, 9.6, P["F"] if "F" in P else (255, 150, 30), K, 0.9)
+        base = P["F"] if "F" in P else (255, 150, 30)
+        e(1.6, 5.4, 8.6, 9.0, _shade(base, 0.86))
+        e(1.6, 2.4, 8.2, 8.0, base)
+        cv.poly([(4.2 * f, 1.7 * f), (5.8 * f, 0.6 * f), (6.4 * f, 1.8 * f)], P["V"], K, 0.4 * f)
+        e(6.2, 3.0, 8.0, 4.6, P["W"])
+        for x, y in ((3.0, 4.6), (5.4, 6.6), (3.6, 7.2)):
+            e(x - 0.3, y - 0.3, x + 0.3, y + 0.3, _shade(base, 0.8))
+    else:  # fruit_3, the strawberry
+        cv.poly([(0.6 * f, 2.6 * f), (9.4 * f, 2.6 * f), (8.2 * f, 7.0 * f), (5 * f, 9.6 * f), (1.8 * f, 7.0 * f)], P["R"], K, 0.9 * f)
+        cv.poly([(2.2 * f, 3 * f), (5 * f, 0.4 * f), (7.8 * f, 3 * f), (5 * f, 3.8 * f)], P["V"], K, 0.5 * f)
+        for x, y in ((2.4, 5.0), (5.0, 5.8), (7.6, 5.0), (3.8, 7.4), (6.2, 7.4)):
+            e(x - 0.35, y - 0.35, x + 0.35, y + 0.35, P["Y"])
+    return cv.finish_soft()
+
+
+def build_hd4_sprites():
+    """{name: image} of the 4x twins drawn natively (exactly 4x the gen_assets sprite); the others are made from the 2x twin."""
+    return {n: _fruit4(n) for n in ("fruit_0", "fruit_1", "fruit_2", "fruit_3")}

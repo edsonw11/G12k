@@ -3,9 +3,12 @@
 Fails when:
 - a sprite in res/drawable-nodpi has no <name>_hd.png twin, or the twin is not exactly 2x;
 - a sprite (other than the font) is only a plain upscale instead of the hand tuned hd_art look;
+- a sprite has no <name>_hd4.png twin of exactly 4x (the one HdCanvas uses when a sprite is drawn magnified more than 2x);
 - the smooth 4x font (font_x4.png) is missing or has the wrong size;
 - Java code loads or scales a bitmap outside Renderer.load (such a bitmap would never get its 32 bit twin),
-  or draws text without the PixelFont (which switches to the smooth letters on the 32 bit canvas).
+  or draws text without the PixelFont (which switches to the smooth letters on the 32 bit canvas);
+- a Java file outside the known drawing helpers calls drawBitmap (sprites must go through Pix.sprite or the Renderer helpers
+  so they reach HdCanvas and its twin choice), or builds a Canvas other than the frame canvas.
 Run by scripts/test.sh.
 """
 import os
@@ -28,6 +31,11 @@ FORBIDDEN = [
 ]
 
 
+# Files that may call drawBitmap: they all draw on the canvas the game hands them (an HdCanvas in 32 bits).
+DRAWERS = {"Pix.java", "Renderer.java", "DriveRenderer.java", "PixelFont.java", "FineArt.java", "SpaceArt.java", "GameView.java", "HdCanvas.java"}
+CANVAS_OWNERS = {"GameView.java", "HdCanvas.java"}
+
+
 def fail(errors, msg):
     errors.append(msg)
 
@@ -36,7 +44,7 @@ def check_twins(errors):
     sys.path.insert(0, HERE)
     import hd_art  # noqa: E402
     art = hd_art.build_hd_sprites()
-    names = sorted(f[:-4] for f in os.listdir(DRAW) if f.endswith(".png") and not f.endswith("_hd.png") and f != "font_x4.png")
+    names = sorted(f[:-4] for f in os.listdir(DRAW) if f.endswith(".png") and not f.endswith("_hd.png") and not f.endswith("_hd4.png") and f != "font_x4.png")
     for n in names:
         twin = os.path.join(DRAW, n + "_hd.png")
         if not os.path.exists(twin):
@@ -45,6 +53,14 @@ def check_twins(errors):
         a, b = Image.open(os.path.join(DRAW, n + ".png")), Image.open(twin)
         if b.size != (a.width * 2, a.height * 2):
             fail(errors, f"{n}: twin is {b.size}, expected {(a.width * 2, a.height * 2)}")
+        if n != "font":
+            t4 = os.path.join(DRAW, n + "_hd4.png")
+            if not os.path.exists(t4):
+                fail(errors, f"{n}: no 4x twin {n}_hd4.png (magnified sprites would show big square pixels)")
+            else:
+                c = Image.open(t4)
+                if c.size != (a.width * 4, a.height * 4):
+                    fail(errors, f"{n}: 4x twin is {c.size}, expected {(a.width * 4, a.height * 4)}")
         if n != "font" and n not in art:
             fail(errors, f"{n}: only a plain upscale in 32 bits (add it to hd_art)")
     font = os.path.join(DRAW, "font.png")
@@ -58,12 +74,25 @@ def check_twins(errors):
     return len(names)
 
 
+def check_keep(errors):
+    """The release build shrinks resources: the twins are loaded by name, so keep.xml must keep both the 2x and the 4x ones."""
+    keep = os.path.join(ROOT, "android", "app", "src", "main", "res", "raw", "keep.xml")
+    text = open(keep, encoding="utf-8").read() if os.path.exists(keep) else ""
+    for pattern in ("@drawable/*_hd", "@drawable/*_hd4"):
+        if not re.search(re.escape(pattern) + r"(,|\")", text):
+            fail(errors, f"res/raw/keep.xml does not keep {pattern}: the release build would drop those twins and the 32 bit look would fall back to 16 bit blocks")
+
+
 def check_code(errors):
     files = sorted(f for f in os.listdir(SRC) if f.endswith(".java"))
     for f in files:
         text = open(os.path.join(SRC, f), encoding="utf-8").read()
         if f not in LOADERS and "decodeResource" in text:
             fail(errors, f"{f}: decodes a bitmap itself: use Renderer.load so it gets its 32 bit twin")
+        if f not in DRAWERS and re.search(r"\.drawBitmap\(", text):
+            fail(errors, f"{f}: calls drawBitmap itself: draw sprites with Pix.sprite so HdCanvas swaps in the right twin")
+        if f not in CANVAS_OWNERS and re.search(r"new\s+Canvas\(", text):
+            fail(errors, f"{f}: builds its own Canvas: it would not be an HdCanvas, so no 32 bit twins")
         if f in ("GameView.java",):
             continue  # the frame buffer itself
         for rx, why in FORBIDDEN:
@@ -75,6 +104,7 @@ def check_code(errors):
 def main():
     errors = []
     sprites = check_twins(errors)
+    check_keep(errors)
     files = check_code(errors)
     for e in errors:
         print("FAIL " + e)

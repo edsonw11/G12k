@@ -20,10 +20,10 @@ public final class StageJourneyTest {
 
     static Game play(int who, boolean bot, boolean noFruits) {
         Game g = new Game();
+        g.bonuses.on = false;
         g.onDown(100, 100);
         for (int i = 0; i < 30; i++) g.update(DT);
         float[] r = g.pickRect(who);
-        g.bonuses.on = false;
         g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
         if (noFruits) for (Thing t : g.things) if (t.kind == Game.FRUIT) t.gone = true;
         for (int i = 0; i < 60 * 1500 && g.mode == Game.Mode.PLAY; i++) {

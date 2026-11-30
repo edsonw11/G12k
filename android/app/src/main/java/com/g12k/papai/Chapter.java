@@ -54,8 +54,13 @@ final class Chapter {
 
     /** What the phase shows, in order, for the validation menu of the dev build. */
     String[] plan() {
-        return new String[]{"ROTINA EM CASA: BÔNUS", "CORRIDA NO BAIRRO", "QUEBRA-CABEÇA: BÔNUS", Stages.label(first),
-                "TRAVESSIA", "LETRAS OU IDIOMA: BÔNUS", "CARRO, AVIÃO OU JIPE", Stages.label(second), "MATEMÁTICA: BÔNUS",
-                boss ? "O VILÃO NO PORTÃO" : "CHEGADA NA ESCOLA"};
+        String[] run = {"CORRIDA NO BAIRRO", Stages.label(first), "TRAVESSIA", "CARRO, AVIÃO OU JIPE", Stages.label(second),
+                boss ? "O VILÃO NO PORTÃO" : "CHEGADA NA ESCOLA", "ESCOLA: 1 BÔNUS DE APRENDER", "ALMOÇO"};
+        String[] all = new String[run.length + (number == 1 ? 0 : 1) + (boss ? 1 : 0)];
+        int n = 0;
+        if (number > 1) all[n++] = "NOITE E MANHÃ: DORMIR, ACORDAR, 1 ROTINA";
+        for (String step : run) all[n++] = step;
+        if (boss) all[n] = "JANTAR E DORMIR";
+        return all;
     }
 }

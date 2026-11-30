@@ -14,6 +14,7 @@ done
 javac -d "$out" "${rules[@]}" tests/*.java
 status=0
 python3 tools/test_32bit_rules.py || status=1 # 32 BITS must change every sprite and every text
+python3 tools/test_render_audit.py || status=1 # the 16 / 32 bit screenshot check must tell the two looks apart
 for t in tests/*Test.java; do
   name=$(basename "$t" .java)
   java -cp "$out" "com.g12k.papai.$name" || status=1

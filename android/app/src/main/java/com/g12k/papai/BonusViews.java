@@ -5,10 +5,12 @@ final class BonusViews {
     private final BonusView teeth = new TeethBonusView(), bed = new BedBonusView(), shower = new ShowerBonusView(),
             hair = new HairBonusView(), dress = new DressBonusView(), meal = new MealBonusView(), pets = new FeedPetsBonusView(),
             language = new LanguageBonusView(), memory = new MemoryBonusView(), car = new CarPuzzleBonusView(), math = new MathBonusView(), numbers = new NumbersBonusView(),
-            letters = new LettersBonusView();
+            letters = new LettersBonusView(), wake = new WakeBonusView(), sleep = new SleepBonusView();
 
     BonusView of(Bonus b) {
         if (b instanceof TeethBonus) return teeth;
+        if (b instanceof WakeBonus) return wake;
+        if (b instanceof SleepBonus) return sleep;
         if (b instanceof MathBonus) return math;
         if (b instanceof NumbersBonus) return numbers;
         if (b instanceof LettersBonus) return letters;

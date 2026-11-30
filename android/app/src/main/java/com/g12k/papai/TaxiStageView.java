@@ -131,7 +131,9 @@ final class TaxiStageView implements StageView {
         for (int i = 0; i < 2; i++) {
             float fx = x + (i == 0 ? -r : r);
             px.rect(c, fx - 1, 120, 2, 52, 0xFF5A5F6A);
-            px.poly(c, Pix.OUTLINE, fx - (i == 0 ? 0 : 14) - 1, 119, fx + (i == 0 ? 14 : 0) + 1, 119, fx + (i == 0 ? 14 : 0) + 1, 131, fx - (i == 0 ? 0 : 14) - 1, 131);
+            float fl = fx - (i == 0 ? 0 : 14) - 1;
+            if (c instanceof HdCanvas) px.round(c, fl, 119, 16, 12, 2.5f, Pix.OUTLINE); // 32 bits: soft corners
+            else px.poly(c, Pix.OUTLINE, fl, 119, fl + 16, 119, fl + 16, 131, fl, 131);
             px.rect(c, fx - (i == 0 ? 0 : 13), 120, 13, 10, edge);
             px.rect(c, fx - (i == 0 ? -4 : 8), 122, 5, 6, Pix.WHITE);
         }

@@ -1,53 +1,69 @@
 package com.g12k.papai;
 
 /**
- * A meal with three variants, each its own scene and menu: breakfast (kitchen in the morning sun), lunch (school
- * cafeteria with a tray) and dinner (home at night, family lamp on). The boy sits big at the table. Drag each healthy
- * food to him: anywhere on his face or chest feeds him, he opens wide, chews, smiles, and the food name is spoken in
- * Portuguese and shown with English and Spanish. A treat (candy, soda...) makes him shake his head and goes back. At
- * dinner a small dessert waits until every healthy food is eaten and is the last bite.
+ * A meal with three variants, each its own scene: breakfast (kitchen in the morning sun), lunch (school cafeteria) and
+ * dinner (home at night, family lamp on). Everyone at the table is fed, not only the boy: the boy, the companion (or the
+ * two of them) and at dinner the family. Each person shows a thought bubble with the food they want (a picture, the word
+ * in Portuguese, English and Spanish). The child drags that food to that person (anywhere on the face or chest): the
+ * right person chews happily, and the voice says the word. Another person shakes the head politely and says what they
+ * want. When everyone has eaten, a dessert round starts, again one wish for each person, and then "HUMMM!" ends it.
  * Rules only, no Android classes: the drawing lives in MealBonusView.
  */
 final class MealBonus extends Bonus {
     static final int BREAKFAST = 0, LUNCH = 1, DINNER = 2;
-    static final float CHEW_TIME = 0.9f;           // seconds he chews one food
-    static final float ITEM = 24;
-    static final float FEET_Y = 168, FIG_H = 104;  // the boy (see BoyArt.figure): the table hides his legs
-    static final float TABLE_Y = 128;              // the top of the table, in front of him
-    static final float MOUTH_Y = FEET_Y - FIG_H + 0.2f * FIG_H * 1.52f; // the middle of his mouth: head center plus 0.52 radius
-    static final float MOUTH_NEAR = 44;            // a food this close to his mouth makes him open it
-    static final float FACE_HALF_W = 36, FACE_TOP = 58, FACE_BOTTOM = MOUTH_Y + 26; // a drop anywhere on his face and chest is fed to him
+    static final int FOOD_KINDS = 17;              // foods that have a name and a picture (see FoodArt)
+    static final int BOY = -1;                     // the id of the boy in who[]
+    static final float CHEW_TIME = 0.9f;           // seconds one person chews a food
+    static final float ITEM = 30;                  // the touch size of a food on the table
+    static final float FEET_Y = 172;               // the feet of the people (the table hides their legs)
+    static final float TABLE_Y = 128;              // the top of the table in front of them
+    static final float ROW_Y = 150;                // the foods wait on the table in one row at this height
+    static final float INTRO_TIME = 1.6f;          // seconds the word SOBREMESA stays on screen
 
-    static final int DESSERT = 13, TREAT_FIRST = 14;
-    // 0..12 healthy, 13 dessert, 14..16 treats
+    // 0..12 meals, 13..16 desserts
     static final String[] NAME = {"LEITE", "PÃO", "BANANA", "CEREAL", "SUCO",
         "ARROZ", "FEIJÃO", "FRANGO", "SALADA",
         "SOPA", "MACARRÃO", "LEGUMES", "ÁGUA",
-        "BOLINHO", "DOCE", "REFRIGERANTE", "PIRULITO"};
+        "BOLINHO", "SORVETE", "MELANCIA", "BISCOITO"};
     static final String[] EN = {"MILK", "BREAD", "BANANA", "CEREAL", "JUICE",
         "RICE", "BEANS", "CHICKEN", "SALAD",
         "SOUP", "PASTA", "VEGETABLES", "WATER",
-        "CUPCAKE", "CANDY", "SODA", "LOLLIPOP"};
+        "CUPCAKE", "ICE CREAM", "WATERMELON", "COOKIE"};
     static final String[] ES = {"LECHE", "PAN", "PLÁTANO", "CEREAL", "JUGO",
         "ARROZ", "FRIJOLES", "POLLO", "ENSALADA",
         "SOPA", "PASTA", "VERDURAS", "AGUA",
-        "MAGDALENA", "CARAMELO", "REFRESCO", "PIRULETA"};
-    /** The healthy foods of each meal. */
+        "MAGDALENA", "HELADO", "SANDÍA", "GALLETA"};
+    /** The foods of each meal the people can ask for. */
     static final int[][] MEAL_FOODS = {
         {0, 1, 2, 3, 4},
         {5, 6, 7, 8, 4},
         {9, 10, 11, 12}};
-    /** The treats offered to trick him: he never eats them. */
-    static final int[][] MEAL_TREATS = {{14, 15}, {16, 15}, {14}};
+    /** The desserts of the second round: every person asks for a different one. */
+    static final int[] DESSERTS = {13, 14, 15, 16};
     static final String[] MEAL_TITLE = {"CAFÉ DA MANHÃ", "ALMOÇO", "JANTAR"};
+    /** The family that joins the table at dinner, in the order they sit down (the companion never sits twice). */
+    private static final int[] FAMILY = {Game.C_MAMAE, Game.C_PAPAI, Game.C_VOVO_A, Game.C_TIA};
 
-    final int meal, need, n, healthy;
+    final int meal, diners, need;
     final float cx = viewW / 2f;
-    final int[] food;
-    final float[] x, y, homeX, homeY, shake;
-    final boolean[] eaten;
-    int held = -1, eatenCount, chewFood = -1, nameFood = -1;
-    float nameT, offX, offY, chewT, noT, joy;
+    final int[] who;                 // BOY or a Game.C_* for each seat, left to right
+    final float[] seatX, seatH;      // where each person sits and how tall the figure is
+    final float halfW;               // a drop this near a seat (sideways) is for that person
+    final int[] want, wantDessert;   // the food each person asks for in each round
+    final boolean[] fed;             // already took the food of this round
+    final float[] chewT, noT, joy;   // chewing, shaking the head, celebrating
+    final int[] chewFood;
+    int round, eatenCount, lastFood = -1, lastFed = -1;
+    float introT, nameT, yumT;
+    boolean yum;
+
+    // the foods on the table (they change when the dessert comes)
+    int n;
+    int[] food;
+    float[] x, y, homeX, homeY, shake;
+    boolean[] eaten;
+    int held = -1;
+    float offX, offY;
 
     /** The breakfast (the morning routine screen). */
     MealBonus(Game game, long seed) {
@@ -55,38 +71,100 @@ final class MealBonus extends Bonus {
     }
 
     MealBonus(Game game, long seed, int meal) {
+        this(game, seed, meal, defaultDiners(game, meal));
+    }
+
+    /** Explicit number of people at the table, from 1 (only the boy) to 4. */
+    MealBonus(Game game, long seed, int meal, int diners) {
         super(game, seed);
         this.meal = meal;
-        int[] list = MEAL_FOODS[meal];
-        healthy = list.length;
-        boolean dessert = meal == DINNER;
-        need = healthy + (dessert ? 1 : 0);
-        int[] treats = MEAL_TREATS[meal];
-        n = need + treats.length;
-        food = new int[n];
-        int k = 0;
-        for (int f : list) food[k++] = f;
-        if (dessert) food[k++] = DESSERT;
-        for (int t : treats) food[k++] = t;
-        for (int i = n - 1; i > 0; i--) {
-            int j = rnd.nextInt(i + 1);
-            int t = food[i];
-            food[i] = food[j];
-            food[j] = t;
+        this.diners = Math.max(1, Math.min(4, diners));
+        need = this.diners * 2;
+        who = seatOrder(game, this.diners);
+        int d = this.diners;
+        seatX = new float[d];
+        seatH = new float[d];
+        float sp = d == 1 ? 80 : Math.min(d == 2 ? 92 : 86, (viewW - 16) / (float) d);
+        halfW = Math.max(20, Math.min(34, sp / 2));
+        for (int i = 0; i < d; i++) {
+            seatX[i] = cx + (i - (d - 1) / 2f) * sp;
+            seatH[i] = (d <= 2 ? 100 : d == 3 ? 92 : 84) + (who[i] == BOY ? 6 : 0);
         }
+        want = new int[d];
+        wantDessert = new int[d];
+        fed = new boolean[d];
+        chewT = new float[d];
+        noT = new float[d];
+        joy = new float[d];
+        chewFood = new int[d];
+        java.util.Arrays.fill(chewFood, -1);
+        for (int i = 0; i < 6; i++) rnd.nextInt(); // neighbor seeds give similar first numbers: skip them
+        int[] pool = shuffled(MEAL_FOODS[meal]);
+        int[] sweets = shuffled(DESSERTS);
+        for (int i = 0; i < d; i++) {
+            want[i] = pool[i];
+            wantDessert[i] = sweets[i];
+        }
+        // the table: what they ask for, and one more food nobody asked for (so there is something to choose)
+        int extra = pool.length > d ? 1 : 0;
+        int[] list = new int[d + extra];
+        for (int i = 0; i < list.length; i++) list[i] = pool[i];
+        setTable(shuffled(list));
+    }
+
+    /** How many sit at the table by default: the boy and the companion(s), plus the family at dinner (4 on a wide screen, 3 on a narrow one). */
+    static int defaultDiners(Game game, int meal) {
+        int with = game.companion == Game.C_TRIO ? 3 : 2;
+        if (meal != DINNER) return with;
+        return Math.min(game.viewW >= 320 ? 4 : 3, with + 2);
+    }
+
+    /** Who sits where, left to right: the boy stays near the middle, the others sit around him (companion first, then the family). */
+    private static int[] seatOrder(Game game, int diners) {
+        java.util.List<Integer> others = new java.util.ArrayList<>();
+        if (game.companion == Game.C_TRIO) {
+            others.add(Game.C_PEDRO);
+            others.add(Game.C_BIA);
+        } else {
+            others.add(game.companion);
+        }
+        for (int f : FAMILY) if (!others.contains(f)) others.add(f);
+        java.util.LinkedList<Integer> seats = new java.util.LinkedList<>();
+        seats.add(BOY);
+        for (int i = 0; i < diners - 1; i++) {
+            if (i % 2 == 0) seats.addLast(others.get(i)); else seats.addFirst(others.get(i));
+        }
+        int[] out = new int[diners];
+        for (int i = 0; i < diners; i++) out[i] = seats.get(i);
+        return out;
+    }
+
+    private int[] shuffled(int[] src) {
+        int[] a = src.clone();
+        for (int i = a.length - 1; i > 0; i--) {
+            int j = rnd.nextInt(i + 1);
+            int t = a[i];
+            a[i] = a[j];
+            a[j] = t;
+        }
+        return a;
+    }
+
+    /** Puts these foods on the table in one row, each on its own plate. */
+    private void setTable(int[] list) {
+        n = list.length;
+        food = list;
         x = new float[n];
         y = new float[n];
         homeX = new float[n];
         homeY = new float[n];
         shake = new float[n];
         eaten = new boolean[n];
-        int perRow = (n + 1) / 2;
-        float sp = Math.min(84, (viewW - 24) / (float) perRow);
+        held = -1;
+        float sp = Math.min(62, (viewW - 14) / (float) n);
         for (int i = 0; i < n; i++) {
-            int row = i / perRow, col = i % perRow;
-            int inRow = row == 0 ? perRow : n - perRow;
-            homeX[i] = cx + (col - (inRow - 1) / 2f) * sp + rnd.nextInt(5) - 2;
-            homeY[i] = (row == 0 ? 143 : 166) + rnd.nextInt(3) - 1;
+            homeX[i] = cx + (i - (n - 1) / 2f) * sp;
+            homeY[i] = ROW_Y;
             x[i] = homeX[i];
             y[i] = homeY[i];
         }
@@ -97,52 +175,88 @@ final class MealBonus extends Bonus {
         return MEAL_TITLE[meal];
     }
 
-    /** A treat that tricks him: never eaten. */
-    boolean isTreat(int i) {
-        return food[i] >= TREAT_FIRST;
+    /** The food this person asks for in this round. */
+    int wantOf(int d) {
+        return round == 0 ? want[d] : wantDessert[d];
     }
 
-    /** The dinner dessert: eaten last, after every healthy food. */
-    boolean isDessert(int i) {
-        return food[i] == DESSERT;
+    /** The three words of the thought bubble of a person: Portuguese, English, Spanish. Null when they are not asking. */
+    String[] bubbleWords(int d) {
+        if (fed[d]) return null;
+        int f = wantOf(d);
+        return new String[]{NAME[f], EN[f], ES[f]};
     }
 
-    /** Healthy foods still on the table. */
-    int healthyLeft() {
-        int left = 0;
-        for (int i = 0; i < n; i++) if (!eaten[i] && !isTreat(i) && !isDessert(i)) left++;
-        return left;
+    boolean chewing(int d) {
+        return chewT[d] > 0;
     }
 
-    /** He takes this food: healthy ones always, the dessert only when the healthy foods are gone, treats never. */
-    boolean accepts(int i) {
-        if (isTreat(i)) return false;
-        return !isDessert(i) || healthyLeft() == 0;
+    boolean anyChewing() {
+        for (float t : chewT) if (t > 0) return true;
+        return false;
     }
 
-    /** Food swallowed so far: it only reaches 1 when the last food is swallowed. */
+    boolean dessertRound() {
+        return round == 1;
+    }
+
+    /** How many people still wait for their food in this round. */
+    int hungry() {
+        int k = 0;
+        for (boolean f : fed) if (!f) k++;
+        return k;
+    }
+
+    /** The first person who still waits, or -1. */
+    int nextDiner() {
+        for (int d = 0; d < diners; d++) if (!fed[d]) return d;
+        return -1;
+    }
+
+    /** The table item holding the food this person asks for, or -1. */
+    int itemFor(int d) {
+        for (int i = 0; i < n; i++) if (!eaten[i] && food[i] == wantOf(d)) return i;
+        return -1;
+    }
+
+    /** Food swallowed by everybody so far: it reaches 1 only when the last dessert is swallowed. */
     @Override
     float progress() {
         if (eatenCount >= need) return 1f;
         return Math.min(0.99f, eatenCount / (float) need);
     }
 
-    boolean chewing() {
-        return chewT > 0;
+    float faceY(int d) {
+        return FEET_Y - seatH[d] + seatH[d] * 0.2f;
     }
 
-    /** True when the held food is close enough to his mouth that he opens it. */
-    boolean mouthOpen() {
-        return held >= 0 && (nearMouth(x[held], y[held], MOUTH_NEAR) || onFace(x[held], y[held]));
+    /** The middle of the mouth of a person: the head center plus half a head radius. */
+    float mouthY(int d) {
+        return FEET_Y - seatH[d] + seatH[d] * 0.304f;
     }
 
-    /** The whole face and chest area counts as his mouth: a loose drop is forgiven. */
-    boolean onFace(float px, float py) {
-        return Math.abs(px - cx) <= FACE_HALF_W && py >= FACE_TOP && py <= FACE_BOTTOM;
+    /** The person a dropped food is for: anywhere on the face or chest above the table counts, and a loose drop is forgiven. -1 when it is not near anybody. */
+    int targetDiner(float px, float py) {
+        if (py > TABLE_Y + 6 || py < Bonus.TOP) return -1;
+        int best = -1;
+        float bestDx = halfW + 1;
+        for (int d = 0; d < diners; d++) {
+            float dx = Math.abs(px - seatX[d]);
+            if (dx <= halfW && dx < bestDx) {
+                best = d;
+                bestDx = dx;
+            }
+        }
+        return best;
     }
 
-    boolean nearMouth(float px, float py, float r) {
-        return Math.hypot(px - cx, py - MOUTH_Y) <= r;
+    /** True when the held food is over this person: they open their mouth for it. */
+    boolean mouthOpen(int d) {
+        return held >= 0 && !fed[d] && targetDiner(x[held], y[held]) == d;
+    }
+
+    boolean accepts(int d, int i) {
+        return !fed[d] && !chewing(d) && food[i] == wantOf(d);
     }
 
     int itemAt(float px, float py) {
@@ -153,22 +267,26 @@ final class MealBonus extends Bonus {
         return -1;
     }
 
-    /** The next food he wants: a healthy one, or the dessert once they are all gone. -1 when nothing is left. */
-    int firstRight() {
-        for (int i = 0; i < n; i++) if (!eaten[i] && accepts(i)) return i;
-        return -1;
-    }
-
-    /** He takes a food in his mouth and chews it: it is swallowed when the chewing ends. */
-    private void eat(int i, boolean byChild) {
+    /** This person takes the food and chews it: it counts when they swallow. */
+    private void eat(int d, int i, boolean byChild) {
         eaten[i] = true;
-        chewFood = food[i];
-        chewT = CHEW_TIME;
-        nameFood = food[i];
+        fed[d] = true;
+        chewFood[d] = food[i];
+        chewT[d] = CHEW_TIME;
+        lastFood = food[i];
+        lastFed = d;
         nameT = 1.6f;
         sound(Game.S_FRUIT);
         say("pt", NAME[food[i]]);
         if (byChild) progressed();
+    }
+
+    /** The wrong person: they shake the head politely and say what they want. */
+    private void refuse(int d, int i) {
+        shake[i] = 0.5f;
+        noT[d] = 0.9f;
+        sound(Game.S_BOING);
+        say("pt", fed[d] ? "JÁ COMI" : "EU QUERO " + NAME[wantOf(d)]);
     }
 
     @Override
@@ -192,42 +310,69 @@ final class MealBonus extends Bonus {
         if (held < 0) return;
         int i = held;
         held = -1;
-        if (onFace(x[i], y[i]) && !chewing()) {
-            if (accepts(i)) {
-                eat(i, true);
+        int d = targetDiner(x[i], y[i]);
+        if (d >= 0) {
+            if (accepts(d, i)) {
+                eat(d, i, true);
                 return;
             }
-            shake[i] = 0.5f; // a treat, or the dessert too early: he shakes his head and it waits
-            noT = 0.8f;
-            sound(Game.S_BOING);
+            refuse(d, i);
         }
         x[i] = homeX[i];
         y[i] = homeY[i];
     }
 
-    /** One step, only when autoHelp is on (the tests): in the game the child must feed him, help() only waits for the hint. */
+    /** One step, only when autoHelp is on (the tests): in the game the child must feed them, help() only waits for the hint. */
     @Override
     void help() {
-        if (!autoHelp || chewing()) return;
-        int i = firstRight();
-        if (i >= 0) eat(i, false);
+        if (!autoHelp) return;
+        for (int d = 0; d < diners; d++) {
+            if (fed[d] || chewing(d)) continue;
+            int i = itemFor(d);
+            if (i >= 0) {
+                eat(d, i, false);
+                return;
+            }
+        }
+    }
+
+    private void startDessert() {
+        round = 1;
+        java.util.Arrays.fill(fed, false);
+        setTable(shuffled(wantDessert));
+        introT = INTRO_TIME;
+        say("pt", "SOBREMESA");
+        sound(Game.S_COIN);
     }
 
     @Override
     void tick(float dt) {
         nameT = Math.max(0, nameT - dt);
-        noT = Math.max(0, noT - dt);
-        joy = Math.max(0, joy - dt);
-        if (chewT > 0) {
-            chewT -= dt;
-            if (chewT <= 0) {
-                chewT = 0;
-                chewFood = -1;
-                eatenCount++;
-                joy = 0.7f;
-                sound(Game.S_COIN);
+        introT = Math.max(0, introT - dt);
+        if (yum) yumT += dt;
+        for (int i = 0; i < n; i++) shake[i] = Math.max(0, shake[i] - dt);
+        for (int d = 0; d < diners; d++) {
+            noT[d] = Math.max(0, noT[d] - dt);
+            joy[d] = Math.max(0, joy[d] - dt);
+            if (chewT[d] > 0) {
+                chewT[d] -= dt;
+                if (chewT[d] <= 0) swallow(d);
             }
         }
-        for (int i = 0; i < n; i++) shake[i] = Math.max(0, shake[i] - dt);
+    }
+
+    private void swallow(int d) {
+        chewT[d] = 0;
+        chewFood[d] = -1;
+        eatenCount++;
+        joy[d] = 1.1f;
+        sound(Game.S_COIN);
+        if (hungry() > 0 || anyChewing()) return;
+        if (round == 0) {
+            startDessert();
+        } else {
+            yum = true;
+            say("pt", "HUMMM");
+        }
     }
 }

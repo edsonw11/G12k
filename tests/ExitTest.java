@@ -23,6 +23,7 @@ public final class ExitTest {
 
     private static Game playing() {
         Game g = new Game();
+        g.bonuses.on = false; // no wake up screen before the picker
         g.onDown(100, 100);
         for (int i = 0; i < 30; i++) g.update(DT);
         float[] r = g.pickRect(0);

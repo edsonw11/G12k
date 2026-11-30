@@ -58,6 +58,7 @@ public final class GameTest {
     static void titleTapStartsTheGame() {
         Game g = new Game();
         check(g.mode == Game.Mode.TITLE, "starts on the title screen");
+        g.bonuses.on = false; // the wake up screen between the title and the picker has its own tests
         g.onDown(100, 100);
         check(g.mode == Game.Mode.PICK, "a tap anywhere on the title opens the picker");
         float[] r = g.pickRect(3);
@@ -842,10 +843,10 @@ public final class GameTest {
 
     static Game started(int who, boolean skate) {
         Game g = new Game();
+        g.bonuses.on = false; // the journey tests skip the bonus screens (they have their own tests)
         g.onDown(100, 100);
         for (int i = 0; i < 30; i++) g.update(DT);
         float[] r = g.pickRect(who);
-        g.bonuses.on = false; // the journey tests skip the bonus screens (they have their own tests)
         g.stagesOn = false; // and the special stages (StageJourneyTest plays them)
         g.varyTracks = false; // the same roads every time
         g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);

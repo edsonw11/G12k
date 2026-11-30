@@ -44,7 +44,9 @@ final class Drive {
             // the jungle (jeep only): scenery, an animal, a glowing mushroom of the cave
             I_PALM = 22, I_VINE = 23, I_FALL = 24, I_ANIMAL = 25, I_MUSH = 26,
             // the city extras: road works (a barrier), a rolling barrel, the flagman, the MOTO pickup, boats, a bus stop
-            I_WORKS = 27, I_BARREL = 28, I_FLAG = 29, I_MOTO = 30, I_BOAT = 31, I_BUSSTOP = 32;
+            I_WORKS = 27, I_BARREL = 28, I_FLAG = 29, I_MOTO = 30, I_BOAT = 31, I_BUSSTOP = 32,
+            // road hazards that only slow you down (a pothole, an oil slick), the jungle log to jump, a banana thrown by a monkey
+            I_HOLE = 33, I_OIL = 34, I_LOG = 35, I_BANANA = 36;
 
     // structures along the road: an open gallery (tunnel with arches), things to pass under, a river bridge to cross
     static final int S_NONE = 0, S_GALLERY = 1, S_HIGHWAY = 2, S_RAIL = 3, S_FOOT = 4, S_RIVER = 5;
@@ -58,11 +60,75 @@ final class Drive {
     // traffic kinds
     static final int T_CAR = 0, T_TRACTOR = 1, T_BUS = 2;
 
+    // the look of a vehicle in the traffic: seven everyday ones (never the player's pickup), then the two specials
+    static final int L_SEDAN = 0, L_HATCH = 1, L_VAN = 2, L_BOX = 3, L_BUS = 4, L_TAXI = 5, L_ICE = 6, L_TRACTOR = 7, L_STOPBUS = 8;
+    static final int EVERYDAY_LOOKS = 7;
+    static final int[] LOOK_WEIGHT = {20, 20, 15, 12, 13, 12, 8};
+    static final int[] LOOK_COLORS = {3, 3, 2, 2, 1, 1, 1, 1, 1};
+    static final float[] LOOK_WIDTH = {480, 440, 540, 620, 640, 480, 540, 560, 640};
+    static final String[] LOOK_NAME = {"sedan", "hatch", "van", "box", "bus", "taxi", "ice", "tractor", "bus"};
+
+    /** The sprite (drawable name) of a traffic look and color. */
+    static String spriteName(int look, int color) {
+        switch (look) {
+            case L_BUS:
+            case L_STOPBUS: return "bus_rear";
+            case L_TRACTOR: return "tractor_rear";
+            case L_TAXI: return "tr_taxi_0";
+            case L_ICE: return "tr_ice_0";
+            default: return "tr_" + LOOK_NAME[look] + "_" + (color % LOOK_COLORS[look]);
+        }
+    }
+
+    /** A random everyday look, never the same as the one before it, so no look takes over the road. */
+    static int pickLook(Random rnd, int previous) {
+        int total = 0;
+        for (int w : LOOK_WEIGHT) total += w;
+        for (int tries = 0; tries < 20; tries++) {
+            int r = rnd.nextInt(total), look = 0;
+            while (r >= LOOK_WEIGHT[look]) r -= LOOK_WEIGHT[look++];
+            if (look != previous) return look;
+        }
+        return (previous + 1) % EVERYDAY_LOOKS;
+    }
+
+    // the cars that may change lane are the nimble ones
+    static boolean nimble(int look) {
+        return look == L_SEDAN || look == L_HATCH || look == L_TAXI || look == L_VAN;
+    }
+
+    static final int JAM_SEGS = 16;                            // cars this close count when looking for a free lane
+    static final float BLINK_TIME = 1.3f, CHANGE_TIME = 0.9f;  // the blinker warns, then the car slides over
+    static final int CHANGE_FROM = 70, CHANGE_TO = 38;         // segments ahead of the player where a lane change may start
+    static final int GOAL_FIRST = 6, GOAL_STEP = 6;            // the overtaking goal: cars to pass, and how much it grows
+
     // the wild animals of the jungle, with their names in English and Spanish (spoken and shown when they appear)
-    static final int A_MONKEY = 0, A_TOUCAN = 1, A_ELEPHANT = 2, A_JAGUAR = 3, A_GIRAFFE = 4, A_ZEBRA = 5, A_CROC = 6;
-    static final String[] ANIMAL_EN = {"MONKEY", "TOUCAN", "ELEPHANT", "JAGUAR", "GIRAFFE", "ZEBRA", "CROCODILE"};
-    static final String[] ANIMAL_ES = {"MONO", "TUCÁN", "ELEFANTE", "JAGUAR", "JIRAFA", "CEBRA", "COCODRILO"};
+    static final int A_MONKEY = 0, A_TOUCAN = 1, A_ELEPHANT = 2, A_JAGUAR = 3, A_GIRAFFE = 4, A_ZEBRA = 5, A_CROC = 6, A_LION = 7;
+    static final String[] ANIMAL_EN = {"MONKEY", "TOUCAN", "ELEPHANT", "JAGUAR", "GIRAFFE", "ZEBRA", "CROCODILE", "LION"};
+    static final String[] ANIMAL_ES = {"MONO", "TUCÁN", "ELEFANTE", "JAGUAR", "JIRAFA", "CEBRA", "COCODRILO", "LEÓN"};
+    static final String[] ANIMAL_PT = {"MACACO", "TUCANO", "ELEFANTE", "ONÇA", "GIRAFA", "ZEBRA", "CROCODILO", "LEÃO"};
+    static final float CARD_TIME = 3.4f;     // the name card (Portuguese, English, Spanish) stays this long
+
+    /** The sprites (drawable names) that draw an animal: real animals, never a stand in. */
+    static String[] animalSprites(int type) {
+        switch (type) {
+            case A_MONKEY: return new String[]{"jt_monkey_0", "jt_monkey_1"};
+            case A_TOUCAN: return new String[]{"jt_toucan_0", "jt_toucan_1"};
+            case A_ELEPHANT: return new String[]{"jt_elephant_0", "jt_elephant_1"};
+            case A_JAGUAR: return new String[]{"jt_jaguar"};
+            case A_GIRAFFE: return new String[]{"jt_giraffe"};
+            case A_ZEBRA: return new String[]{"jt_zebra"};
+            case A_CROC: return new String[]{"jt_croc"};
+            default: return new String[]{"jt_lion_0", "jt_lion_1"};
+        }
+    }
+
+    /** The big walkers make the jeep wait while they cross. */
+    static boolean yields(int type) {
+        return type == A_ELEPHANT || type == A_GIRAFFE || type == A_LION;
+    }
     static final int ANIMAL_TRIGGER = 55;   // segments ahead where an animal wakes up and says its name
+    static final float BANANA_FALL = 0.5f;   // seconds a thrown banana needs to land
     static final float ELEPHANT_ROAD = 1.8f; // an elephant this close to the middle (road widths) makes the jeep creep
 
     // time of day and weather of a section of the road
@@ -111,6 +177,7 @@ final class Drive {
         float curve, y1, y2;
         boolean tunnel;
         int struct;         // Drive.S_* of the structure over this segment
+        boolean mud, ford;  // jungle: a muddy stretch (slow) and a river ford (splashing, slow)
         final List<Item> items = new ArrayList<>();
         // filled by the renderer every frame
         float scale, sx, sy, sw, clip;
@@ -128,7 +195,9 @@ final class Drive {
 
     static final class Traffic {
         float z, offset, speed;
-        int color, type;
+        int color, type, look;
+        boolean nimble, changed;              // may change lane (once), and did
+        float blink, slide, toOffset, fromOffset; // the blinker time left, the slide progress (0..1), the lane it goes to
         float stopZ, wait, vz; // bus: where it stops, how long it waits there, its speed now
         boolean hit, passed;
     }
@@ -152,7 +221,17 @@ final class Drive {
     final List<Special> specials = new ArrayList<>();
     final List<Integer> motoSegs = new ArrayList<>();
     final List<String> namesSaid = new ArrayList<>(); // English names announced so far (jeep)
-    int bridgeStart = -1, bridgeEnd = -1, elephantSlowdowns;
+    int bridgeStart = -1, bridgeEnd = -1, fordStart = -1, fordEnd = -1, elephantSlowdowns, animalYields;
+    final List<int[]> mudStretches = new ArrayList<>();
+    String[] card;                 // the animal name card: Portuguese, English, Spanish
+    float cardTime;
+    int bananas, bananasThrown, holes, oils, laneChanges, goalsDone, goal = GOAL_FIRST;
+    float slideTime, slideDir, mudSplash;
+    private int lastLook = -1;
+    private final List<Integer> closureSegs = new ArrayList<>();
+    private int closuresAnnounced;
+    private float lastNearTime = -99;
+    private int nearStreak;
     private final List<String> pendingBanners = new ArrayList<>();
     final Random rnd;
     int lightSeg = -1000, airportSeg = -1000, stopSeg, schoolSeg, runwayEnd = -1, landSeg = -1;
@@ -371,6 +450,8 @@ final class Drive {
         stopSeg = schoolSeg - 28;
         bridgeStart = (int) (0.56f * stopSeg);
         bridgeEnd = bridgeStart + 24;
+        fordStart = (int) (0.27f * stopSeg);
+        fordEnd = fordStart + 12;
     }
 
     /** Cuts the course into sections of time of day / weather, and finds the tunnels, the structures and the dark places. */
@@ -590,8 +671,9 @@ final class Drive {
      * lane c) completely free, and the corridor moves at most one lane between events, so there is always a way through.
      */
     private void cityEvents() {
-        final int coins = 0, cones = 1, line = 2, works = 3, barrel = 4, ramp = 5, boost = 6, puddle = 7, tractor = 8, bus = 9;
-        final int[] deck = {coins, cones, line, works, barrel, ramp, cones, works, boost, puddle, tractor, barrel, line, bus, works, coins};
+        final int coins = 0, cones = 1, line = 2, works = 3, barrel = 4, ramp = 5, boost = 6, puddle = 7, tractor = 8, bus = 9,
+                pothole = 10, oil = 11, closure = 12;
+        final int[] deck = {coins, cones, line, works, barrel, ramp, cones, pothole, works, boost, puddle, tractor, oil, barrel, closure, line, bus, works, coins, closure, pothole, oil};
         int[] order = deck.clone();
         for (int i = order.length - 1; i > 0; i--) {
             int j = rnd.nextInt(i + 1);
@@ -606,7 +688,7 @@ final class Drive {
             int t = order[ev++ % order.length];
             if (hold) hold = false;
             else c = Math.max(0, Math.min(2, c + rnd.nextInt(3) - 1));
-            if (t == bus && c == 2) t = tractor;
+            if (t == bus && c == 2) c = 1; // the bus stops in the right lane: the corridor moves to the middle
             int o1 = (c + 1) % 3, o2 = (c + 2) % 3;
             int pick = rnd.nextBoolean() ? o1 : o2;
             switch (t) {
@@ -668,6 +750,29 @@ final class Drive {
                     item(i + 3, I_PUDDLE, LANES[c]);
                     for (int k = 0; k < 4; k++) item(i + 6 + k * 2, I_COIN, LANES[c]);
                     break;
+                case pothole: // harmless holes: they slow you down, the free lane has the coins
+                    item(i, I_HOLE, LANES[pick]);
+                    item(i + 3, I_HOLE, LANES[c]);
+                    item(i + 6, I_HOLE, LANES[pick == o1 ? o2 : o1]);
+                    for (int k = 0; k < 4; k++) item(i + 8 + k * 2, I_COIN, LANES[c]);
+                    break;
+                case oil: // an oil slick (a slide) with a fruit in the middle of it: risk and reward
+                    item(i, I_OIL, LANES[pick]);
+                    item(i + 2, I_OIL, LANES[pick]);
+                    item(i + 1, I_FRUIT, LANES[pick]);
+                    for (int k = 0; k < 4; k++) item(i + 4 + k * 2, I_COIN, LANES[c]);
+                    break;
+                case closure: { // one lane closed by works: choose the safe lane with coins, or the one with a slick and a fruit
+                    int other = pick == o1 ? o2 : o1;
+                    for (int k = 2; k <= 8; k += 2) item(i - k, I_CONE, LANES[pick]);
+                    item(i, I_WORKS, LANES[pick]);
+                    item(i - 3, I_FLAG, pick == 0 ? -1.25f : pick == 2 ? 1.25f : 1.25f);
+                    item(i - 2, I_OIL, LANES[other]);
+                    item(i + 1, I_FRUIT, LANES[other]);
+                    for (int k = 0; k < 5; k++) item(i - 6 + k * 3, I_COIN, LANES[c]);
+                    closureSegs.add(i);
+                    break;
+                }
                 case tractor: { // a slow tractor: appears far ahead when the player gets near
                     Special sp = new Special();
                     sp.type = T_TRACTOR;
@@ -727,7 +832,7 @@ final class Drive {
     /** One of six obstacle and reward patterns at segment i; returns the main lane it used. */
     private int pattern(int i, int roll) {
         int l = rnd.nextInt(3);
-        int obstacle = kind == JEEP ? I_ROCK : I_CONE;
+        int obstacle = kind == JEEP ? (rnd.nextInt(3) == 0 ? I_LOG : I_ROCK) : I_CONE; // a log is jumped, a rock is dodged
         if (roll == 0 || roll == 3) {
             for (int k = 0; k < 5; k++) item(i + k * 2, I_COIN, LANES[l]);
         } else if (roll == 1) {
@@ -820,7 +925,57 @@ final class Drive {
         for (int i = 24; i < stopSeg - 40; i += 22) pattern(i, rolls[(i / 22) % rolls.length]);
         for (int i = 40; i < stopSeg - 30; i += 17) item(i + rnd.nextInt(6), I_PUDDLE, LANES[rnd.nextInt(3)]);
         for (int i = bridgeStart - 2; i <= bridgeEnd + 2; i++) { // the bridge is clear: no rocks, jumps or mud
-            segs.get(i).items.removeIf(it -> it.kind == I_ROCK || it.kind == I_RAMP || it.kind == I_PUDDLE);
+            segs.get(i).items.removeIf(it -> it.kind == I_ROCK || it.kind == I_LOG || it.kind == I_RAMP || it.kind == I_PUDDLE);
+        }
+        placeJungleTerrain();
+    }
+
+    private boolean tunnelNear(int a, int b) {
+        for (Zone z : zones) if ((z.tunnel || z.open) && b > z.start - 12 && a < z.end + 12) return true;
+        return false;
+    }
+
+    private boolean laneFree(int seg, int lane) {
+        for (int i = Math.max(0, seg - 3); i <= Math.min(segs.size() - 1, seg + 3); i++) {
+            for (Item it : segs.get(i).items) if (!it.gone && solid(it.kind) && Math.abs(it.offset - LANES[lane]) < 0.3f) return false;
+        }
+        return true;
+    }
+
+    /** Mud stretches, the river ford, fruit to catch: the extra things to do on the jungle road (all harmless). */
+    private void placeJungleTerrain() {
+        // the ford: shallow water across the whole road, with a crocodile watching and a trail of coins
+        for (int i = fordStart; i <= fordEnd; i++) {
+            Seg sg = segs.get(i);
+            sg.ford = true;
+            sg.items.removeIf(it -> solid(it.kind) || it.kind == I_RAMP || it.kind == I_PUDDLE || it.kind == I_VINE);
+        }
+        int fl = rnd.nextInt(3);
+        for (int k = 0; k < 5; k++) item(fordStart + 1 + k * 2, I_COIN, LANES[fl]);
+        // mud: a slow stretch with coins to pay for the wait
+        final float[] where = {0.13f, 0.44f, 0.66f, 0.84f};
+        for (float f : where) {
+            int a = (int) (f * stopSeg), b = a + 14;
+            for (int k = 0; k < 12 && (tunnelNear(a, b) || (a < bridgeEnd + 8 && b > bridgeStart - 10) || (a < fordEnd + 8 && b > fordStart - 10)); k++) {
+                a += 7;
+                b += 7;
+            }
+            if (b >= stopSeg - 50 || tunnelNear(a, b)) continue;
+            for (int i = a; i <= b; i++) {
+                Seg sg = segs.get(i);
+                sg.mud = true;
+                sg.items.removeIf(it -> solid(it.kind) || it.kind == I_RAMP);
+            }
+            mudStretches.add(new int[]{a, b});
+            int ml = rnd.nextInt(3);
+            for (int k = 0; k < 5; k++) item(a + 2 + k * 2, I_COIN, LANES[ml]);
+        }
+        // fruit hanging in a free lane along the road
+        for (int i = 60; i < stopSeg - 40; i += 38) {
+            if (isBridge(i) || (i >= fordStart - 2 && i <= fordEnd + 2) || tunnelNear(i - 4, i + 4) || segs.get(i).tunnel) continue;
+            int l = rnd.nextInt(3);
+            for (int k = 0; k < 3 && !laneFree(i, l); k++) l = (l + 1) % 3;
+            if (laneFree(i, l)) item(i, I_FRUIT, LANES[l]);
         }
     }
 
@@ -842,13 +997,14 @@ final class Drive {
 
     private boolean jungleFree(int a) {
         if (a >= bridgeStart - 14 && a <= bridgeEnd + 6) return false;
+        if (a >= fordStart - 16 && a <= fordEnd + 8) return false;
         for (Zone z : zones) if (z.tunnel && a >= z.start - 12 && a <= z.end + 8) return false;
         return true;
     }
 
     /** Wild animals that cross or rest beside the road, a crocodile under the bridge, the glowing mushrooms of the cave. */
     private void placeJungleLife() {
-        Integer[] order = {A_ELEPHANT, A_TOUCAN, A_JAGUAR, A_ZEBRA, A_MONKEY, A_ELEPHANT, A_TOUCAN};
+        Integer[] order = {A_ELEPHANT, A_TOUCAN, A_JAGUAR, A_ZEBRA, A_MONKEY, A_LION, A_GIRAFFE, A_ELEPHANT, A_TOUCAN};
         for (int i = order.length - 1; i > 0; i--) { // the order changes every trip
             int j = rnd.nextInt(i + 1);
             Integer t = order[i];
@@ -874,16 +1030,25 @@ final class Drive {
                     break;
                 }
                 case A_JAGUAR: critter(a, A_JAGUAR, dir * 1.7f, 0, 0, true); break;
-                default: { // a clearing with a giraffe and two zebras
-                    float sd = dir * (1.9f);
-                    critter(a, A_GIRAFFE, sd * 1.5f, 0, 0, true);
-                    critter(a + 1, A_ZEBRA, sd, 0, 0, true);
-                    critter(a + 2, A_ZEBRA, sd * 1.25f, 0, 0, false);
+                case A_LION: { // a lion and her cub stroll across
+                    critter(a, A_LION, x0, dir, 1.0f, true);
+                    critter(a, A_LION, x0 * 1.45f, dir, 1.0f, false).it.baby = true;
+                    break;
+                }
+                case A_GIRAFFE: // a tall giraffe walks across, slowly
+                    critter(a, A_GIRAFFE, x0 * 1.5f, dir, 0.8f, true);
+                    critter(a + 2, A_GIRAFFE, x0 * 1.9f, dir, 0.8f, false).it.baby = true;
+                    break;
+                default: { // a herd of zebras runs across (two friends)
+                    critter(a, A_ZEBRA, x0, dir, 1.7f, true);
+                    critter(a + 1, A_ZEBRA, x0 * 1.3f, dir, 1.7f, false);
+                    critter(a + 2, A_ZEBRA, x0 * 1.6f, dir, 1.7f, false).it.baby = true;
                     break;
                 }
             }
         }
         critter(bridgeStart + 6, A_CROC, rnd.nextBoolean() ? -1.9f : 1.9f, 0, 0, true); // in the river, under the bridge
+        critter(fordStart + 3, A_CROC, rnd.nextBoolean() ? -1.8f : 1.8f, 0, 0, true); // and another one at the ford
         for (Zone z : zones) { // the cave: glowing mushrooms along both walls
             if (!z.tunnel) continue;
             for (int i = z.start + 1; i < z.end; i += 2) {
@@ -894,13 +1059,56 @@ final class Drive {
 
     private void placeTraffic(int from, int to, int count) {
         for (int i = 0; i < count; i++) {
-            Traffic t = new Traffic();
-            t.z = (from + (to - from) * i / (float) count) * SEG;
-            t.offset = LANES[rnd.nextInt(3)];
-            t.speed = 2200 + rnd.nextFloat() * 800;
-            t.color = rnd.nextInt(3);
-            traffic.add(t);
+            float tz = (from + (to - from) * i / (float) count) * SEG;
+            int l = rnd.nextInt(3);
+            for (int k = 0; k < 3 && !laneSafe(tz, (l + k) % 3, null); k++) l = (l + 1) % 3;
+            if (laneSafe(tz, l, null)) traffic.add(newCar(tz, l));
         }
+    }
+
+    /** A car with its own look, color and speed (a taxi is quick, a box truck and the ice cream van are slow). */
+    private Traffic newCar(float tz, int lane) {
+        Traffic t = new Traffic();
+        t.z = tz;
+        t.offset = LANES[lane];
+        t.look = pickLook(rnd, lastLook);
+        lastLook = t.look;
+        t.color = rnd.nextInt(LOOK_COLORS[t.look]);
+        switch (t.look) {
+            case L_TAXI: t.speed = 2800 + rnd.nextFloat() * 500; break;
+            case L_BOX: t.speed = 1900 + rnd.nextFloat() * 400; break;
+            case L_BUS: t.speed = 1900 + rnd.nextFloat() * 400; break;
+            case L_ICE: t.speed = 1700 + rnd.nextFloat() * 300; break;
+            default: t.speed = 2300 + rnd.nextFloat() * 700; break;
+        }
+        t.nimble = nimble(t.look) && rnd.nextInt(100) < 40;
+        return t;
+    }
+
+    /** Lanes used by the traffic around a place (a car that is changing lane uses both), counted with solid obstacles. */
+    private int busyMask(float tz, Traffic ignore) {
+        int m = carMask(tz, ignore);
+        int sg = segIndex(tz);
+        for (int i = Math.max(0, sg - 8); i <= Math.min(segs.size() - 1, sg + 8); i++) m |= blockedMask(i);
+        return m;
+    }
+
+    /** Lanes taken by the other cars around a place (a car that is changing lane takes both). */
+    private int carMask(float tz, Traffic ignore) {
+        int m = 0;
+        for (Traffic o : traffic) {
+            if (o == ignore || Math.abs(o.z - tz) > JAM_SEGS * SEG) continue;
+            for (int l = 0; l < 3; l++) {
+                if (Math.abs(LANES[l] - o.offset) < 0.2f) m |= 1 << l;
+                if ((o.blink > 0 || (o.slide > 0 && o.slide < 1)) && Math.abs(LANES[l] - o.toOffset) < 0.2f) m |= 1 << l;
+            }
+        }
+        return m;
+    }
+
+    /** Would a car in this lane still leave a free lane for the player? */
+    boolean laneSafe(float tz, int lane, Traffic ignore) {
+        return (busyMask(tz, ignore) | (1 << lane)) != 7;
     }
 
     // ------------------------------------------------------------------ playing
@@ -940,6 +1148,7 @@ final class Drive {
         spinTime -= dt;
         boostTime -= dt;
         bannerTime -= dt;
+        cardTime -= dt;
         if (bannerTime <= 0 && !pendingBanners.isEmpty()) {
             banner = pendingBanners.remove(0);
             bannerTime = 1.6f;
@@ -964,6 +1173,15 @@ final class Drive {
             target = Math.min(target, brake);
         }
         if (kind == JEEP) target = Math.min(target, elephantLimit(pz));
+        Seg ground = segs.get(segIndex(pz));
+        if (kind == JEEP && jumpY <= 0 && (ground.mud || ground.ford)) { // mud and the ford: slower, and the wheels throw it up
+            target *= ground.mud ? 0.68f : 0.78f;
+            mudSplash -= dt;
+            if (mudSplash <= 0 && speed > 800) {
+                mudSplash = 0.18f;
+                splash(ground.ford ? 4 : 3);
+            }
+        }
         if (speed < target) speed = Math.min(target, speed + ACCEL * (moto ? 1.7f : 1f) * dt);
         else speed = Math.max(target, speed - 9000 * dt);
         z += speed * dt;
@@ -994,8 +1212,14 @@ final class Drive {
 
         // lane change and jumps
         float tx = LANES[lane];
-        float step = 4.5f * dt * grip();
+        float step = 4.5f * dt * grip() * (slideTime > 0 ? 0.2f : 1f); // on oil the steering hardly bites
         playerX += Math.max(-step, Math.min(step, tx - playerX));
+        if (slideTime > 0) { // an oil slick: the car drifts sideways for a moment, then the steering takes it back
+            slideTime -= dt;
+            playerX = Math.max(-0.8f, Math.min(0.8f, playerX + slideDir * 1.3f * dt * Math.min(1f, slideTime * 3f)));
+            if (rnd.nextInt(6) == 0) splash(1);
+        }
+        announceClosures(pz / SEG);
         if (jumpY > 0 || jumpVy > 0) {
             jumpVy -= 320 * dt;
             jumpY += jumpVy * dt;
@@ -1021,17 +1245,31 @@ final class Drive {
         updateFx(dt);
     }
 
+    /** How many closed lanes (a choice: the safe lane or the slick with a fruit) the road has. */
+    int closureCount() {
+        return closureSegs.size();
+    }
+
+    /** "FAIXA FECHADA!" when a closed lane is near: the player chooses a lane in time. */
+    private void announceClosures(float pseg) {
+        if (closuresAnnounced < closureSegs.size() && pseg >= closureSegs.get(closuresAnnounced) - 34) {
+            if (pseg < closureSegs.get(closuresAnnounced)) banner("FAIXA FECHADA!");
+            closuresAnnounced++;
+        }
+    }
+
     /** The jeep slows down (and waits) for elephants walking across the road: never a bump, always a pause. */
     private float elephantLimit(float pz) {
         float limit = Float.MAX_VALUE;
         for (Critter c : critters) {
-            if (c.type != A_ELEPHANT || c.state != 1) continue;
+            if (!yields(c.type) || c.state != 1) continue;
             float dist = c.seg * SEG - pz;
             if (dist < -SEG || dist > 20 * SEG || Math.abs(c.it.offset) > ELEPHANT_ROAD) continue;
             if (!c.slowed) {
                 c.slowed = true;
-                for (Critter o : critters) if (o.type == A_ELEPHANT && o.seg == c.seg) o.slowed = true;
-                elephantSlowdowns++;
+                for (Critter o : critters) if (o.type == c.type && o.seg == c.seg) o.slowed = true;
+                if (c.type == A_ELEPHANT) elephantSlowdowns++;
+                animalYields++;
             }
             float room = dist - 5 * SEG;
             limit = Math.min(limit, room <= 0 ? 0 : (float) Math.sqrt(2 * 3000 * room));
@@ -1046,6 +1284,7 @@ final class Drive {
             if (c.state == 0 && pseg >= c.seg - ANIMAL_TRIGGER && pseg < c.seg + 4) {
                 c.state = c.speed > 0 ? 1 : 2;
                 if (c.leader) announce(c.type);
+                if (c.type == A_MONKEY && c.leader) throwBananas(pseg);
             }
             if (c.state != 1) continue;
             c.it.offset += c.dir * c.speed * dt;
@@ -1057,12 +1296,25 @@ final class Drive {
         }
     }
 
-    /** The name in English and Spanish: a banner and the phone voice (the same queue the stages use). */
+    /** The monkey throws three bananas that land on the road a little ahead: harmless, only funny (and a coin). */
+    private void throwBananas(float pseg) {
+        for (int k = 0; k < 3; k++) {
+            int sg = (int) pseg + 18 + k * 7;
+            if (sg >= stopSeg - 20 || sg >= segs.size() - 5 || isBridge(sg)) continue;
+            bananasThrown++;
+            Item b = item(sg, I_BANANA, LANES[rnd.nextInt(3)]);
+            b.phase = time + k * 0.15f;
+        }
+    }
+
+    /** The name in Portuguese, English and Spanish: a banner and the phone voice (the same queue the stages use). */
     private void announce(int type) {
         namesSaid.add(ANIMAL_EN[type]);
+        game.voice.add(new String[]{"pt", ANIMAL_PT[type]});
         game.voice.add(new String[]{"en", ANIMAL_EN[type]});
         game.voice.add(new String[]{"es", ANIMAL_ES[type]});
-        banner(ANIMAL_EN[type] + " - " + ANIMAL_ES[type]);
+        card = new String[]{ANIMAL_PT[type], ANIMAL_EN[type], ANIMAL_ES[type]};
+        cardTime = CARD_TIME;
         sparkles(3);
     }
 
@@ -1122,6 +1374,37 @@ final class Drive {
                 }
                 continue;
             }
+            if (it.kind == I_HOLE || it.kind == I_OIL) { // harmless: it only slows you or makes you slide, a jump goes over it
+                if (it.phase == 0 && jumpY < 4 && Math.abs(it.offset - playerX) < 0.34f) {
+                    it.phase = 1;
+                    if (it.kind == I_HOLE) {
+                        holes++;
+                        speed *= 0.6f;
+                        game.shake = Math.max(game.shake, 0.22f);
+                        game.sounds.add(Game.S_BOING);
+                        banner("BURACO!");
+                        splash(5);
+                    } else {
+                        oils++;
+                        slideTime = 0.9f;
+                        slideDir = it.offset < playerX || (it.offset == playerX && rnd.nextBoolean()) ? 1 : -1;
+                        game.sounds.add(Game.S_SKID);
+                        banner("ÓLEO!");
+                    }
+                }
+                continue;
+            }
+            if (it.kind == I_BANANA) { // thrown by a monkey: it lands with a splat, picking it up is only a laugh and a coin
+                if (!it.gone && time - it.phase > BANANA_FALL && Math.abs(it.offset - playerX) < PICK) {
+                    it.gone = true;
+                    bananas++;
+                    game.coins++;
+                    game.coinPop = 0.2f;
+                    game.sounds.add(Game.S_BOING);
+                    sparkles(5);
+                }
+                continue;
+            }
             if (it.kind == I_MOTO) {
                 if (!it.gone && Math.abs(it.offset - playerX) < PICK + 0.1f) {
                     it.gone = true;
@@ -1129,7 +1412,7 @@ final class Drive {
                 }
                 continue;
             }
-            if (it.gone || (it.kind >= I_TREE && it.kind != I_WORKS && it.kind != I_BARREL)) continue;
+            if (it.gone || (it.kind >= I_TREE && it.kind != I_WORKS && it.kind != I_BARREL && it.kind != I_LOG)) continue;
             float d = Math.abs(it.offset - playerX);
             boolean obstacle = solid(it.kind);
             float reach = obstacle ? HIT : (it.kind == I_COIN && game.magnetOn() ? 0.9f : PICK); // the magnet reaches the next lanes
@@ -1166,10 +1449,11 @@ final class Drive {
                 case I_ROCK:
                 case I_WORKS:
                 case I_BARREL:
+                case I_LOG:
                     if (jumpY > 4) break;
                     it.gone = true;
                     hit();
-                    Fx f = fx(it.kind == I_ROCK ? 3 : it.kind == I_WORKS ? 7 : it.kind == I_BARREL ? 8 : 1);
+                    Fx f = fx(it.kind == I_ROCK || it.kind == I_LOG ? 3 : it.kind == I_WORKS ? 7 : it.kind == I_BARREL ? 8 : 1);
                     f.vx = (it.offset < playerX ? -1 : 1) * 160;
                     f.vy = -160;
                     break;
@@ -1281,8 +1565,11 @@ final class Drive {
         if (toAirport()) limit = Math.min(limit, (airportSeg - 30) * SEG);
         for (int i = traffic.size() - 1; i >= 0; i--) {
             Traffic t = traffic.get(i);
+            float before = t.z;
             if (t.type == T_BUS) moveBus(t, dt);
             else t.z += t.speed * dt;
+            if (t.type == T_CAR && t.z > before && (carMask(t.z, t) | (1 << laneOf(t.offset))) == 7) t.z = before; // it waits: it would close the last free lane
+            if (t.nimble) laneChange(t, dt, pz);
             if (t.z < z - 2 * SEG || t.z >= limit) { // left behind, or turned into a side street
                 traffic.remove(i);
                 continue;
@@ -1295,6 +1582,7 @@ final class Drive {
                     float dx = Math.abs(t.offset - playerX);
                     if (dx > HIT + 0.05f && dx < 0.52f && jumpY < 6 && speed > 1500) nearMiss();
                     if (overtakes % 10 == 0) banner("PASSOU " + overtakes + " CARROS!");
+                    if (overtakes >= goal) goalReached();
                 }
             }
             if (!t.hit && jumpY < 6 && dz > -80 && dz < 120 && Math.abs(t.offset - playerX) < HIT + 0.05f) {
@@ -1303,6 +1591,60 @@ final class Drive {
                 game.sounds.add(Game.S_HONK);
             }
         }
+    }
+
+    /** A nimble car ahead blinks, then slides to the next lane if that leaves a free lane; it never does it close to the player. */
+    private void laneChange(Traffic t, float dt, float pz) {
+        if (t.changed) return;
+        float dz = t.z - pz;
+        if (t.slide > 0) { // sliding over
+            t.slide = Math.min(1f, t.slide + dt / CHANGE_TIME);
+            float k = t.slide * t.slide * (3 - 2 * t.slide);
+            t.offset = t.fromOffset + (t.toOffset - t.fromOffset) * k;
+            if (t.slide >= 1f) {
+                t.changed = true;
+                t.offset = t.toOffset;
+                laneChanges++;
+            }
+            return;
+        }
+        if (t.blink > 0) {
+            t.blink -= dt;
+            if (t.blink <= 0) {
+                t.blink = 0;
+                t.slide = 0.001f;
+            }
+            return;
+        }
+        if (dz > CHANGE_FROM * SEG || dz < 0) return;
+        if (dz < CHANGE_TO * SEG) { // too close now: it stays where it is
+            t.changed = true;
+            return;
+        }
+        int cur = laneOf(t.offset), to = cur == 0 ? 1 : cur == 2 ? 1 : (rnd.nextBoolean() ? 0 : 2);
+        if ((busyMask(t.z, t) | (1 << to) | (1 << cur)) == 7) return; // it would use two lanes and leave none free: maybe later
+        t.fromOffset = t.offset;
+        t.toOffset = LANES[to];
+        t.blink = BLINK_TIME;
+    }
+
+    static int laneOf(float offset) {
+        int best = 0;
+        for (int l = 1; l < 3; l++) if (Math.abs(LANES[l] - offset) < Math.abs(LANES[best] - offset)) best = l;
+        return best;
+    }
+
+    /** The overtaking goal: enough cars passed gives a little prize and a bigger goal. */
+    private void goalReached() {
+        goalsDone++;
+        goal = overtakes + GOAL_STEP + 2 * goalsDone;
+        game.coins += 5;
+        game.coinPop = 0.4f;
+        game.addFruit();
+        fruitsHere++;
+        game.sounds.add(Game.S_TICKET);
+        banner("META! MAIS 5 MOEDAS!");
+        sparkles(16);
     }
 
     private void updateEnv(float dt, float pz) {
@@ -1387,12 +1729,14 @@ final class Drive {
     private void updateSpecials(float pz) {
         for (Special sp : specials) {
             if (sp.done || pz < (sp.seg - 100) * SEG) continue;
+            if (!laneSafe(sp.seg * SEG, sp.lane, null) && pz < (sp.seg - 40) * SEG) continue; // not now: it would close the last free lane
             sp.done = true;
             if (pz > sp.seg * SEG) continue; // already past: it never shows
             Traffic t = new Traffic();
             t.z = sp.seg * SEG;
             t.offset = LANES[sp.lane];
             t.type = sp.type;
+            t.look = sp.type == T_TRACTOR ? L_TRACTOR : L_STOPBUS;
             if (sp.type == T_TRACTOR) {
                 t.speed = 900;
             } else {
@@ -1437,7 +1781,7 @@ final class Drive {
 
     /** Things that block a lane: the player must go around them (or jump over them). */
     static boolean solid(int kind) {
-        return kind == I_CONE || kind == I_ROCK || kind == I_MOUNTAIN || kind == I_BIRD || kind == I_BALLOON || kind == I_WORKS || kind == I_BARREL;
+        return kind == I_CONE || kind == I_ROCK || kind == I_LOG || kind == I_MOUNTAIN || kind == I_BIRD || kind == I_BALLOON || kind == I_WORKS || kind == I_BARREL;
     }
 
     /** Lanes (bit 0 left, bit 2 right) blocked by solid items in this segment, counting how far swinging ones roam. */
@@ -1534,12 +1878,8 @@ final class Drive {
         if (tz > limit - 8 * SEG) return;
         int l = rnd.nextInt(3);
         for (Traffic o : traffic) if (Math.abs(o.z - tz) < 14 * SEG && Math.abs(o.offset - LANES[l]) < 0.1f) return;
-        Traffic t = new Traffic();
-        t.z = tz;
-        t.offset = LANES[l];
-        t.speed = 2200 + rnd.nextFloat() * 800;
-        t.color = rnd.nextInt(3);
-        traffic.add(t);
+        if (!laneSafe(tz, l, null)) return;
+        traffic.add(newCar(tz, l));
     }
 
     /** A cone or a rock passing close beside the vehicle (not touching it) is a near miss. */
@@ -1549,7 +1889,7 @@ final class Drive {
         lastNearSeg = sg;
         if (speed < 1500 || jumpY > 4) return;
         for (Item it : segs.get(sg).items) {
-            if (it.gone || (it.kind != I_CONE && it.kind != I_ROCK && it.kind != I_WORKS)) continue;
+            if (it.gone || (it.kind != I_CONE && it.kind != I_ROCK && it.kind != I_WORKS && it.kind != I_LOG)) continue;
             float dx = Math.abs(it.offset - playerX);
             if (dx > HIT + 0.05f && dx < 0.5f) nearMiss();
         }
@@ -1557,6 +1897,11 @@ final class Drive {
 
     private void nearMiss() {
         nearMisses++;
+        nearStreak = time - lastNearTime < 5f ? nearStreak + 1 : 0; // close passes one after another pay a little more
+        lastNearTime = time;
+        int prize = 1 + Math.min(2, nearStreak);
+        game.coins += prize - 1;
+        banner(nearStreak >= 1 ? "QUASE! DE NOVO!" : "QUASE!");
         game.coins++;
         game.coinPop = 0.2f;
         game.sounds.add(Game.S_COIN);

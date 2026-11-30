@@ -8,8 +8,8 @@ import android.graphics.Canvas;
  * pixels. figure() draws one companion (Game.C_*), line() lays out the whole family holding hands with the boy.
  */
 final class FamilyArt {
-    private static final int H_SHORT = 0, H_LONG = 1, H_BOB = 2, H_GRAY = 3, H_CURLY = 4;
-    private static final int D_NONE = 0, D_STAR = 1, D_PRINT = 2, D_ZIP = 3, D_STRIPE = 4, D_COLLAR = 5;
+    private static final int H_SHORT = 0, H_LONG = 1, H_BOB = 2, H_GRAY = 3, H_CURLY = 4, H_BUN = 5;
+    private static final int D_NONE = 0, D_STAR = 1, D_PRINT = 2, D_ZIP = 3, D_STRIPE = 4, D_COLLAR = 5, D_CARDIGAN = 6, D_DOTS = 7, D_BELT = 8;
     private static final int B_PANTS = 0, B_SKIRT = 1, B_SHORTS = 2;
     private static final int GLASS_NONE = 0;
 
@@ -31,66 +31,72 @@ final class FamilyArt {
         float sleeve = 0.4f, torsoW = 28, head = 20;
         int glasses = GLASS_NONE;
         boolean moustache, bow, flower, openMouth, sandals;
+        float hem = 17;           // where the skirt ends, in units above the feet
+        boolean tank, socks, book, beads, boots, tiara, waistHair, stars;
+        int band, wrist, cape, glassTint;
     }
 
     private static final Style[] STYLES = new Style[Game.COMPANIONS];
 
     static {
-        Style s = new Style(); // papai: short dark hair, gray tee, dark jeans, lime sneakers
+        Style s = new Style(); // papai: short dark hair, grey tank top, navy shorts, white ankle socks, lime sneakers
         s.hairStyle = H_SHORT; s.hair = 0xFF3A2A22; s.hairSh = 0xFF241812; s.hairHi = 0xFF5A4438; s.brow = 0xFF241812;
-        s.top = 0xFF808288; s.topSh = 0xFF5E6068; s.detail = D_COLLAR; s.sleeve = 0.4f; s.torsoW = 31;
-        s.bottomKind = B_PANTS; s.bottom = 0xFF2C3E6E; s.bottomSh = 0xFF202E54;
-        s.shoe = 0xFFD6F22C; s.sole = 0xFFFFFFFF;
+        s.top = 0xFF808288; s.topSh = 0xFF5E6068; s.detail = D_NONE; s.sleeve = 0f; s.torsoW = 31; s.tank = true;
+        s.bottomKind = B_SHORTS; s.bottom = 0xFF2C3E6E; s.bottomSh = 0xFF202E54;
+        s.shoe = 0xFFD6F22C; s.sole = 0xFFFFFFFF; s.socks = true;
         STYLES[Game.C_PAPAI] = s;
 
-        s = new Style(); // mamae: blonde hair, pink blouse, navy skirt, red flats
-        s.hairStyle = H_LONG; s.hair = 0xFFF0CE78; s.hairSh = 0xFFD2AA5A; s.hairHi = 0xFFFFE8A8; s.brow = 0xFFB88A3C;
-        s.top = 0xFFF2A096; s.topSh = 0xFFD67C76; s.detail = D_COLLAR; s.sleeve = 0.5f; s.torsoW = 26;
-        s.bottomKind = B_SKIRT; s.bottom = 0xFF283C8C; s.bottomSh = 0xFF1C2C68;
-        s.shoe = 0xFFAA2C40; s.sole = 0;
+        s = new Style(); // mamae, the teacher: blonde hair in a bun with a pencil, round glasses, cream blouse, cardigan, long skirt, a book
+        s.hairStyle = H_BUN; s.hair = 0xFFF0CE78; s.hairSh = 0xFFD2AA5A; s.hairHi = 0xFFFFE8A8; s.brow = 0xFFB88A3C;
+        s.top = 0xFF469C92; s.topSh = 0xFF2C726A; s.trim = 0xFFFFF4DC; s.detail = D_CARDIGAN; s.sleeve = 1f; s.torsoW = 26;
+        s.bottomKind = B_SKIRT; s.bottom = 0xFF4A4078; s.bottomSh = 0xFF362E5E; s.hem = 9;
+        s.shoe = 0xFFAA2C40; s.sole = 0; s.glasses = 0xFF8A5A32; s.book = true;
         s.openMouth = true;
         STYLES[Game.C_MAMAE] = s;
 
-        s = new Style(); // vovo A: short black hair, red glasses, pink top, black leggings
-        s.hairStyle = H_BOB; s.hair = 0xFF26242A; s.hairSh = 0xFF121014; s.hairHi = 0xFF4E4A56; s.brow = 0xFF121014;
-        s.top = 0xFFE24690; s.topSh = 0xFFB22E6C; s.trim = 0xFFFFFFFF; s.detail = D_STRIPE; s.sleeve = 0.5f; s.torsoW = 27;
+        s = new Style(); // vovo A, tall: black hair to the waist, white sweatband, red glasses, pink dance leotard, black leggings, sneakers
+        s.hairStyle = H_LONG; s.hair = 0xFF26242A; s.hairSh = 0xFF121014; s.hairHi = 0xFF4E4A56; s.brow = 0xFF121014;
+        s.top = 0xFFE24690; s.topSh = 0xFFB22E6C; s.trim = 0xFFFFFFFF; s.detail = D_STRIPE; s.sleeve = 0f; s.torsoW = 25; s.tank = true;
         s.bottomKind = B_PANTS; s.bottom = 0xFF30303A; s.bottomSh = 0xFF1C1C24;
         s.shoe = 0xFFFAFAFA; s.sole = 0xFFAAAAB4; s.glasses = 0xFF962C38;
+        s.waistHair = true; s.band = 0xFFFFFFFF; s.wrist = 0xFFFFFFFF;
         STYLES[Game.C_VOVO_A] = s;
 
-        s = new Style(); // vovo B: dark curly hair, silver glasses, purple track suit with a zipper
+        s = new Style(); // vovo B, short: dark curly hair, teal headband, silver glasses, purple track suit with a zipper
         s.hairStyle = H_CURLY; s.hair = 0xFF54341F; s.hairSh = 0xFF3A2314; s.hairHi = 0xFF7A5234; s.brow = 0xFF3A2314;
         s.top = 0xFF7C4CBA; s.topSh = 0xFF5E3496; s.trim = 0xFFD9C4F4; s.detail = D_ZIP; s.sleeve = 1f; s.torsoW = 28;
         s.bottomKind = B_PANTS; s.bottom = 0xFF7C4CBA; s.bottomSh = 0xFF5E3496;
-        s.shoe = 0xFFFAFAFA; s.sole = 0xFFAAAAB4; s.glasses = 0xFFC8C8D2;
+        s.shoe = 0xFFFAFAFA; s.sole = 0xFFAAAAB4; s.glasses = 0xFFC8C8D2; s.band = 0xFF28C8BE;
         STYLES[Game.C_VOVO_B] = s;
 
-        s = new Style(); // vovo (grandpa): white hair and moustache, lime shirt, beige pants, brown shoes
+        s = new Style(); // vovo (grandpa), the tallest: white hair, clean shaven with a friendly smile, lime shirt, beige pants, brown shoes
         s.hairStyle = H_GRAY; s.hair = 0xFFF0F0F0; s.hairSh = 0xFFC4C4CC; s.hairHi = 0xFFFFFFFF; s.brow = 0xFF9A9AA2;
         s.top = 0xFFCEE270; s.topSh = 0xFFA8BE50; s.trim = 0xFF96AA3C; s.detail = D_COLLAR; s.sleeve = 0.4f; s.torsoW = 32;
         s.bottomKind = B_PANTS; s.bottom = 0xFFC4AC80; s.bottomSh = 0xFFA08A62;
-        s.shoe = 0xFF6E462E; s.sole = 0xFF462C1E; s.moustache = true;
+        s.shoe = 0xFF6E462E; s.sole = 0xFF462C1E; s.openMouth = true;
         STYLES[Game.C_VOVO] = s;
 
-        s = new Style(); // tia: auburn wavy hair with a pink flower, orange top, jeans, sandals
+        s = new Style(); // tia, the hippie: auburn hair, flower headband, tinted round glasses, beads, long tie dye dress, bare feet with sandals
         s.hairStyle = H_LONG; s.hair = 0xFF964228; s.hairSh = 0xFF6E2E1C; s.hairHi = 0xFFBE6440; s.brow = 0xFF6E2E1C;
-        s.top = 0xFFF48C3C; s.topSh = 0xFFCC6A24; s.trim = 0xFF965AC8; s.detail = D_STRIPE; s.sleeve = 0.35f; s.torsoW = 27;
-        s.bottomKind = B_PANTS; s.bottom = 0xFF34508C; s.bottomSh = 0xFF253A66;
+        s.top = 0xFFF48C3C; s.topSh = 0xFFCC6A24; s.trim = 0xFF965AC8; s.detail = D_DOTS; s.sleeve = 0.6f; s.torsoW = 27;
+        s.bottomKind = B_SKIRT; s.bottom = 0xFFFFA83C; s.bottomSh = 0xFFD8841E; s.hem = 8;
         s.shoe = 0xFF996034; s.sole = 0; s.flower = true; s.sandals = true; s.openMouth = true;
+        s.band = 0xFF3CAA78; s.glasses = 0xFF8246AA; s.glassTint = 0x80FFB868; s.beads = true;
         STYLES[Game.C_TIA] = s;
 
-        s = new Style(); // pedro: short brown hair, red sweatshirt with a white print, navy pants
+        s = new Style(); // pedro: short brown hair, red sweatshirt with a white print, denim shorts, white ankle socks
         s.hairStyle = H_SHORT; s.hair = 0xFF6E4628; s.hairSh = 0xFF4A2E18; s.hairHi = 0xFF946238; s.brow = 0xFF4A2E18;
         s.top = 0xFFA0222E; s.topSh = 0xFF781622; s.trim = 0xFFFFFFFF; s.detail = D_PRINT; s.sleeve = 1f; s.torsoW = 27; s.head = 21;
-        s.bottomKind = B_PANTS; s.bottom = 0xFF283050; s.bottomSh = 0xFF1C223C;
-        s.shoe = 0xFF3C3C42; s.sole = 0xFFFFFFFF; s.openMouth = true;
+        s.bottomKind = B_SHORTS; s.bottom = 0xFF3C68BC; s.bottomSh = 0xFF2C5094;
+        s.shoe = 0xFF3C3C42; s.sole = 0xFFFFFFFF; s.openMouth = true; s.socks = true;
         STYLES[Game.C_PEDRO] = s;
 
-        s = new Style(); // bia: long light brown hair with a red bow, pink hero top with a star, blue shorts
-        s.hairStyle = H_LONG; s.hair = 0xFFB27C4A; s.hairSh = 0xFF8C5E34; s.hairHi = 0xFFD8A468; s.brow = 0xFF8C5E34;
-        s.top = 0xFFF064AA; s.topSh = 0xFFC84690; s.trim = 0xFFFAD028; s.detail = D_STAR; s.sleeve = 0.3f; s.torsoW = 25; s.head = 21;
-        s.bottomKind = B_SHORTS; s.bottom = 0xFF5096E8; s.bottomSh = 0xFF3C78C8;
-        s.shoe = 0xFFD2283C; s.sole = 0xFFFFFFFF; s.bow = true; s.openMouth = true;
+        s = new Style(); // bia, the heroine: long black hair, gold tiara with a star, red top, gold belt, starry blue skirt, red boots, small cape
+        s.hairStyle = H_LONG; s.hair = 0xFF2A2030; s.hairSh = 0xFF1A141E; s.hairHi = 0xFF4A3E56; s.brow = 0xFF1A141E;
+        s.top = 0xFFE22834; s.topSh = 0xFFAA1C28; s.trim = 0xFFFAD028; s.detail = D_BELT; s.sleeve = 0.3f; s.torsoW = 25; s.head = 21;
+        s.bottomKind = B_SKIRT; s.bottom = 0xFF3464D6; s.bottomSh = 0xFF2448A8; s.hem = 27; s.stars = true;
+        s.shoe = 0xFFD2283C; s.sole = 0xFFFAD028; s.boots = true; s.openMouth = true;
+        s.tiara = true; s.wrist = 0xFFFAD028; s.cape = 0xFF961630;
         STYLES[Game.C_BIA] = s;
         STYLES[Game.C_TRIO] = STYLES[Game.C_BIA];
     }
@@ -115,21 +121,21 @@ final class FamilyArt {
     // ------------------------------------------------------------------------------------------------ the family in a row
 
     /** Height of each person relative to the base height (who is a Game.C_* value, or -1 for the boy). */
-    private static float factor(int who) {
+    static float factor(int who) {
         switch (who) {
+            case Game.C_VOVO: return 1.1f;   // the tallest of all
+            case Game.C_VOVO_A: return 1.06f; // the tallest woman
             case Game.C_PAPAI: return 1.03f;
             case Game.C_MAMAE: return 0.97f;
-            case Game.C_VOVO: return 0.92f;
-            case Game.C_VOVO_A: return 0.9f;
-            case Game.C_VOVO_B: return 0.88f;
             case Game.C_TIA: return 0.96f;
-            case Game.C_PEDRO: return 0.8f;
-            case Game.C_BIA: return 0.72f;
+            case Game.C_VOVO_B: return 0.76f; // the shortest adult
+            case Game.C_PEDRO: return 0.74f;
+            case Game.C_BIA: return 0.7f;
             default: return 0.86f; // the boy
         }
     }
 
-    private static final float PITCH = 0.37f, SIDE = 0.3f, BASE_MAX = 54, HOP = 6;
+    private static final float PITCH = 0.37f, SIDE = 0.3f, BASE_MAX = 50, HOP = 6;
 
     /**
      * The whole family in a row holding hands, feet on groundY, walking and now and then hopping. who holds Game.C_* values and
@@ -170,6 +176,7 @@ final class FamilyArt {
             if (who[i] < 0) {
                 BoyArt.Look lk = new BoyArt.Look();
                 lk.hair = BoyArt.HAIR_COMBED;
+                lk.backpack = true;
                 lk.mouth = BoyArt.MOUTH_GIGGLE;
                 lk.legL = pose[i].legL;
                 lk.legR = pose[i].legR;
@@ -193,6 +200,8 @@ final class FamilyArt {
         float r = st.head * u, headY = feetY - h + r;
         float hipY = feetY - 25 * u;
         boolean skinLegs = st.bottomKind != B_PANTS;
+        if (st.cape != 0) cape(c, px, st, cx, feetY - 65 * u, feetY, u, time);
+        if (st.waistHair) waistHair(c, px, st, cx, headY, r, feetY - 33 * u, time);
         // legs and feet
         for (int s = -1; s <= 1; s += 2) {
             float a = s < 0 ? pose.legL : pose.legR;
@@ -211,10 +220,18 @@ final class FamilyArt {
         // trousers top, shorts top or skirt
         float sy = feetY - 37 * u;
         if (st.bottomKind == B_SKIRT) {
-            float hem = feetY - 17 * u;
-            px.poly(c, Pix.OUTLINE, cx - 14.5f * u, sy - 1, cx + 14.5f * u, sy - 1, cx + 21.5f * u, hem + 1, cx - 21.5f * u, hem + 1);
-            px.poly(c, st.bottom, cx - 13.5f * u, sy, cx + 13.5f * u, sy, cx + 20.5f * u, hem, cx - 20.5f * u, hem);
-            px.poly(c, st.bottomSh, cx + 4 * u, sy, cx + 13.5f * u, sy, cx + 20.5f * u, hem, cx + 9 * u, hem);
+            float hem = feetY - st.hem * u, flare = Math.min(9.5f, 7f * (hem - sy) / (20 * u)) * u;
+            px.poly(c, Pix.OUTLINE, cx - 14.5f * u, sy - 1, cx + 14.5f * u, sy - 1, cx + 14.5f * u + flare, hem + 1, cx - 14.5f * u - flare, hem + 1);
+            px.poly(c, st.bottom, cx - 13.5f * u, sy, cx + 13.5f * u, sy, cx + 13.5f * u + flare, hem, cx - 13.5f * u - flare, hem);
+            px.poly(c, st.bottomSh, cx + 4 * u, sy, cx + 13.5f * u, sy, cx + 13.5f * u + flare, hem, cx + 8 * u, hem);
+            if (st.stars) for (int k = -1; k <= 1; k++) star(c, px, cx + k * 9 * u, sy + 4.5f * u, 2.3f * u, 0xFFFFFFFF);
+            if (st.detail == D_DOTS) { // the tie dye dress goes on below the waist
+                int[] dots = {0xFF965AC8, 0xFFFAD24A, 0xFF3CAA78, 0xFFFA5A8C};
+                for (int k = 0; k < 7; k++) {
+                    float dy = sy + (4 + (k % 3) * 6.5f) * u, dx = cx + ((k * 7) % 5 - 2) * 4.6f * u;
+                    if (dy < hem - 2 * u) px.circle(c, dx, dy, 2.1f * u, dots[k % 4]);
+                }
+            }
         } else {
             px.roundBox(c, cx - 14.5f * u, sy, 29 * u, 16 * u, 4 * u, st.bottomSh);
             px.round(c, cx - 14.5f * u, sy, 22 * u, 16 * u, 4 * u, st.bottom);
@@ -224,6 +241,7 @@ final class FamilyArt {
         float ty = feetY - 65 * u, tw = st.torsoW * u, th = 30 * u;
         px.circle(c, cx, ty, 6 * u, BoyArt.SKIN);
         torso(c, px, st, cx - tw / 2, ty, tw, th, u);
+        if (st.beads) beads(c, px, cx, ty, u);
         // arms
         for (int s = -1; s <= 1; s += 2) {
             float sx = cx + s * (st.torsoW / 2f + 0.5f) * u, syy = feetY - 60 * u;
@@ -242,11 +260,13 @@ final class FamilyArt {
                 BoyArt.limb(c, px, sx, syy, ex, ey, 8.5f * u, st.top);
             } else {
                 BoyArt.limb(c, px, sx, syy, ex, ey, 7.5f * u, BoyArt.SKIN);
-                BoyArt.limb(c, px, sx, syy, sx + (ex - sx) * st.sleeve, syy + (ey - syy) * st.sleeve, 9.5f * u, st.top);
+                if (st.sleeve > 0) BoyArt.limb(c, px, sx, syy, sx + (ex - sx) * st.sleeve, syy + (ey - syy) * st.sleeve, 9.5f * u, st.top);
             }
+            if (st.wrist != 0) BoyArt.limb(c, px, sx + (ex - sx) * 0.78f, syy + (ey - syy) * 0.78f, sx + (ex - sx) * 0.9f, syy + (ey - syy) * 0.9f, 8.6f * u, st.wrist);
             px.circle(c, ex, ey, 4.2f * u, BoyArt.SKIN);
+            if (st.book && reach == null && s > 0) book(c, px, ex, ey, u);
         }
-        head(c, px, st, cx, headY, r, time);
+        head(c, px, st, who, cx, headY, r, time);
     }
 
     private static void shoe(Canvas c, Pix px, Style st, int s, float fx, float fy, float u) {
@@ -256,11 +276,28 @@ final class FamilyArt {
             px.rect(c, fx - 2 * u + s * 1.5f * u, fy - 1.5f * u, 4 * u, Math.max(1, 1.5f * u), st.shoe);
             return;
         }
+        if (st.socks) px.roundBox(c, fx - 4.2f * u + s * 1.5f * u, fy - 8 * u, 8.4f * u, 8 * u, 2 * u, 0xFFF6F6F6);
+        if (st.boots) { // red boots with a gold cuff
+            px.roundBox(c, fx - 5 * u + s * 1.5f * u, fy - 9 * u, 10 * u, 13 * u, 3 * u, st.shoe);
+            px.rect(c, fx - 5 * u + s * 1.5f * u, fy - 9 * u, 10 * u, 2.5f * u, st.sole);
+            return;
+        }
         px.roundBox(c, fx - 6 * u + s * 1.5f * u, fy - 2 * u, 12 * u, 6 * u, 2.5f * u, st.shoe);
         if (st.sole != 0) px.rect(c, fx - 6 * u + s * 1.5f * u, fy + 2.5f * u, 12 * u, 1.5f * u, st.sole);
     }
 
     private static void torso(Canvas c, Pix px, Style st, float x, float y, float w, float h, float u) {
+        if (st.tank) { // a sleeveless top: bare shoulders and a wide scoop at the neck, thin straps
+            px.roundBox(c, x, y, w, h, 6 * u, BoyArt.SKIN_SH);
+            px.round(c, x, y, w * 0.78f, h, 6 * u, BoyArt.SKIN);
+            px.roundBox(c, x + 3.5f * u, y + 4 * u, w - 7 * u, h - 4 * u, 5 * u, st.topSh);
+            px.round(c, x + 3.5f * u, y + 4 * u, (w - 7 * u) * 0.78f, h - 4 * u, 5 * u, st.top);
+            px.rect(c, x + 4.5f * u, y + 1 * u, 3 * u, 5 * u, st.top);
+            px.rect(c, x + w - 7.5f * u, y + 1 * u, 3 * u, 5 * u, st.top);
+            px.oval(c, x + w / 2, y + 3 * u, 6.5f * u, 4.5f * u, BoyArt.SKIN);
+            if (st.detail == D_STRIPE) px.rect(c, x + 4 * u, y + h - 7 * u, w - 8 * u, 3 * u, st.trim);
+            return;
+        }
         px.roundBox(c, x, y, w, h, 6 * u, st.topSh);
         px.round(c, x, y, w * 0.78f, h, 6 * u, st.top);
         c.save();
@@ -282,12 +319,26 @@ final class FamilyArt {
             case D_STRIPE:
                 px.rect(c, x, y + h - 7 * u, w, 3.5f * u, st.trim);
                 break;
+            case D_CARDIGAN: // a cream blouse in a V between the two sides of the cardigan, two buttons
+                px.poly(c, st.trim, mid - 5.5f * u, y, mid + 5.5f * u, y, mid, y + 15 * u);
+                px.circle(c, mid, y + 19 * u, 1.3f * u, st.topSh);
+                px.circle(c, mid, y + 25 * u, 1.3f * u, st.topSh);
+                break;
+            case D_BELT:
+                px.rect(c, x, y + h - 6 * u, w, 4 * u, st.trim);
+                px.rect(c, mid - 2 * u, y + h - 6.5f * u, 4 * u, 5 * u, 0xFFFFE680);
+                break;
+            case D_DOTS: {
+                int[] dots = {0xFF965AC8, 0xFFFAD24A, 0xFF3CAA78, 0xFFFA5A8C};
+                for (int k = 0; k < 6; k++) px.circle(c, x + (4 + (k * 5) % 19) * u, y + (9 + (k % 3) * 7.5f) * u, 2.1f * u, dots[k % 4]);
+                break;
+            }
             default:
                 break;
         }
         c.restore();
         // collar
-        if (st.detail == D_COLLAR) {
+        if (st.detail == D_COLLAR || st.detail == D_CARDIGAN) {
             px.oval(c, x + w / 2, y + 1.5f * u, 6.5f * u, 3 * u, st.trim != 0 ? st.trim : st.topSh);
             px.oval(c, x + w / 2, y + 0.5f * u, 4 * u, 2 * u, BoyArt.SKIN);
         } else {
@@ -313,7 +364,7 @@ final class FamilyArt {
 
     // ------------------------------------------------------------------------------------------------ the head
 
-    private static void head(Canvas c, Pix px, Style st, float cx, float cy, float r, float time) {
+    private static void head(Canvas c, Pix px, Style st, int who, float cx, float cy, float r, float time) {
         backHair(c, px, st, cx, cy, r);
         for (int s = -1; s <= 1; s += 2) {
             float ex = cx + s * r * 0.97f, ey = cy + r * 0.12f;
@@ -323,7 +374,7 @@ final class FamilyArt {
         px.circle(c, cx, cy, r + 1, Pix.OUTLINE);
         px.circle(c, cx, cy, r, BoyArt.SKIN_SH);
         px.circle(c, cx - r * 0.05f, cy - r * 0.05f, r * 0.93f, BoyArt.SKIN);
-        eyes(c, px, st, cx, cy, r, time);
+        eyes(c, px, st, who, cx, cy, r, time);
         px.oval(c, cx - r * 0.58f, cy + r * 0.36f, r * 0.14f, r * 0.085f, BoyArt.CHEEK);
         px.oval(c, cx + r * 0.58f, cy + r * 0.36f, r * 0.14f, r * 0.085f, BoyArt.CHEEK);
         px.oval(c, cx, cy + r * 0.26f, r * 0.05f, r * 0.035f, BoyArt.SKIN_SH);
@@ -336,12 +387,21 @@ final class FamilyArt {
         }
         if (st.glasses != GLASS_NONE) glasses(c, px, st, cx, cy, r);
         topHair(c, px, st, cx, cy, r);
+        if (st.band != 0) { // a headband across the forehead
+            px.rect(c, cx - r * 0.9f, cy - r * 0.6f - 1, r * 1.8f, r * 0.2f + 2, Pix.OUTLINE);
+            px.rect(c, cx - r * 0.9f, cy - r * 0.6f, r * 1.8f, r * 0.2f, st.band);
+        }
+        if (st.tiara) { // a gold tiara with a star
+            px.rect(c, cx - r * 0.75f, cy - r * 0.72f - 1, r * 1.5f, r * 0.17f + 2, Pix.OUTLINE);
+            px.rect(c, cx - r * 0.75f, cy - r * 0.72f, r * 1.5f, r * 0.17f, 0xFFFAD028);
+            star(c, px, cx, cy - r * 0.86f, r * 0.3f, 0xFFFFE05A);
+        }
         if (st.bow) bow(c, px, cx - r * 0.62f, cy - r * 0.86f, r);
         if (st.flower) flower(c, px, cx + r * 0.62f, cy - r * 0.8f, r);
     }
 
-    private static void eyes(Canvas c, Pix px, Style st, float cx, float cy, float r, float time) {
-        boolean closed = BoyArt.blinking(time);
+    private static void eyes(Canvas c, Pix px, Style st, int who, float cx, float cy, float r, float time) {
+        boolean closed = BoyArt.blinking(time, who);
         float w = Math.max(1f, r * 0.07f);
         for (int s = -1; s <= 1; s += 2) {
             float ex = cx + s * r * 0.38f, ey = cy + r * 0.08f;
@@ -379,7 +439,7 @@ final class FamilyArt {
         float gr = r * 0.25f, w = Math.max(1f, r * 0.07f);
         for (int s = -1; s <= 1; s += 2) {
             float gx = cx + s * r * 0.38f, gy = cy + r * 0.08f;
-            px.circle(c, gx, gy, gr, 0x30FFFFFF);
+            px.circle(c, gx, gy, gr, st.glassTint != 0 ? st.glassTint : 0x30FFFFFF);
             for (int pass = 0; pass < 2; pass++) {
                 for (int i = 0; i < 14; i++) {
                     double a0 = i * 2 * Math.PI / 14, a1 = (i + 1) * 2 * Math.PI / 14;
@@ -401,6 +461,14 @@ final class FamilyArt {
             case H_BOB:
                 px.roundBox(c, cx - r * 1.08f, cy - r * 0.5f, r * 2.16f, r * 1.25f, r * 0.6f, st.hairSh);
                 px.round(c, cx - r * 1.08f, cy - r * 0.5f, r * 1.7f, r * 1.25f, r * 0.6f, st.hair);
+                break;
+            case H_BUN: // the hair is gathered in a bun on top of the head, with a pencil stuck in it
+                px.line(c, cx - r * 0.5f, cy - r * 1.05f, cx - r * 1.0f, cy - r * 1.6f, r * 0.16f + 2, Pix.OUTLINE);
+                px.circle(c, cx - r * 0.5f, cy - r * 1.05f, r * 0.4f + 1, Pix.OUTLINE);
+                px.circle(c, cx - r * 0.5f, cy - r * 1.05f, r * 0.4f, st.hairSh);
+                px.circle(c, cx - r * 0.54f, cy - r * 1.09f, r * 0.34f, st.hair);
+                px.line(c, cx - r * 0.5f, cy - r * 1.05f, cx - r * 1.0f, cy - r * 1.6f, r * 0.12f, 0xFFFFC83A);
+                px.circle(c, cx - r * 1.0f, cy - r * 1.6f, r * 0.08f, 0xFFF08A96);
                 break;
             case H_GRAY:
                 for (int s = -1; s <= 1; s += 2) {
@@ -456,6 +524,38 @@ final class FamilyArt {
                 px.circle(c, bx, by, pass == 0 ? br + 1 : br, pass == 0 ? Pix.OUTLINE : st.hair);
             }
         }
+    }
+
+    /** A small book in the hand: blue cover, white pages. */
+    private static void book(Canvas c, Pix px, float x, float y, float u) {
+        px.roundBox(c, x - 1.5f * u, y - 7 * u, 10 * u, 13 * u, 1.5f * u, 0xFF3C78D8);
+        px.rect(c, x + 5 * u, y - 6 * u, 2.5f * u, 11 * u, 0xFFFFFFFF);
+        px.circle(c, x, y, 3.6f * u, BoyArt.SKIN);
+    }
+
+    /** Colorful beads on the chest: a necklace in a smile with a bigger bead in the middle. */
+    private static void beads(Canvas c, Pix px, float cx, float ty, float u) {
+        int[] colors = {0xFFE04050, 0xFFFAD24A, 0xFF965AC8, 0xFF3CAA78};
+        for (int i = -3; i <= 3; i++) px.circle(c, cx + i * 2.7f * u, ty + (5 + (9 - i * i) * -0.22f + 3.2f) * u, 1.5f * u, colors[(i + 3) % 4]);
+        px.circle(c, cx, ty + 11 * u, 2.4f * u, 0xFF3CAA78);
+    }
+
+    /** The small heroine cape behind the body, swaying a little. */
+    private static void cape(Canvas c, Pix px, Style st, float cx, float shoulderY, float feetY, float u, float time) {
+        float sw = (float) Math.sin(time * 3) * 2 * u, tw = st.torsoW * u;
+        px.poly(c, Pix.OUTLINE, cx - tw * 0.5f - 1, shoulderY + 2 * u, cx + tw * 0.5f + 1, shoulderY + 2 * u, cx + tw * 0.5f + 10 * u + sw, feetY - 21 * u, cx - tw * 0.5f - 10 * u + sw, feetY - 21 * u);
+        px.poly(c, st.cape, cx - tw * 0.5f, shoulderY + 3 * u, cx + tw * 0.5f, shoulderY + 3 * u, cx + tw * 0.5f + 9 * u + sw, feetY - 22 * u, cx - tw * 0.5f - 9 * u + sw, feetY - 22 * u);
+        px.rect(c, cx - tw * 0.5f - 8 * u + sw, feetY - 25 * u, tw + 16 * u, 3 * u, st.trim);
+    }
+
+    /** Long hair that falls behind the body down to the waist, with a ponytail that swings. */
+    private static void waistHair(Canvas c, Pix px, Style st, float cx, float headY, float r, float waistY, float time) {
+        px.roundBox(c, cx - r * 1.05f, headY - r * 0.2f, r * 2.1f, waistY - (headY - r * 0.2f), r * 0.8f, st.hairSh);
+        px.round(c, cx - r * 1.05f, headY - r * 0.2f, r * 1.7f, waistY - (headY - r * 0.2f), r * 0.8f, st.hair);
+        float sw = (float) Math.sin(time * 4) * r * 0.35f; // the ponytail swing
+        BoyArt.limb(c, px, cx - r * 0.9f, headY - r * 0.5f, cx - r * 1.5f + sw, headY + r * 0.9f, r * 0.42f, st.hair);
+        BoyArt.limb(c, px, cx - r * 1.5f + sw, headY + r * 0.9f, cx - r * 1.35f + sw * 1.4f, headY + r * 1.9f, r * 0.36f, st.hair);
+        px.circle(c, cx - r * 0.95f, headY - r * 0.5f, r * 0.14f, 0xFFFFFFFF); // the white hair tie
     }
 
     private static void bow(Canvas c, Pix px, float x, float y, float r) {

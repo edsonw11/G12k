@@ -1,8 +1,8 @@
 apply plugin: 'com.android.application'
 
 // Version shown on the phone. Bump both numbers for every APK you share (scripts/build-apk.sh reads them).
-def gameVersionCode = 10
-def gameVersionName = '4.6'
+def gameVersionCode = 12
+def gameVersionName = '4.8'
 
 android {
     namespace 'com.g12k.papai'

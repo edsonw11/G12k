@@ -13,7 +13,7 @@ final class DiveArt {
     static final int SAND = 0xFFF0D590, SAND_DARK = 0xFFD2B06A;
 
     /** Hair like the normal sprites (see the HAIR array in DriveRenderer): papai, mamae, vovo a, vovo b, vovo, tia, pedro, bia. */
-    static final int[] HAIR = {0xFF28201C, 0xFFF0CE78, 0xFF1C1A1E, 0xFF54341F, 0xFFECECEC, 0xFF964228, 0xFF6E4628, 0xFFB27C4A};
+    static final int[] HAIR = {0xFF28201C, 0xFFF0CE78, 0xFF1C1A1E, 0xFF54341F, 0xFFECECEC, 0xFF964228, 0xFF6E4628, 0xFF2A2030};
     static final int KID_HAIR = 0xFF7A4A26;
     static final int[] SKIN = {0xFFEAB288, 0xFFF6CCA6, 0xFFE0A07A, 0xFFF6CCA6, 0xFFE0A07A, 0xFFEAB288, 0xFFF6CCA6, 0xFFF6CCA6};
     /** Rash guard colors for the boys and men: papai, vovo, pedro (index by companion). Women use SUIT. */

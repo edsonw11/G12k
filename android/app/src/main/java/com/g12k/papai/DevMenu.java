@@ -41,16 +41,15 @@ final class DevMenu {
     List<Item> items(Game g) {
         List<Item> out = new ArrayList<>();
         if (page == 0) {
-            out.add(new Item(INFO, 0, "CASA: 1 DE " + Bonuses.ROUTINE.length + ", " + percent(Bonuses.ROUTINE)));
-            for (int k : Bonuses.ROUTINE) out.add(new Item(BONUS, k, title(g, k)));
-            String[] where = {"PARQUE", "RUA", "ESCOLA"};
-            for (int s = 0; s < BonusFlow.STOP_POOLS.length; s++) {
-                int[] pool = BonusFlow.STOP_POOLS[s];
-                out.add(new Item(INFO, 0, where[s] + ": 1 DE " + pool.length + ", " + percent(pool)));
-                for (int k : pool) out.add(new Item(BONUS, k, title(g, k)));
-            }
-            out.add(new Item(BONUS, Bonuses.LUNCH, title(g, Bonuses.LUNCH))); // the café da manhã is already under CASA
+            out.add(new Item(INFO, 0, "O DIA: ACORDAR, DORMIR E AS REFEIÇÕES"));
+            out.add(new Item(BONUS, Bonuses.WAKE, title(g, Bonuses.WAKE)));
+            out.add(new Item(BONUS, Bonuses.SLEEP, title(g, Bonuses.SLEEP)));
+            out.add(new Item(BONUS, Bonuses.LUNCH, title(g, Bonuses.LUNCH))); // the café da manhã is already under the morning
             out.add(new Item(BONUS, Bonuses.DINNER, title(g, Bonuses.DINNER)));
+            out.add(new Item(INFO, 0, "MANHÃ DAS FASES 2 A 5: 1 DE " + Bonuses.ROUTINE.length));
+            for (int k : Bonuses.ROUTINE) out.add(new Item(BONUS, k, title(g, k)));
+            out.add(new Item(INFO, 0, "ESCOLA: 1 DE " + Bonuses.SCHOOL.length));
+            for (int k : Bonuses.SCHOOL) out.add(new Item(BONUS, k, title(g, k)));
         } else if (page <= Chapter.COUNT) {
             Chapter c = Chapter.of(page);
             out.add(new Item(CHAPTER, page, "JOGAR A FASE " + page + ": " + c.name));
@@ -68,11 +67,6 @@ final class DevMenu {
             for (int k : Stages.ALL) out.add(new Item(STAGE, k, Stages.label(k)));
         }
         return out;
-    }
-
-    /** "14 EM 100": the pixel font has no percent sign. */
-    private static String percent(int[] pool) {
-        return Math.round(100f / pool.length) + " EM 100";
     }
 
     private static String title(Game g, int kind) {

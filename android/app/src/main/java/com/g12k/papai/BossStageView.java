@@ -28,9 +28,16 @@ final class BossStageView implements StageView {
         c.save();
         c.translate(sx, 0);
         BossArt.gate(c, px, w, g, s.lockBroken, s.time);
-        px.rect(c, 0, g - 2, w, 4, GRASS);
-        px.rect(c, 0, g + 1, w, 1, GRASS_D);
-        px.rect(c, 0, g + 2, w, 180 - g, WALK);
+        if (c instanceof HdCanvas) { // 32 bits: a soft rounded grass band over a shaded walkway
+            px.rect(c, 0, g + 2, w, 180 - g, WALK);
+            px.rail(c, -4, g - 2.5f, w + 8, 5, GRASS);
+            px.rail(c, -4, g + 1, w + 8, 1.6f, GRASS_D);
+            px.round(c, 0, g + 3.5f, w, 2.5f, 1.2f, 0x22B89A62);
+        } else {
+            px.rect(c, 0, g - 2, w, 4, GRASS);
+            px.rect(c, 0, g + 1, w, 1, GRASS_D);
+            px.rect(c, 0, g + 2, w, 180 - g, WALK);
+        }
 
         rings(c, px, s);
         boss(c, px, s);

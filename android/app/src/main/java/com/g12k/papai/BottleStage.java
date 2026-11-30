@@ -24,12 +24,14 @@ final class BottleStage extends Stage {
     static final float TOY_BOX_X = 16;
 
     // the companion
-    static final float WALK = 34, CLIMB = 26, JUMP_V = -195, GRAVITY = 375;
+    static final float WALK = 34, CLIMB = 26, JUMP_V = -190, GRAVITY = 850;
+    /** A short snappy hop (about 21 px, 0.45 s in the air); holding the button while rising eases gravity for a capped higher hop (about 30 px). */
+    static final float HOLD_GRAVITY = 0.7f, SQUASH_TIME = 0.14f;
     /** A jump pressed this long before landing is kept, and a touch shorter than TAP_TIME is a tap. */
     static final float JUMP_BUFFER = 0.15f, TAP_TIME = 0.25f, NEAR_TOY = 46;
-    static final float BODY_H = 26, BODY_HALF = 4, LADDER_REACH = 7;
+    static final float BODY_H = 26, BODY_HALF = 4, HIT_SLACK = 0, FEET_SLACK = 7, LADDER_REACH = 7;
     static final float BLINK = 1.5f, DIZZY = 0.5f, PILLOW = 6f, PILLOW_REACH = 18;
-    static final float IDLE_HELP = 6f, HELP_SPEED = 0.65f, HELP_JUMP_CHANCE = 0.75f, JUMP_LEAD = 0.55f;
+    static final float IDLE_HELP = 6f, HELP_SPEED = 0.65f, HELP_JUMP_CHANCE = 0.75f, JUMP_LEAD = 0.23f;
 
     // toys
     static final int BALL = 0, ORANGE = 1, DUCK = 2, CAR = 3, KINDS = 4;
@@ -85,7 +87,7 @@ final class BottleStage extends Stage {
     // input and help
     int hold;
     boolean touching;
-    float idle, touchTime, jumpBuffer;
+    float idle, touchTime, jumpBuffer, squashTime;
     boolean fromButton;
     boolean spawnOn = true;
 
@@ -305,6 +307,7 @@ final class BottleStage extends Stage {
         if (!touching) idle += dt;
         else touchTime += dt;
         jumpBuffer = Math.max(0, jumpBuffer - dt);
+        squashTime = Math.max(0, squashTime - dt);
         ufaCooldown -= dt;
         intro();
         updatePops(dt);
@@ -390,18 +393,24 @@ final class BottleStage extends Stage {
         if (floor == 0) x = Math.min(x, boyX - 10);
         float ground = floorY(floor, x);
         if (air) {
-            vy += GRAVITY * dt;
+            vy += GRAVITY * (touching && vy < 0 ? HOLD_GRAVITY : 1) * dt;
             feet += vy * dt;
             if (feet >= ground) {
                 feet = ground;
                 air = false;
                 vy = 0;
+                squashTime = SQUASH_TIME;
                 if (jumpBuffer > 0) jump();
             }
         } else {
             feet = ground;
         }
         if (helping() && !air && dizzy <= 0) helperDodge();
+    }
+
+    /** Landing squash 0..1 (1 right at touchdown): the sprite is drawn a little wide and short. */
+    float squash() {
+        return squashTime / SQUASH_TIME;
     }
 
     /** The idle helper walks toward the next ladder, then to the bottle. */
@@ -522,13 +531,13 @@ final class BottleStage extends Stage {
         for (Roller r : things) {
             if (r.gone) continue;
             float dx = Math.abs(r.x - x), cy = r.cy(), rr = r.r();
-            boolean near = dx < rr + BODY_HALF + 1;
+            boolean near = dx < rr + HIT_SLACK;
             if (pillowTime > 0 && dx < PILLOW_REACH && cy + rr > top - 8 && cy - rr < feet + 4) {
                 bonk(r);
                 continue;
             }
             if (!near) continue;
-            boolean overlaps = cy + rr > top && cy - rr < feet - 1;
+            boolean overlaps = cy + rr > top && cy - rr < feet - FEET_SLACK;
             if (overlaps) {
                 if (blink <= 0) hit();
             } else if (air && !r.jumped && r.floor == floor && r.state == 0 && cy < feet + 75 && cy > feet - 40) {

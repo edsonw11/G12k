@@ -317,8 +317,9 @@ final class Game {
 
     /** The end button: the next phase, or back to the first after the last one. */
     void nextChapter() {
-        chapterNo = hasNextChapter() ? chapterNo + 1 : 1;
-        start();
+        boolean next = hasNextChapter();
+        chapterNo = next ? chapterNo + 1 : 1;
+        start(companion, next); // between phases: the night and the next morning
     }
 
     boolean hasNextChapter() {
@@ -331,14 +332,31 @@ final class Game {
     }
 
     void start(int who) {
+        start(who, false);
+    }
+
+    /** The run starts at once; after a phase it opens with the night and the morning at home (BOA NOITE, DORMIR, ACORDAR, a routine). */
+    private void start(int who, boolean afterNight) {
         companion = who;
         reset();
         stage = null;
         mode = Mode.PLAY;
-        if (!bonuses.morning()) go();
+        if (!afterNight || !bonuses.night(chapterNo, this::go)) go();
     }
 
-    /** "VAI!": the run starts (after the bonus screens). */
+    /** A tap on the title: the boy wakes up (ACORDAR), then the picker. Straight to the picker when the bonuses are off. */
+    private void openStory() {
+        pickTime = 0;
+        reset();
+        stage = null;
+        mode = Mode.PLAY;
+        if (!bonuses.wakeUp(() -> {
+            mode = Mode.PICK;
+            pickTime = 0;
+        })) mode = Mode.PICK;
+    }
+
+    /** "VAI!": the run starts (at once in phase 1, after the night and the morning screens in the next ones). */
     void go() {
         if (!signShown) {
             signShown = true;
@@ -399,10 +417,13 @@ final class Game {
         }
     }
 
-    /** Pixels per game pixel: 1 in the 16 bit look, 2 in the 32 bit look, 4 on the close up screens of the 32 bit look. */
+    /**
+     * Pixels per game pixel: 1 in the 16 bit look, 2 in the 32 bit look, 4 on the close up screens of the 32 bit look
+     * (title, picker, end panel and every bonus screen, transition included) where the sprites are blown up and shown big.
+     */
     int detail() {
         if (!hd) return 1;
-        boolean closeUp = mode == Mode.TITLE || (mode == Mode.PLAY && phase == Phase.BONUS && !transition.active());
+        boolean closeUp = mode == Mode.TITLE || mode == Mode.PICK || mode == Mode.END || (mode == Mode.PLAY && phase == Phase.BONUS);
         return closeUp ? 4 : 2;
     }
 
@@ -600,9 +621,8 @@ final class Game {
                     sounds.add(S_BUTTON);
                     return;
                 }
-                mode = Mode.PICK; // a tap anywhere: the child does not need to find the button
-                pickTime = 0;
-                sounds.add(S_BUTTON);
+                sounds.add(S_BUTTON); // a tap anywhere: the child does not need to find the button
+                openStory();
                 break;
             case PICK:
                 if (pickTime < 0.3f) return;
@@ -840,8 +860,7 @@ final class Game {
         spotLandmarks();
         updateThings(dt, prevFeet);
         powers.update(dt);
-        if (skate.active()) return; // the bonus stops and the stages wait until the ride is over
-        if (!devSkate && grounded && bumpTime <= 0 && cross != Cross.WAIT && cross != Cross.PRESSED && bonuses.checkpoint(x)) return;
+        if (skate.active()) return; // the stages wait until the ride is over
         if (stagesOn && !bottleDone && x >= BOTTLE_X && grounded && bumpTime <= 0) { // the first special stage of this phase
             bottleDone = true;
             speech.clear();
@@ -1354,7 +1373,7 @@ final class Game {
             stage(Stages.BOSS, "PORTÃO ABERTO!", () -> startEnding(byTruck));
             return;
         }
-        if (bonuses.lunch(() -> startEnding(byTruck))) return; // lunch at the school, after the boss in the last phase
+        if (bonuses.school(() -> startEnding(byTruck))) return; // learning and lunch at the school, after the boss in the last phase
         phase = Phase.ENDING;
         endTime = 0;
         kidOffset = 0;

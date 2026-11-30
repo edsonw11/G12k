@@ -60,6 +60,9 @@ final class DriveRenderer {
     private final Bitmap[] jMush = new Bitmap[2], jMonkey = new Bitmap[2], jToucan = new Bitmap[2], jElephant = new Bitmap[2];
     // the city extras (loaded by name, a stand in is used when a sprite is missing)
     private final Bitmap rwBarrier, tractorRear, busRear, busStop;
+    private final Bitmap[][] look = new Bitmap[9][3]; // the traffic sprites, by Drive.L_* and color
+    private final Bitmap[] jLion = new Bitmap[2];
+    private Bitmap jLog, jBanana;
     private final Bitmap[] moto = new Bitmap[2], flagman = new Bitmap[2], barrel = new Bitmap[2], boats = new Bitmap[4];
     private boolean flip;
     private final Path path = new Path();
@@ -103,37 +106,56 @@ final class DriveRenderer {
         houses[1] = Renderer.load(res, R.drawable.house_d1);
         buildings[0] = Renderer.load(res, R.drawable.building_d0);
         buildings[1] = Renderer.load(res, R.drawable.building_d1);
-        jTree = jungle(res, "jt_tree", tree);
-        jPalm = jungle(res, "jt_palm", tree);
-        jFern = jungle(res, "jt_fern", bush);
-        jVine = jungle(res, "jt_vine", bush);
-        jFall = jungle(res, "jt_fall", mountain);
-        jJaguar = jungle(res, "jt_jaguar", rock);
-        jGiraffe = jungle(res, "jt_giraffe", tree);
-        jZebra = jungle(res, "jt_zebra", rock);
-        jCroc = jungle(res, "jt_croc", rock);
-        rwBarrier = jungle(res, "rw_barrier", ramp);
-        tractorRear = jungle(res, "tractor_rear", truckRear);
-        busRear = jungle(res, "bus_rear", truckRear);
-        busStop = jungle(res, "bus_stop", sign);
-        for (int i = 0; i < 2; i++) {
-            moto[i] = jungle(res, "moto_" + i, jeepRear);
-            flagman[i] = jungle(res, "rw_flag_" + i, cone);
-            barrel[i] = jungle(res, "barrel_" + i, cone);
+        jTree = Renderer.load(res, R.drawable.jt_tree);
+        jPalm = Renderer.load(res, R.drawable.jt_palm);
+        jFern = Renderer.load(res, R.drawable.jt_fern);
+        jVine = Renderer.load(res, R.drawable.jt_vine);
+        jFall = Renderer.load(res, R.drawable.jt_fall);
+        jJaguar = Renderer.load(res, R.drawable.jt_jaguar);
+        jGiraffe = Renderer.load(res, R.drawable.jt_giraffe);
+        jZebra = Renderer.load(res, R.drawable.jt_zebra);
+        jCroc = Renderer.load(res, R.drawable.jt_croc);
+        rwBarrier = Renderer.load(res, R.drawable.rw_barrier);
+        tractorRear = Renderer.load(res, R.drawable.tractor_rear);
+        busRear = Renderer.load(res, R.drawable.bus_rear);
+        busStop = Renderer.load(res, R.drawable.bus_stop);
+        // every sprite is named here with R.drawable: the release build keeps what the code names, and a missing one fails to compile
+        moto[0] = Renderer.load(res, R.drawable.moto_0);
+        moto[1] = Renderer.load(res, R.drawable.moto_1);
+        flagman[0] = Renderer.load(res, R.drawable.rw_flag_0);
+        flagman[1] = Renderer.load(res, R.drawable.rw_flag_1);
+        barrel[0] = Renderer.load(res, R.drawable.barrel_0);
+        barrel[1] = Renderer.load(res, R.drawable.barrel_1);
+        boats[0] = Renderer.load(res, R.drawable.boat_00);
+        boats[1] = Renderer.load(res, R.drawable.boat_01);
+        boats[2] = Renderer.load(res, R.drawable.boat_10);
+        boats[3] = Renderer.load(res, R.drawable.boat_11);
+        jMush[0] = Renderer.load(res, R.drawable.jt_mush_0);
+        jMush[1] = Renderer.load(res, R.drawable.jt_mush_1);
+        jMonkey[0] = Renderer.load(res, R.drawable.jt_monkey_0);
+        jMonkey[1] = Renderer.load(res, R.drawable.jt_monkey_1);
+        jToucan[0] = Renderer.load(res, R.drawable.jt_toucan_0);
+        jToucan[1] = Renderer.load(res, R.drawable.jt_toucan_1);
+        jElephant[0] = Renderer.load(res, R.drawable.jt_elephant_0);
+        jElephant[1] = Renderer.load(res, R.drawable.jt_elephant_1);
+        jLion[0] = Renderer.load(res, R.drawable.jt_lion_0);
+        jLion[1] = Renderer.load(res, R.drawable.jt_lion_1);
+        jLog = Renderer.load(res, R.drawable.jt_log);
+        jBanana = Renderer.load(res, R.drawable.jt_banana);
+        // the traffic: one sprite per look and color
+        for (int i = 0; i < 3; i++) {
+            look[Drive.L_SEDAN][i] = Renderer.load(res, i == 0 ? R.drawable.tr_sedan_0 : i == 1 ? R.drawable.tr_sedan_1 : R.drawable.tr_sedan_2);
+            look[Drive.L_HATCH][i] = Renderer.load(res, i == 0 ? R.drawable.tr_hatch_0 : i == 1 ? R.drawable.tr_hatch_1 : R.drawable.tr_hatch_2);
         }
-        for (int i = 0; i < 4; i++) boats[i] = jungle(res, "boat_" + (i / 2) + (i % 2), balloon);
         for (int i = 0; i < 2; i++) {
-            jMush[i] = jungle(res, "jt_mush_" + i, cone);
-            jMonkey[i] = jungle(res, "jt_monkey_" + i, cone);
-            jToucan[i] = jungle(res, "jt_toucan_" + i, birds[i]);
-            jElephant[i] = jungle(res, "jt_elephant_" + i, rock);
+            look[Drive.L_VAN][i] = Renderer.load(res, i == 0 ? R.drawable.tr_van_0 : R.drawable.tr_van_1);
+            look[Drive.L_BOX][i] = Renderer.load(res, i == 0 ? R.drawable.tr_box_0 : R.drawable.tr_box_1);
         }
-    }
-
-    /** Loads a jungle sprite by its file name (the same way as the others); a stand in is used if it is not there. */
-    private static Bitmap jungle(Resources res, String name, Bitmap fallback) {
-        int id = res.getIdentifier(name, "drawable", "com.g12k.papai");
-        return id == 0 ? fallback : Renderer.load(res, id);
+        look[Drive.L_TAXI][0] = Renderer.load(res, R.drawable.tr_taxi_0);
+        look[Drive.L_ICE][0] = Renderer.load(res, R.drawable.tr_ice_0);
+        look[Drive.L_BUS][0] = busRear;
+        look[Drive.L_STOPBUS][0] = busRear;
+        look[Drive.L_TRACTOR][0] = tractorRear;
     }
 
     void draw(Canvas c, Game g, Drive d) {
@@ -228,6 +250,7 @@ final class DriveRenderer {
         signals(c, g, d, half);
         hud(c, g, d, w);
         bulb(c, g, d, w);
+        card(c, d, w);
         banner(c, g, d, w);
     }
 
@@ -306,7 +329,7 @@ final class DriveRenderer {
     /** How dark a sprite looks: rewards and lights glow, the headlight cone lights what is near, obstacles stay readable. */
     private Paint paintFor(Drive d, Drive.Seg s, int kind, int i) {
         boolean glow = kind == Drive.I_MUSH || kind == Drive.I_COIN || kind == Drive.I_FRUIT || kind == Drive.I_TICKET || kind == Drive.I_BOOST
-                || kind == Drive.I_LIGHT || kind == Drive.I_LAMP || kind == Drive.I_MOTO;
+                || kind == Drive.I_LIGHT || kind == Drive.I_LAMP || kind == Drive.I_MOTO || kind == Drive.I_BANANA;
         float fog = eFog * (0.15f + 0.85f * Math.min(1f, i / 60f));
         if (glow) return filter(0, fog * 0.5f);
         float k = s.tunnel ? Math.max(eDark, 0.8f) : eDark;
@@ -319,9 +342,9 @@ final class DriveRenderer {
     }
 
     /** Two red lights on the back of a car when it is dark. */
-    private void tailLights(Canvas c, Drive.Seg s, float sx, float half, Bitmap car, float dark) {
+    private void tailLights(Canvas c, Drive.Seg s, float sx, float half, Bitmap car, float dark, float worldW) {
         if (dark < 0.25f || s.sy > s.clip + 2) return;
-        float dw = 480 * s.scale * half;
+        float dw = worldW * s.scale * half;
         if (dw < 1.5f) return;
         float dh = dw * car.getHeight() / car.getWidth();
         float ly = s.sy - dh * 0.32f, rad = Math.max(1f, dw * 0.07f);
@@ -437,6 +460,14 @@ final class DriveRenderer {
             road = mix(road, jeep ? 0xFF5A3C22 : 0xFF3D434C, eRain * 0.55f);
             grass = mix(grass, 0xFF3F7A2A, eRain * 0.3f);
         }
+        if (sg.mud) { // a muddy stretch: dark and wet
+            road = mix(road, light ? 0xFF4A2E18 : 0xFF3C2412, 0.85f);
+            edge = mix(edge, 0xFF3C2412, 0.6f);
+        }
+        if (sg.ford) { // the river ford: shallow water over the road
+            road = light ? 0xFF4C9AD0 : 0xFF5EA9DA;
+            edge = 0xFF3C7FB2;
+        }
         boolean river = sg.struct == Drive.S_RIVER; // the big city bridge over the water
         boolean bridge = d.isBridge(idx) || river;
         int railCol = river ? 0xFFC9CDD2 : 0xFF5E3C20, plankCol = river ? 0xFF565A62 : 0xFF7A4E2A;
@@ -464,6 +495,9 @@ final class DriveRenderer {
                 poly(c, c1 - w1 * 0.05f, y1 - h1, c1 + w1 * 0.05f, y1 - h1, c2 + w2 * 0.05f, y2 - h2, c2 - w2 * 0.05f, y2 - h2, col(railCol));
                 if (idx % 3 == 0) poly(c, c1 - w1 * 0.05f, y1, c1 + w1 * 0.05f, y1, c1 + w1 * 0.05f, y1 - h1, c1 - w1 * 0.05f, y1 - h1, col(railCol));
             }
+        } else if (jeep && sg.ford) { // ripples across the water
+            if (idx % 2 == 0) poly(c, x1 - w1 * 0.7f, y1, x1 + w1 * 0.7f, y1, x2 + w2 * 0.7f, y2, x2 - w2 * 0.7f, y2, alpha(70, 0xFFFFFF));
+            if (idx % 4 == 1) poly(c, x1 - w1 * 0.3f, y1, x1 + w1 * 0.4f, y1, x2 + w2 * 0.4f, y2, x2 - w2 * 0.3f, y2, alpha(90, 0xFFFFFF));
         } else if (jeep) { // two darker tire tracks, and a bumpy stripe of grass in the middle
             float l1 = w1 / 14, l2 = w2 / 14;
             for (int k = -1; k <= 1; k += 2) {
@@ -620,6 +654,33 @@ final class DriveRenderer {
                 r.oval(c, sx - dw * 0.1f, s.sy - dh * 0.6f, dw * 0.22f, dh * 0.18f, shade(0xFF9C7A52, eDark));
                 break;
             }
+            case Drive.I_HOLE: {
+                float dw = 330 * s.scale * half;
+                if (dw < 2 || s.sy > s.clip + 2) break;
+                float dh = Math.max(1.5f, dw * 0.28f);
+                r.oval(c, sx, s.sy - dh / 2, dw / 2, dh / 2, shade(0xFF1E1A1C, eDark));
+                r.oval(c, sx, s.sy - dh * 0.4f, dw * 0.42f, dh * 0.34f, shade(0xFF3A3236, eDark));
+                r.oval(c, sx - dw * 0.1f, s.sy - dh * 0.7f, dw * 0.2f, dh * 0.12f, shade(0xFF8A8084, eDark));
+                break;
+            }
+            case Drive.I_OIL: {
+                float dw = 520 * s.scale * half;
+                if (dw < 2 || s.sy > s.clip + 2) break;
+                float dh = Math.max(1.5f, dw * 0.22f);
+                r.oval(c, sx, s.sy - dh / 2, dw / 2, dh / 2, shade(0xFF14121C, eDark));
+                float sh = (float) Math.sin(d.time * 4 + s.index) * 0.5f + 0.5f; // a rainbow shimmer
+                r.oval(c, sx - dw * 0.12f, s.sy - dh * 0.55f, dw * 0.2f, dh * 0.16f, shade(sh > 0.5f ? 0xFF6A5ACD : 0xFF3FA9A0, eDark));
+                r.oval(c, sx + dw * 0.14f, s.sy - dh * 0.4f, dw * 0.12f, dh * 0.12f, shade(0xFFB06AB8, eDark));
+                break;
+            }
+            case Drive.I_LOG: sprite(c, w, jLog, 560, s, sx, half, 0); break;
+            case Drive.I_BANANA: {
+                float age = d.time - it.phase;
+                if (age < 0) break;
+                float drop = Math.max(0f, 1300 - 2600 * age);
+                air(c, w, jBanana, 260, s, sx, half, halfH, 60 + drop);
+                break;
+            }
             case Drive.I_WORKS: sprite(c, w, rwBarrier, 560, s, sx, half, 0); worksLamp(c, s, sx, half, d.time); break;
             case Drive.I_BARREL: sprite(c, w, barrel[((int) (d.time * 9 + it.phase)) % 2], 300, s, sx, half, 0); break;
             case Drive.I_FLAG: flip = it.offset > 0; sprite(c, w, flagman[((int) (d.time * 3 + it.phase)) % 2], 250, s, sx, half, 0); flip = false; break;
@@ -692,12 +753,18 @@ final class DriveRenderer {
             }
             case Drive.A_TOUCAN: air(c, w, jToucan[frame], 640, s, sx, half, halfH, 1500 + (float) Math.sin(d.time * 3 + it.phase) * 110); break;
             case Drive.A_ELEPHANT: sprite(c, w, jElephant[frame], it.baby ? 560 : 1050, s, sx, half, 0); break;
+            case Drive.A_LION: sprite(c, w, jLion[frame], it.baby ? 520 : 820, s, sx, half, moving ? hop(d, it) : 0); break;
             case Drive.A_JAGUAR: flip = it.offset > 0; sprite(c, w, jJaguar, 800, s, sx, half, 0); break;
-            case Drive.A_GIRAFFE: flip = it.offset > 0; sprite(c, w, jGiraffe, 700, s, sx, half, 0); break;
-            case Drive.A_ZEBRA: flip = it.offset > 0; sprite(c, w, jZebra, 800, s, sx, half, 0); break;
+            case Drive.A_GIRAFFE: flip = moving ? cr.dir < 0 : it.offset > 0; sprite(c, w, jGiraffe, it.baby ? 420 : 700, s, sx, half, moving ? hop(d, it) * 0.4f : 0); break;
+            case Drive.A_ZEBRA: flip = moving ? cr.dir < 0 : it.offset > 0; sprite(c, w, jZebra, it.baby ? 560 : 800, s, sx, half, moving ? hop(d, it) * 1.6f : 0); break;
             default: flip = it.offset > 0; sprite(c, w, jCroc, 1100, s, sx, half, -0.15f); break;
         }
         flip = false;
+    }
+
+    /** A little bounce for animals that have one walking frame. */
+    private static float hop(Drive d, Drive.Item it) {
+        return 0.05f * Math.abs((float) Math.sin(d.time * 9 + it.phase));
     }
 
     private void boostPad(Canvas c, Drive.Seg s, float sx, float half, float time) {
@@ -744,9 +811,27 @@ final class DriveRenderer {
                 c.drawCircle(sx + dw * 0.42f, s.sy - dh * 0.28f, Math.max(1.5f, dw * 0.05f), p);
             }
         } else {
-            sprite(c, w, cars[t.color], 480, s, sx, half, 0);
-            tailLights(c, s, sx, half, cars[t.color], s.tunnel ? 0.85f : eDark);
+            Bitmap b = look[t.look][t.color % Drive.LOOK_COLORS[t.look]];
+            float ww = Drive.LOOK_WIDTH[t.look];
+            sprite(c, w, b, ww, s, sx, half, 0);
+            tailLights(c, s, sx, half, b, s.tunnel ? 0.85f : eDark, ww);
+            blinker(c, t, s, sx, half, b, ww, d.time);
         }
+    }
+
+    /** The amber blinker of a car that is about to change lane: it flashes on the side it will move to. */
+    private void blinker(Canvas c, Drive.Traffic t, Drive.Seg s, float sx, float half, Bitmap b, float ww, float time) {
+        boolean on = t.blink > 0 || (t.slide > 0 && t.slide < 1f);
+        if (!on || ((int) (time * 5)) % 2 != 0 || s.sy > s.clip + 2) return;
+        float dw = ww * s.scale * half;
+        if (dw < 3) return;
+        float dh = dw * b.getHeight() / b.getWidth();
+        float side = t.toOffset < t.fromOffset ? -1 : 1;
+        float lx = sx + side * dw * 0.46f, ly = s.sy - dh * 0.42f, rad = Math.max(1.5f, dw * 0.07f);
+        p.setColor(alpha(110, 0xFFB030));
+        c.drawCircle(lx, ly, rad * 2.8f, p);
+        p.setColor(0xFFFFC840);
+        c.drawCircle(lx, ly, rad, p);
     }
 
     /** The amber lamp on a road works barrier blinks. */
@@ -1014,7 +1099,7 @@ final class DriveRenderer {
     }
 
     // hair colors seen from behind, in the order of Game.C_*
-    private static final int[] HAIR = {0xFF28201C, 0xFFF0CE78, 0xFF1C1A1E, 0xFF54341F, 0xFFECECEC, 0xFF964228, 0xFF6E4628, 0xFFB27C4A, 0xFF6E4628};
+    private static final int[] HAIR = {0xFF28201C, 0xFFF0CE78, 0xFF1C1A1E, 0xFF54341F, 0xFFECECEC, 0xFF964228, 0xFF6E4628, 0xFF2A2030, 0xFF6E4628};
     private static final int KID_HAIR = 0xFF7A4A26, BOW = 0xFFDE202C;
 
     /** The heads of who is in the open jeep, seen from behind: the companion drives, the boy sits beside (Beatriz in the middle). */
@@ -1225,7 +1310,8 @@ final class DriveRenderer {
             c.drawLine(cx, cy, cx + (float) Math.cos(na) * (rad - 7), cy + (float) Math.sin(na) * (rad - 7), p);
             r.font.drawCentered(c, String.valueOf(Math.round(kmh)), cx, cy - 11, 1, 0xFFFFFFFF, Renderer.OUTLINE);
             if (d.level > 0) r.font.drawCentered(c, "x" + d.level, cx, cy - 26, 1, 0xFFFFD23A, Renderer.OUTLINE);
-            if (d.overtakes > 0) r.font.draw(c, "CARROS " + d.overtakes, 6 + g.safeL, Game.H - 10, 1, 0xFFFFFFFF, Renderer.OUTLINE);
+            if (d.cityCar()) r.font.draw(c, "ULTRAPASSE " + d.overtakes + " DE " + d.goal, 6 + g.safeL, Game.H - 10, 1, 0xFFFFFFFF, Renderer.OUTLINE);
+            else if (d.overtakes > 0) r.font.draw(c, "CARROS " + d.overtakes, 6 + g.safeL, Game.H - 10, 1, 0xFFFFFFFF, Renderer.OUTLINE);
         }
         if (d.envIconTime > 0) envIcon(c, d, 20 + g.safeL, 34, d.envShown, Math.min(1f, d.envIconTime));
         if (d.moto) motoBadge(c, d, 8 + g.safeL, 52);
@@ -1378,6 +1464,28 @@ final class DriveRenderer {
     }
 
     /** Big word in the middle of the sky: AVIÃO!, NOITE!, MAIS RÁPIDO!, PASSOU 10 CARROS!, JIPE! */
+    /** The animal name card: the name in Portuguese (big), English and Spanish under it, with a small flag colored bar. */
+    private void card(Canvas c, Drive d, int w) {
+        if (d.cardTime <= 0 || d.card == null) return;
+        float fade = Math.min(1f, d.cardTime * 2.5f), pop = Math.min(1f, (Drive.CARD_TIME - d.cardTime) * 5);
+        float y = 62 + (1 - pop) * -8;
+        int[] cols = {0xFFFFD23A, 0xFFFFFFFF, 0xFFFF9A5A};
+        int[] sizes = {3, 2, 2};
+        float boxW = 0;
+        for (int i = 0; i < 3; i++) {
+            while (sizes[i] > 1 && PixelFont.width(d.card[i], sizes[i]) > w - 24) sizes[i]--;
+            boxW = Math.max(boxW, PixelFont.width(d.card[i], sizes[i]));
+        }
+        float bh = 8 * sizes[0] + 8 * sizes[1] + 8 * sizes[2] + 16;
+        p.setColor(alpha((int) (140 * fade), 0x102418));
+        c.drawRect(w / 2f - boxW / 2 - 8, y - 4, w / 2f + boxW / 2 + 8, y - 4 + bh, p);
+        float yy = y;
+        for (int i = 0; i < 3; i++) {
+            r.font.drawCentered(c, d.card[i], w / 2f, yy, sizes[i], cols[i], Renderer.OUTLINE);
+            yy += 8 * sizes[i] + 4;
+        }
+    }
+
     private void banner(Canvas c, Game g, Drive d, int w) {
         if (d.bannerTime <= 0 || d.banner == null) return;
         float pop = Math.min(1f, (1.6f - d.bannerTime) * 6);
@@ -1387,7 +1495,8 @@ final class DriveRenderer {
         int color = 0xFFFFD23A;
         for (int e = 0; e < Drive.ENV_BANNER.length; e++) if (Drive.ENV_BANNER[e].equals(d.banner)) color = BANNER_COL[e];
         if (d.banner.startsWith("CHUVA")) color = BANNER_COL[Drive.E_RAIN];
-        else if (d.banner.startsWith("PASSOU")) color = 0xFF7CF08A;
+        else if (d.banner.startsWith("PASSOU") || d.banner.startsWith("META")) color = 0xFF7CF08A;
+        else if (d.banner.startsWith("ÓLEO") || d.banner.startsWith("BURACO") || d.banner.startsWith("FAIXA")) color = 0xFFFF9A5A;
         else if (d.banner.startsWith("MAIS")) color = 0xFFFF8A3A;
         r.font.drawCentered(c, d.banner, w / 2f, y, scale, color, Renderer.OUTLINE);
     }
