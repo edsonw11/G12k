@@ -23,12 +23,13 @@ ADB = os.environ.get("ADB", os.path.expanduser("~/Android/Sdk/platform-tools/adb
 PKG = "com.g12k.papaiescola.dev"
 ACTIVITY = PKG + "/com.g12k.papai.MainActivity"
 
-# Bonus kinds 0..17 (Bonuses), stages (Stages.ALL), drives (Drive.TRUCK, JEEP, FUSCA), the skate ride
-BONUSES = [f"bonus:{k}" for k in range(18)]
-STAGES = [f"stage:{k}" for k in (0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)]
+# The chapter map ("map": the saved phase, "map:3": phase 3), bonus kinds 0..18 (Bonuses), stages (Stages.ALL),
+# drives (Drive.TRUCK, JEEP, FUSCA), the skate ride
+BONUSES = [f"bonus:{k}" for k in range(19)]
+STAGES = [f"stage:{k}" for k in (0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)]
 DRIVES = ["drive:0", "drive:2", "drive:3"]
-ALL = ["title", "pick"] + BONUSES + STAGES + DRIVES + ["skate"]
-QUICK = ["title", "pick", "bonus:5", "bonus:7", "bonus:14", "bonus:16", "bonus:17", "stage:0", "stage:3", "drive:0", "skate"]
+ALL = ["title", "pick", "map", "map:3", "secret:3"] + BONUSES + STAGES + DRIVES + ["skate"]
+QUICK = ["title", "pick", "map", "secret:3", "bonus:5", "bonus:7", "bonus:14", "bonus:18", "bonus:16", "bonus:17", "stage:0", "stage:3", "drive:0", "skate"]
 
 
 def adb(*args, binary=False):
@@ -40,11 +41,11 @@ def wait_for(spec):
     return 7.0 if spec.startswith(("drive", "stage", "skate")) else 5.0
 
 
-def shoot(bits, spec):
+def shoot(bits, spec, patience=1.0):
     adb("shell", "am", "force-stop", PKG)
     adb("logcat", "-c")
     adb("shell", "am", "start", "-n", ACTIVITY, "--ei", "bits", str(bits), "--es", "screen", spec)
-    time.sleep(wait_for(spec))
+    time.sleep(wait_for(spec) * patience)
     path = os.path.join(OUT, f"{bits}_{spec.replace(':', '_')}.png")
     with open(path, "wb") as f:
         f.write(adb("exec-out", "screencap", "-p", binary=True))
@@ -71,18 +72,23 @@ def main(argv):
     failures = []
     for bits in sorted(modes):
         for spec in specs:
-            path, crashed = shoot(bits, spec)
-            img = Image.open(path)
-            problems = []
-            if crashed:
-                problems.append("the app crashed (FATAL EXCEPTION)")
-            elif blank(img):
-                problems.append("the screen is blank")
-            else:
-                if offsets is None:
-                    ref = shoot(16, "title")[0]
-                    offsets = render_audit.calibrate(Image.open(ref))
-                problems += render_audit.verdict(img, offsets, bits)
+            for attempt in range(3): # a slow emulator may still show the launcher splash: retry with more patience
+                path, crashed = shoot(bits, spec, patience=1.0 + attempt)
+                img = Image.open(path)
+                problems = []
+                if crashed:
+                    problems.append("the app crashed (FATAL EXCEPTION)")
+                elif blank(img):
+                    problems.append("the screen is blank")
+                elif render_audit.is_launcher_splash(img):
+                    problems.append("the screenshot is the app-start splash, not the game")
+                else:
+                    if offsets is None:
+                        ref = shoot(16, "title", 2.0)[0]
+                        offsets = render_audit.calibrate(Image.open(ref))
+                    problems += render_audit.verdict(img, offsets, bits, text_screen=spec.startswith("bonus:"))
+                if not problems:
+                    break
             label = f"{bits} bits {spec}"
             if problems:
                 failures.append(label)

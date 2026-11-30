@@ -11,7 +11,7 @@ final class PrankView {
         PrankArt.scene(px, c, g.pranks, sx, g.time);
         Pranks pr = g.pranks;
         if (pr.fired && pr.phase != Pranks.Phase.IDLE && pr.fireTime < 1.6f) { // the victim's shout
-            String s = pr.kind.shout;
+            String s = Lines.get(pr.kind.shout);
             float w = Pix.textWidth(s, 1) / 2f + 3;
             float cx = Math.max(w, Math.min(g.viewW - 32 - w, sx + 22));
             px.text(c, s, cx, Game.GROUND - 68, 1, GOLD);

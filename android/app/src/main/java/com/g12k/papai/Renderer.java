@@ -37,6 +37,9 @@ final class Renderer {
     private final WeatherView weatherView = new WeatherView();
     private Game cur; // the game being drawn this frame
     private final StageViews stageViews = new StageViews();
+    private final MapView mapView = new MapView();
+    private final RunExtrasView runExtras = new RunExtrasView();
+    private final ClearCardView clearView = new ClearCardView();
     final Paint p = new Paint();
     final Paint bmp = new Paint();
     private final Paint faded = new Paint();
@@ -74,7 +77,7 @@ final class Renderer {
         fruit[1] = load(res, R.drawable.fruit_1);
         fruit[2] = load(res, R.drawable.fruit_2);
         fruit[3] = load(res, R.drawable.fruit_3);
-        font = new PixelFont(load(res, R.drawable.font), smoothFont(res));
+        font = new PixelFont(load(res, R.drawable.font), smoothFont(res), bigFont(res));
         int[][] ids = {
             {R.drawable.papai_0, R.drawable.papai_1, R.drawable.papai_jump},
             {R.drawable.mamae_0, R.drawable.mamae_1, R.drawable.mamae_jump},
@@ -156,6 +159,13 @@ final class Renderer {
         return BitmapFactory.decodeResource(res, R.drawable.font_x4, o);
     }
 
+    /** The 8x smooth outline letters for big 32 bit text, loaded at their real size. */
+    private static Bitmap bigFont(Resources res) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        return BitmapFactory.decodeResource(res, R.drawable.font_x8, o);
+    }
+
     static Bitmap load(Resources res, int id) {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inScaled = false;
@@ -181,18 +191,22 @@ final class Renderer {
             if (v != null) v.draw(c, pix, g.stage);
         } else if (g.mode == Game.Mode.PLAY && g.phase == Game.Phase.DRIVE && g.drive != null) {
             driveRenderer.draw(c, g, g.drive);
+        } else if (g.mode == Game.Mode.PLAY && g.phase == Game.Phase.CLEAR) {
+            clearView.draw(pix, c, g);
+        } else if ((g.mode == Game.Mode.MAP || g.mode == Game.Mode.END) && g.map != null) {
+            mapView.draw(c, pix, g); // the chapter map (and behind the phase complete card)
         } else {
             side(c, g);
         }
-        if (g.mode == Game.Mode.PLAY && !g.inStage() && g.phase != Game.Phase.BONUS && g.phase != Game.Phase.DRIVE && g.weather.kind != Weather.DAY) {
+        if (g.mode == Game.Mode.PLAY && !g.inStage() && g.phase != Game.Phase.BONUS && g.phase != Game.Phase.DRIVE && g.phase != Game.Phase.CLEAR && g.weather.kind != Weather.DAY) {
             weatherView.overlay(c, pix, g.weather, w, Game.H, g.time);
         }
         c.restore();
         if (g.mode == Game.Mode.DEV) devMenu(c, g);
         else if (g.mode == Game.Mode.TITLE) title(c, g);
         else if (g.mode == Game.Mode.PICK) picker(c, g);
-        else if (g.mode == Game.Mode.PLAY && g.phase != Game.Phase.ENDING && g.phase != Game.Phase.BONUS && g.phase != Game.Phase.STAGE) hud(c, g);
-        if (g.mode == Game.Mode.PLAY) speech(c, g);
+        else if (g.mode == Game.Mode.PLAY && g.phase != Game.Phase.ENDING && g.phase != Game.Phase.BONUS && g.phase != Game.Phase.STAGE && g.phase != Game.Phase.CLEAR) hud(c, g);
+        if (g.mode == Game.Mode.PLAY && g.phase != Game.Phase.CLEAR) speech(c, g);
         if (g.mode == Game.Mode.PLAY && g.phase == Game.Phase.RUN) skateView.hud(pix, c, g); // ALVOS counter and the cheering banner
         if (g.mode == Game.Mode.PLAY && g.phase == Game.Phase.RUN && (g.cross == Game.Cross.WAIT || g.cross == Game.Cross.PRESSED
                 || (g.cross == Game.Cross.GREEN && g.crossTime < 1.2f))) {
@@ -260,6 +274,7 @@ final class Renderer {
         boolean menu = g.mode == Game.Mode.TITLE || g.mode == Game.Mode.PICK;
         if (!menu) for (Thing t : g.things) if (!t.gone) thing(c, g, t, t.x - cam);
         if (!menu) skateView.world(pix, c, g, cam); // the skate pickup and the street of the ride
+        if (!menu && g.mode == Game.Mode.PLAY) runExtras.world(pix, c, g, cam); // checkpoint flags and the floating letters
         if (g.pranks.neighborTime > 0) neighbor(c, g, g.pranks.neighborX - cam);
         if (g.pranks.windowTime > 0) windowShout(c, g, g.pranks.windowX - cam);
         truck(c, g, cam);
@@ -1036,6 +1051,7 @@ final class Renderer {
     }
 
     void hud(Canvas c, Game g) {
+        runExtras.hud(pix, c, g); // the letters of the word (nothing outside a run)
         if (g.phase == Game.Phase.RUN) backButton(c, g);
         if (g.chapterSign > 0) chapterSign(c, g);
         else if (g.landmarkSign > 0 && g.landmarkShown >= 0 && g.phase == Game.Phase.RUN) landmarkSign(c, g);
@@ -1371,7 +1387,7 @@ final class Renderer {
         p.setColor(0xF0FFF6DE);
         c.drawRoundRect(rf, 6, 6, p);
         font.drawCentered(c, "MUITO BEM!", w / 2f, top + 5, 2, 0xFF2E9B4E, 0);
-        font.drawCentered(c, g.hasNextChapter() ? "FASE " + g.chapterNo + " COMPLETA!" : "VOCÊ CHEGOU À ESCOLA!", w / 2f, top + 25, 1, OUTLINE, 0);
+        font.drawCentered(c, g.hasNextChapter() ? "FASE " + g.chapterNo + " COMPLETA!" : "VOCÊ COMPLETOU TUDO!", w / 2f, top + 25, 1, OUTLINE, 0);
         float rowY = top + 38;
         boolean three = g.tickets > 0;
         float cell = three ? 56 : 82, x0 = w / 2f - (three ? 84 : 76);

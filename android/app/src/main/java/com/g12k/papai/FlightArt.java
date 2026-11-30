@@ -19,19 +19,32 @@ final class FlightArt {
         return h & 0x7FFFFFFF;
     }
 
-    /** A building with lit windows and, on some, an antenna with a blinking light. */
-    static void building(Canvas c, Pix px, float x, float top, float w, float h, int variant, float t) {
+    /** The wall color of a gate building variant. */
+    static int wallColor(int variant) {
+        return WALL[variant % WALL.length];
+    }
+
+    /**
+     * A building with windows that are fixed by its seed (the world position of the gate, never the screen position, so
+     * nothing flickers while it scrolls). On some there is an antenna with a steady red light. mood tints the wall and
+     * decides when windows may change (only at night, and very rarely, see WindowLights).
+     */
+    static void building(Canvas c, Pix px, float x, float top, float w, float h, int variant, int seed, SceneTheme.Mood mood, float t) {
         float base = FlightStage.GY + 3f;
+        float night = ScenicArt.amount(mood, SceneTheme.NIGHT);
         if (variant % 3 == 0) {
             px.rect(c, x + w / 2 - 0.5f, top - 9, 1, 9, Pix.OUTLINE);
-            px.rect(c, x + w / 2 - 1.5f, top - 11, 3, 3, ((int) (t * 3) % 2 == 0) ? 0xFFFF4040 : 0xFF7A2020);
+            px.rect(c, x + w / 2 - 1.5f, top - 11, 3, 3, 0xFFE84040);
+            if (night > 0.05f) px.circle(c, x + w / 2, top - 9.5f, 4, ScenicArt.alpha(0x55FF4040, night));
         }
-        px.box(c, x, top, w, base - top, WALL[variant % WALL.length]);
+        px.box(c, x, top, w, base - top, ScenicArt.tint(WALL[variant % WALL.length], mood));
         px.rect(c, x, top, w, 3, 0x33000000);
-        for (float wy = top + 6; wy < base - 8; wy += 7) {
-            for (float wx = x + 3; wx < x + w - 4; wx += 6) {
-                boolean lit = hash((int) (wx * 7 + wy * 13) + variant) % 3 != 0;
-                px.rect(c, wx, wy, 3, 4, lit ? LIGHT : DARK);
+        int row = 0;
+        for (float wy = top + 6; wy < base - 8; wy += 7, row++) {
+            int col = 0;
+            for (float wx = x + 3; wx < x + w - 4; wx += 6, col++) {
+                boolean lit = WindowLights.lit(seed + variant, col, row, mood.night(), t);
+                px.rect(c, wx, wy, 3, 4, lit ? ScenicArt.mix(0xFFF6E7A0, 0xFFFFE070, night) : ScenicArt.mix(0xFF9DB8D8, DARK, night));
             }
         }
     }

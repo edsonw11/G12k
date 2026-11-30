@@ -59,6 +59,9 @@ final class FineStage extends Stage {
     boolean ticketOn;
     float ticketX, ticketY;
     private float honkCool;
+    final FineBeats beats = new FineBeats();
+    /** Seconds the last beat feedback has been showing, for the view. */
+    float beatFlash = 9f;
 
     FineStage(Game game, long seed) {
         this(game, seed, false);
@@ -128,11 +131,50 @@ final class FineStage extends Stage {
         return sinceTap > 2.5f;
     }
 
+    /** True while the scene stands still waiting for the child's tap. */
+    boolean holding() {
+        return beats.waiting(step, stepT);
+    }
+
+    float targetX() {
+        switch (step) {
+            case OFFICER_OUT:
+            case TICKET:
+                return officerX;
+            case PASSENGERS_OUT:
+                return carHome + 30f;
+            case FAREWELL:
+                return restX(0);
+            default:
+                return towX + 24f;
+        }
+    }
+
+    float targetY() {
+        switch (step) {
+            case OFFICER_OUT:
+                return officerFeet - 14f;
+            case TICKET:
+                return FEET - 16f;
+            case PASSENGERS_OUT:
+                return BASE - 14f;
+            case FAREWELL:
+                return FEET - 16f;
+            default:
+                return towY - 14f;
+        }
+    }
+
     @Override
     void onDown(float x, float y) {
         sinceTap = 0f;
-        boost = 1f;
+        boost = holding() ? 0f : 1f;
         sparks.add(new float[]{x, y, 0f});
+        if (beats.tap(step, stepT, x, y, targetX(), targetY())) {
+            sound(step == TICKET ? Game.S_BUMP : step == TOW_ARRIVE ? Game.S_HONK : Game.S_FRUIT);
+            beatFlash = 0f;
+            return;
+        }
         if (honkCool <= 0f) {
             if (towHit(x, y)) {
                 sound(Game.S_HONK);
@@ -162,8 +204,17 @@ final class FineStage extends Stage {
             s[2] += dt / 0.5f;
             if (s[2] >= 1f) sparks.remove(i);
         }
+        beatFlash += dt;
         float d = dt * rate();
         stepT += d;
+        if (beats.blocks(step, stepT)) {
+            stepT = FineBeats.HOLD[step];
+            d = 0f;
+            if (beats.update(dt, step, stepT)) {
+                sound(Game.S_BUTTON);
+                beatFlash = 0f;
+            }
+        }
         if (step == FAREWELL && stepT > 1.7f) scroll += d * 35f * Math.min(1f, (stepT - 1.7f) * 2f);
         events();
         if (stepT >= DUR[step]) {
@@ -221,7 +272,7 @@ final class FineStage extends Stage {
                 }
                 break;
             case TICKET:
-                if (t > 0.3f && once(5)) talk(0, "DESCULPA, SEU GUARDA!");
+                if (t > 0.3f && once(5)) talk(0, Lines.get("stage.fine.sorry_officer"));
                 if (t > 0.8f && once(6)) sound(Game.S_BOING);
                 if (t > 1.3f && once(7)) sound(Game.S_BUMP);
                 if (t > 2.4f && once(8)) sound(Game.S_TALK_LO);
@@ -233,10 +284,10 @@ final class FineStage extends Stage {
                 break;
             case HOOK:
                 if (t > 0.9f && once(12)) sound(Game.S_BUMP);
-                if (t > 1.0f && once(13)) talk(1, "ÔÔÔ, NOSSO CARRO!");
+                if (t > 1.0f && once(13)) talk(1, Lines.get("stage.fine.oh_no_our_car"));
                 break;
             case FAREWELL:
-                if (t > 0.3f && once(14)) talk(0, "VAMOS A PÉ, " + game.who().call + "!");
+                if (t > 0.3f && once(14)) talk(0, Lines.get("stage.fine.lets_walk_call", "call", game.who().call));
                 if (t > 1.7f && once(15)) sound(Game.S_GO);
                 break;
             default:

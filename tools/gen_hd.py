@@ -9,9 +9,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_assets  # noqa: E402
+import big_font  # noqa: E402
 import hd_art  # noqa: E402
 from hd_upscale import upscale, _scale2x  # noqa: E402
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageFilter  # noqa: E402
 
 
 def smooth_font(img):
@@ -25,6 +26,11 @@ def smooth_font(img):
     out = Image.new("RGBA", (w, h))
     out.putdata(px)
     return out
+
+def smooth_font8(img):
+    """The 32 bit BIG text atlas (scale 2 and up): see big_font.build_atlas."""
+    return big_font.build_atlas(img)
+
 
 def twin4(big2):
     """The 4x twin: Scale2x on the hand tuned 2x twin, so edges get rounded corners instead of big square pixels.
@@ -51,4 +57,5 @@ if __name__ == "__main__":
             (art4[name] if name in art4 and art4[name].size == (img.width * 4, img.height * 4) else twin4(big)).save(os.path.join(OUT, name + "_hd4.png"))
         if name == "font":
             smooth_font(img).save(os.path.join(OUT, "font_x4.png"))
+            smooth_font8(img).save(os.path.join(OUT, "font_x8.png"))
     print(f"hd sprites: {len(sprites)} ({len(art)} from hd_art, {len(sprites) - len(art)} upscaled)")

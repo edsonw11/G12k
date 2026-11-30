@@ -14,6 +14,10 @@ final class LettersBonusView implements BonusView {
         LettersBonus b = (LettersBonus) bonus;
         float cx = b.viewW / 2f;
         drawChip(c, px, b);
+        if (b.answered && b.trace != null) {
+            drawTrace(c, px, b);
+            return;
+        }
         if (b.kind == LettersBonus.LETTER) {
             drawLetter(c, px, b);
             for (int i = 0; i < LettersBonus.N; i++) drawCard(c, px, b, i);
@@ -31,6 +35,36 @@ final class LettersBonusView implements BonusView {
             float[] h = b.hintAt();
             px.hand(c, h[0] + (float) Math.sin(b.time * 8) * 4, h[1]);
         }
+    }
+
+    /** After a right answer: the big dotted letter. Dots light up under the finger; a hand shows the way when the child waits. */
+    private static void drawTrace(Canvas c, Pix px, LettersBonus b) {
+        LetterTrace t = b.trace;
+        float cx = b.viewW / 2f;
+        float cell = t.cell, top = 40;
+        float w = LetterShapes.W * cell, h = LetterShapes.H * cell;
+        px.roundBox(c, cx - w / 2 - 8, top - 6, w + 16, h + 12, 6, NAVY);
+        boolean ended = b.traceEnded;
+        float bounce = ended ? -Math.abs((float) Math.sin(b.afterTrace * 9)) * 4 * Math.max(0, 1 - b.afterTrace / 1.5f) : 0;
+        float pulse = (float) Math.abs(Math.sin(b.time * 5));
+        for (int i = 0; i < t.size(); i++) {
+            if (t.lit[i]) {
+                px.ball(c, t.x[i], t.y[i] + bounce, 4.4f, ended ? 0xFF8FE88F : YELLOW);
+            } else {
+                px.circle(c, t.x[i], t.y[i], 3.6f + pulse * 0.8f, 0x99FFFFFF);
+                px.circle(c, t.x[i], t.y[i], 2f, 0xFF6F7FB0);
+            }
+        }
+        float tw = Pix.textWidth("TRACE A LETRA!", 1);
+        if (!ended) px.text(c, tw <= b.viewW - 8 ? "TRACE A LETRA!" : "TRACE!", cx, 26, 1, WHITE);
+        if (ended) {
+            px.sparkle(c, cx - 40, 60, Math.min(1, b.afterTrace / 0.8f));
+            px.sparkle(c, cx + 40, 60, Math.min(1, b.afterTrace / 0.8f));
+        } else if (b.idle > 2.5f) {
+            int n = t.next();
+            if (n >= 0) px.hand(c, t.x[n] + (float) Math.sin(b.time * 8) * 3, t.y[n] + 4);
+        }
+        drawPic(c, px, b.target.pic, 34, 92, 0.7f, b.time);
     }
 
     private static void drawChip(Canvas c, Pix px, LettersBonus b) {

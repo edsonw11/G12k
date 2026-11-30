@@ -90,7 +90,7 @@ final class ShowerBonus extends Bonus {
 
     @Override
     String title() {
-        return "TOMAR BANHO";
+        return Lines.get("bonus.shower.title");
     }
 
     /** Each spot counts once for its foam and once for its rinse, then the towel. 1 only when he is dry. */

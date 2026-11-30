@@ -12,11 +12,15 @@ final class Bonuses {
     static final int LUNCH = 14, DINNER = 15;
     /** The day cycle screens, not in any random pool: waking up (the opening and every morning) and going to sleep (every night, the finale). */
     static final int WAKE = 16, SLEEP = 17;
+    /** ESTOURA A LETRA / ESTOURA A PALAVRA: balloons with letters or words float up, the child taps the right ones. */
+    static final int POP = 18;
 
     /** Morning routine screens at home (one at the start of phases 2 to 5: breakfast first, then the others in turn). */
     static final int[] ROUTINE = {TEETH, BED, SHOWER, HAIR, DRESS, MEAL, PETS};
     /** Screens of the school after arriving (the school is where you learn: one per phase, then lunch). */
-    static final int[] SCHOOL = {LETTERS, ENGLISH, SPANISH, MATH, NUMBERS, MEMORY, CAR};
+    static final int[] SCHOOL = {LETTERS, ENGLISH, SPANISH, MATH, NUMBERS, MEMORY, CAR, POP};
+    /** What a secret door of the map plays (once per visit): the pop it screen first, then the learning screens. */
+    static final int[] SECRET = {POP, LETTERS, ENGLISH, SPANISH, MATH, NUMBERS, MEMORY, CAR};
 
     private Bonuses() {
     }
@@ -40,6 +44,7 @@ final class Bonuses {
             case MATH: return new MathBonus(g, seed);
             case NUMBERS: return new NumbersBonus(g, seed);
             case LETTERS: return new LettersBonus(g, seed);
+            case POP: return new PopBonus(g, seed);
             default: return new TeethBonus(g, seed);
         }
     }

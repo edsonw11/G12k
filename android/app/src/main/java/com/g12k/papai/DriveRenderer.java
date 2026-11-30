@@ -63,6 +63,10 @@ final class DriveRenderer {
     private final Bitmap[][] look = new Bitmap[9][3]; // the traffic sprites, by Drive.L_* and color
     private final Bitmap[] jLion = new Bitmap[2];
     private Bitmap jLog, jBanana;
+    private final Bitmap[] motoBoy = new Bitmap[2], motoDad = new Bitmap[2]; // the two riders: the boy's own small bike, dad's big one
+    private float mateX = Float.NaN, mateSide = 1;      // where dad's bike is on screen, and the side of the boy he rides on
+    private final Rect focusRect = new Rect();          // where the animal of the safari is on screen (the card keeps away from it)
+    private boolean focusSeen;
     private final Bitmap[] moto = new Bitmap[2], flagman = new Bitmap[2], barrel = new Bitmap[2], boats = new Bitmap[4];
     private boolean flip;
     private final Path path = new Path();
@@ -122,6 +126,10 @@ final class DriveRenderer {
         // every sprite is named here with R.drawable: the release build keeps what the code names, and a missing one fails to compile
         moto[0] = Renderer.load(res, R.drawable.moto_0);
         moto[1] = Renderer.load(res, R.drawable.moto_1);
+        motoBoy[0] = Renderer.load(res, R.drawable.moto_boy_0);
+        motoBoy[1] = Renderer.load(res, R.drawable.moto_boy_1);
+        motoDad[0] = Renderer.load(res, R.drawable.moto_dad_0);
+        motoDad[1] = Renderer.load(res, R.drawable.moto_dad_1);
         flagman[0] = Renderer.load(res, R.drawable.rw_flag_0);
         flagman[1] = Renderer.load(res, R.drawable.rw_flag_1);
         barrel[0] = Renderer.load(res, R.drawable.barrel_0);
@@ -162,6 +170,9 @@ final class DriveRenderer {
         int w = g.viewW, h = Game.H;
         float half = w / 2f, halfH = h / 2f;
         env(d);
+        focusSeen = false;
+        focusRect.setEmpty();
+        if (!d.moto) mateX = Float.NaN;
         if (d.kind == Drive.JEEP) { // the jungle sky is hazy
             eSkyBot = mix(eSkyBot, MIST, 0.45f);
             eSkyTop = mix(eSkyTop, 0xFF6FA88C, 0.25f);
@@ -252,6 +263,7 @@ final class DriveRenderer {
         bulb(c, g, d, w);
         card(c, d, w);
         banner(c, g, d, w);
+        photo(c, g, d, w);
     }
 
     // ------------------------------------------------------------------ the look of the moment
@@ -707,8 +719,41 @@ final class DriveRenderer {
         c.save();
         c.clipRect(0, 0, w, s.clip);
         if (flip) c.scale(-1, 1, sx, 0);
+        if (animLive) alive(c, b);
+        else c.drawBitmap(b, null, dst, spr);
+        c.restore();
+    }
+
+    // the animal of the safari is alive: its head turns and nods (chewing), it waves, its tail flicks.
+    // animHead is the head's turn in degrees, animChew the nod (share of the height), animSplit where the head starts
+    // (animVertical: a share of the height from the top, like the giraffe; else a share of the width from the left, they face right).
+    private boolean animLive, animVertical;
+    private float animHead, animChew, animSplit, animTail;
+
+    /** The body and the head are drawn as two pieces: the head pivots at the neck, the tail swings at the back. Works on dst. */
+    private void alive(Canvas c, Bitmap b) {
+        float neckX = animVertical ? dst.left + dst.width() * 0.45f : dst.left + dst.width() * animSplit;
+        float neckY = animVertical ? dst.top + dst.height() * animSplit : dst.top + dst.height() * 0.45f;
+        c.save();
+        if (animVertical) c.clipRect(dst.left - 4, neckY, dst.right + 4, dst.bottom);
+        else c.clipRect(dst.left - 4, dst.top - 4, neckX, dst.bottom);
         c.drawBitmap(b, null, dst, spr);
         c.restore();
+        c.save();
+        c.rotate(animHead, neckX, neckY);
+        c.translate(0, animChew * dst.height());
+        if (animVertical) c.clipRect(dst.left - 6, dst.top - 8, dst.right + 6, neckY);
+        else c.clipRect(neckX, dst.top - 8, dst.right + 6, dst.bottom);
+        c.drawBitmap(b, null, dst, spr);
+        c.restore();
+        if (animTail != 0 && !animVertical) { // the tail: a small dark tuft swinging at the back
+            float tx = dst.left + 1, ty = dst.top + dst.height() * 0.42f, len = dst.width() * 0.16f;
+            float ex = tx - (float) Math.cos(animTail) * len * 0.6f, ey = ty + (float) Math.sin(animTail) * len + len * 0.5f;
+            p.setStrokeWidth(Math.max(1.5f, dst.width() * 0.03f));
+            p.setColor(Renderer.OUTLINE);
+            c.drawLine(tx, ty, ex, ey, p);
+            c.drawCircle(ex, ey, Math.max(1.5f, dst.width() * 0.035f), p);
+        }
     }
 
     /** Draws a sprite floating in the air, centered at a height (world units) above the ground of its segment. */
@@ -738,28 +783,50 @@ final class DriveRenderer {
         sprite(c, w, jMush[it.variant], 420, s, sx, half, 0);
     }
 
-    /** A friendly animal: walking (two frames, mirrored when it goes left), swinging, flying or resting. */
+    /** A friendly animal: walking (two frames, mirrored when it goes left), swinging, flying or resting. In the safari it is bigger and alive. */
     private void animal(Canvas c, int w, Drive d, Drive.Item it, Drive.Seg s, float sx, float half, float halfH) {
         Drive.Critter cr = null;
         for (Drive.Critter k : d.critters) if (k.it == it) cr = k;
         boolean moving = cr != null && cr.state == 1;
-        int frame = moving ? ((int) (d.time * (it.animal == Drive.A_ELEPHANT ? 3 : 7) + it.phase)) % 2 : 0;
-        flip = cr != null && cr.dir < 0;
+        boolean focus = cr != null && d.safari != null && cr.group == d.safari.group;
+        boolean waving = cr != null && cr.wave > 0;
+        float zoom = focus ? 1f + 0.4f * d.safariFocus : 1f;
+        int frame = moving ? ((int) (d.time * (it.animal == Drive.A_ELEPHANT ? 3 : 7) + it.phase)) % 2 : (focus || waving ? ((int) (d.time * 1.6f + it.phase)) % 2 : 0);
+        flip = cr != null && (cr.retreat ? cr.dir > 0 : cr.dir < 0); // it faces the road, and the bush when it leaves
+        dst.setEmpty();
+        float t = d.time + it.phase;
+        animLive = !moving && (focus || waving) && it.animal != Drive.A_MONKEY && it.animal != Drive.A_TOUCAN;
+        if (animLive) {
+            animVertical = it.animal == Drive.A_GIRAFFE;
+            animSplit = animVertical ? 0.3f : it.animal == Drive.A_CROC ? 0.7f : it.animal == Drive.A_ELEPHANT ? 0.62f : 0.64f;
+            boolean sound = waving && cr.wave > 0;
+            animHead = sound ? (float) Math.sin(t * 13) * 13f : (float) Math.sin(t * 1.7f) * 6f; // waves, or turns the head slowly
+            animChew = sound ? 0f : Math.max(0f, (float) Math.sin(t * 11)) * 0.018f;          // chewing
+            animTail = (float) Math.sin(t * (sound ? 12 : 5)) * 0.9f;
+        }
+        float wv = waving ? Math.abs((float) Math.sin(t * 9)) * 0.06f : 0f; // a hop when it waves
         switch (it.animal) {
-            case Drive.A_MONKEY: { // swings on a vine high above the road
-                float sw = (float) Math.sin(d.time * 5 + it.phase) * 140;
-                air(c, w, jMonkey[frame], 560, s, sx, half, halfH, 1150 + sw);
+            case Drive.A_MONKEY: { // swings on a vine high above the road, hangs low and close in the safari
+                float sw = (float) Math.sin(d.time * 5 + it.phase) * 140 * (1 - 0.8f * d.safariFocus * (focus ? 1 : 0));
+                float high = 1150 + sw - (focus ? 650 * d.safariFocus : 0);
+                air(c, w, jMonkey[frame], 560 * zoom, s, sx, half, halfH, high + wv * 900);
                 break;
             }
-            case Drive.A_TOUCAN: air(c, w, jToucan[frame], 640, s, sx, half, halfH, 1500 + (float) Math.sin(d.time * 3 + it.phase) * 110); break;
-            case Drive.A_ELEPHANT: sprite(c, w, jElephant[frame], it.baby ? 560 : 1050, s, sx, half, 0); break;
-            case Drive.A_LION: sprite(c, w, jLion[frame], it.baby ? 520 : 820, s, sx, half, moving ? hop(d, it) : 0); break;
-            case Drive.A_JAGUAR: flip = it.offset > 0; sprite(c, w, jJaguar, 800, s, sx, half, 0); break;
-            case Drive.A_GIRAFFE: flip = moving ? cr.dir < 0 : it.offset > 0; sprite(c, w, jGiraffe, it.baby ? 420 : 700, s, sx, half, moving ? hop(d, it) * 0.4f : 0); break;
-            case Drive.A_ZEBRA: flip = moving ? cr.dir < 0 : it.offset > 0; sprite(c, w, jZebra, it.baby ? 560 : 800, s, sx, half, moving ? hop(d, it) * 1.6f : 0); break;
-            default: flip = it.offset > 0; sprite(c, w, jCroc, 1100, s, sx, half, -0.15f); break;
+            case Drive.A_TOUCAN: air(c, w, jToucan[frame], 640 * zoom, s, sx, half, halfH, 1500 - (focus ? 750 * d.safariFocus : 0) + (float) Math.sin(d.time * 3 + it.phase) * 110 + wv * 900); break;
+            case Drive.A_ELEPHANT: sprite(c, w, jElephant[frame], (it.baby ? 560 : 1050) * zoom, s, sx, half, wv); break;
+            case Drive.A_LION: sprite(c, w, jLion[frame], (it.baby ? 520 : 820) * zoom, s, sx, half, moving ? hop(d, it) : wv); break;
+            case Drive.A_JAGUAR: flip = it.offset > 0; sprite(c, w, jJaguar, 800 * zoom, s, sx, half, wv); break;
+            case Drive.A_GIRAFFE: flip = moving ? cr.dir < 0 : it.offset > 0; sprite(c, w, jGiraffe, (it.baby ? 420 : 700) * zoom, s, sx, half, moving ? hop(d, it) * 0.4f : wv * 0.5f); break;
+            case Drive.A_ZEBRA: flip = moving ? cr.dir < 0 : it.offset > 0; sprite(c, w, jZebra, (it.baby ? 560 : 800) * zoom, s, sx, half, moving ? hop(d, it) * 1.6f : wv); break;
+            default: flip = it.offset > 0; sprite(c, w, jCroc, 1100 * zoom, s, sx, half, -0.15f + wv * 0.5f); break;
+        }
+        if (focus && !dst.isEmpty()) { // remember where it is: the name card goes to the other side
+            if (focusRect.isEmpty()) focusRect.set(dst);
+            else focusRect.union(dst);
+            focusSeen = true;
         }
         flip = false;
+        animLive = false;
     }
 
     /** A little bounce for animals that have one walking frame. */
@@ -990,18 +1057,32 @@ final class DriveRenderer {
         r.rect(c, 0, Game.H - 74, w, 74, alpha((int) (70 * a), 0x000018));
     }
 
-    /** The motorbike seen from behind: dad drives, the boy rides behind, both with helmets. It leans in curves and rears up when boosting. */
+    /** The motorbike from behind: the boy rides his own small bike (the one you steer) and dad rides a bigger one beside him, both
+     *  with helmets. They lean in curves and rear up when boosting. */
     private void motoRide(Canvas c, Game g, Drive d, float half, Drive.Seg here) {
-        Bitmap b = moto[((int) (d.time * 18)) % 2];
-        float k = 1.9f, tw = b.getWidth() * k, th = b.getHeight() * k;
+        int fr = ((int) (d.time * 18)) % 2;
         float steer = (Drive.LANES[d.lane] - d.playerX) * 50 - here.curve * 3;
         float cx = half + steer, wh = d.wheelie;
-        float bounce = d.speed > 100 && ((int) (d.time * 26)) % 2 == 0 ? 1 : 0;
-        float bottom = Game.H - 3 - d.jumpY + bounce - wh * 4;
-        r.oval(c, cx, Game.H - 3, tw / 2.6f - d.jumpY / 6, 3, 0x66000000);
         float lean = Math.max(-24f, Math.min(24f, (Drive.LANES[d.lane] - d.playerX) * 38 + here.curve * 2.4f));
         if (d.spinTime > 0) lean += (float) Math.sin(d.time * 28) * 16; // a hit: it wobbles
-        if (d.speed > 600) { // dust and spray from the rear tire, more with speed
+        // dad rides beside and a little behind the boy, on the side with more room, and follows with a small delay
+        if (cx > half + 40) mateSide = -1;
+        else if (cx < half - 40) mateSide = 1;
+        float want = Math.max(44f, Math.min(g.viewW - 44f, cx + mateSide * 66f));
+        mateX = Float.isNaN(mateX) ? want : mateX + (want - mateX) * 0.12f;
+        float mateLean = lean * 0.8f + (float) Math.sin(d.time * 3f) * 2f;
+        bike(c, d, motoDad[fr], mateX, Game.H - 3 - 13 - d.jumpY * 0.8f, 1.65f, mateLean, wh, new float[]{-10.5f, 10.5f}, 6f, 13f, true);
+        bike(c, d, motoBoy[fr], cx, Game.H - 3 - d.jumpY, 2.05f, lean, wh, new float[]{4f}, 3f, 7f, true);
+        if (d.spinTime > 0) r.dizzy(c, g, cx, Game.H - 3 - d.jumpY - motoBoy[0].getHeight() * 2.05f - 4);
+    }
+
+    /** One bike with its rider: shadow, dust, the sprite leaning, flames from the pipes (x offsets in sprite pixels) and the tail light. */
+    private void bike(Canvas c, Drive d, Bitmap b, float cx, float baseY, float k, float lean, float wh, float[] pipes, float flameY, float tailY, boolean dust) {
+        float tw = b.getWidth() * k, th = b.getHeight() * k;
+        float bounce = d.speed > 100 && ((int) (d.time * 26)) % 2 == 0 ? 1 : 0;
+        float bottom = baseY + bounce - wh * 4;
+        r.oval(c, cx, baseY, tw / 2.6f - d.jumpY / 6, 3, 0x66000000);
+        if (dust && d.speed > 600) { // dust and spray from the rear tire, more with speed
             for (int q = 0; q < 4; q++) {
                 float t = (d.time * 4 + q * 0.25f) % 1f;
                 p.setColor(alpha((int) ((1 - t) * 120), d.envA == Drive.E_SNOW ? 0xFFFFFF : 0xD8D8D8));
@@ -1013,10 +1094,10 @@ final class DriveRenderer {
         c.scale(1f, 1f + 0.16f * wh, cx, bottom);
         dst.set(Math.round(cx - tw / 2), Math.round(bottom - th), Math.round(cx + tw / 2), Math.round(bottom));
         c.drawBitmap(b, null, dst, filter(Math.max(eDark, d.inTunnel ? 0.8f : 0f) * 0.3f, 0));
-        if (d.boostTime > 0) { // flames from both pipes
+        if (d.boostTime > 0) { // flames from the pipes
             float f = ((int) (d.time * 24)) % 2 == 0 ? 9 : 5;
-            for (int sd = -1; sd <= 1; sd += 2) {
-                float fx = cx + sd * 10.5f * k, fy = bottom - 6f * k;
+            for (float off : pipes) {
+                float fx = cx + off * k, fy = bottom - flameY * k;
                 p.setColor(0xCCFF7A1A);
                 c.drawRect(fx - 2, fy, fx + 2, fy + f, p);
                 p.setColor(0xFFFFE27A);
@@ -1025,9 +1106,8 @@ final class DriveRenderer {
         }
         float tl = d.lights == 2 || d.inTunnel || eDark > 0.25f ? 1f : 0.55f; // red tail light, glowing
         p.setColor(alpha((int) (110 * tl), 0xFF3030));
-        c.drawCircle(cx, bottom - 13 * k, 5 * k / 1.9f + 2, p);
+        c.drawCircle(cx, bottom - tailY * k, 5 * k / 1.9f + 2, p);
         c.restore();
-        if (d.spinTime > 0) r.dizzy(c, g, cx, bottom - th - 4);
     }
 
     /** The bike timer: a small badge with a bar that shrinks, blinking at the end. */
@@ -1464,25 +1544,90 @@ final class DriveRenderer {
     }
 
     /** Big word in the middle of the sky: AVIÃO!, NOITE!, MAIS RÁPIDO!, PASSOU 10 CARROS!, JIPE! */
-    /** The animal name card: the name in Portuguese (big), English and Spanish under it, with a small flag colored bar. */
+    /** The animal name card: the name in Portuguese (big), English and Spanish under it. It stands on the side of the screen away from
+     *  the animal, never over it. */
     private void card(Canvas c, Drive d, int w) {
         if (d.cardTime <= 0 || d.card == null) return;
-        float fade = Math.min(1f, d.cardTime * 2.5f), pop = Math.min(1f, (Drive.CARD_TIME - d.cardTime) * 5);
-        float y = 62 + (1 - pop) * -8;
+        float fade = Math.min(1f, d.cardTime * 2.5f), pop = Math.min(1f, d.cardShown * 5);
+        float y = 34 + (1 - pop) * -8;
         int[] cols = {0xFFFFD23A, 0xFFFFFFFF, 0xFFFF9A5A};
         int[] sizes = {3, 2, 2};
         float boxW = 0;
         for (int i = 0; i < 3; i++) {
-            while (sizes[i] > 1 && PixelFont.width(d.card[i], sizes[i]) > w - 24) sizes[i]--;
+            while (sizes[i] > 1 && PixelFont.width(d.card[i], sizes[i]) > 150) sizes[i]--;
             boxW = Math.max(boxW, PixelFont.width(d.card[i], sizes[i]));
         }
         float bh = 8 * sizes[0] + 8 * sizes[1] + 8 * sizes[2] + 16;
+        float cx = cardX(w, boxW + 16, y - 4, bh);
         p.setColor(alpha((int) (140 * fade), 0x102418));
-        c.drawRect(w / 2f - boxW / 2 - 8, y - 4, w / 2f + boxW / 2 + 8, y - 4 + bh, p);
+        c.drawRect(cx - boxW / 2 - 8, y - 4, cx + boxW / 2 + 8, y - 4 + bh, p);
         float yy = y;
         for (int i = 0; i < 3; i++) {
-            r.font.drawCentered(c, d.card[i], w / 2f, yy, sizes[i], cols[i], Renderer.OUTLINE);
+            r.font.drawCentered(c, d.card[i], cx, yy, sizes[i], cols[i], Renderer.OUTLINE);
             yy += 8 * sizes[i] + 4;
+        }
+    }
+
+    /** The middle of the card: on the side opposite to the animal (the left side when the animal is in the middle). */
+    private float cardX(int w, float boxW, float top, float height) {
+        float left = Math.max(boxW / 2 + 4, w * 0.27f), right = Math.min(w - boxW / 2 - 4, w * 0.73f);
+        if (!focusSeen) return left;
+        float mid = (focusRect.left + focusRect.right) / 2f;
+        float first = mid > w / 2f ? left : right, second = first == left ? right : left;
+        return hits(first, boxW, top, height) && !hits(second, boxW, top, height) ? second : first;
+    }
+
+    private boolean hits(float cx, float boxW, float top, float height) {
+        return cx - boxW / 2 < focusRect.right && cx + boxW / 2 > focusRect.left && top < focusRect.bottom && top + height > focusRect.top;
+    }
+
+    /** The camera button (pulsing, bottom left), the flash of a picture, and the photo album counter (top right). */
+    private void photo(Canvas c, Game g, Drive d, int w) {
+        if (d.kind != Drive.JEEP) return;
+        if (d.photoTotal > 0) {
+            String t = "FOTOS " + d.photos + " DE " + d.photoTotal;
+            float tw = PixelFont.width(t, 1);
+            float x = PhotoCounterLayout.textX(w, g.safeR, tw), y = PhotoCounterLayout.textY();
+            r.rect(c, x - 3, y - 2, tw + 6, 12, Renderer.OUTLINE);
+            r.rect(c, x - 2, y - 1, tw + 4, 10, 0xFF1F2F3A);
+            r.font.draw(c, t, x, y, 1, d.photos > 0 ? 0xFFFFD23A : 0xFFFFFFFF, Renderer.OUTLINE);
+        }
+        if (d.photoOpen()) {
+            float cx = d.photoX(), cy = Drive.PHOTO_Y, pulse = 1f + 0.12f * (float) Math.sin(d.time * 8);
+            float rad = Drive.PHOTO_R * pulse;
+            p.setColor(alpha(110, 0xFFFFFF));
+            c.drawCircle(cx, cy, rad + 5 + 3 * (float) Math.sin(d.time * 8), p);
+            p.setColor(Renderer.OUTLINE);
+            c.drawCircle(cx, cy, rad + 2, p);
+            p.setColor(0xFFE23A3A);
+            c.drawCircle(cx, cy, rad, p);
+            p.setColor(0x55FFFFFF);
+            c.drawCircle(cx - rad * 0.3f, cy - rad * 0.35f, rad * 0.5f, p);
+            float s = rad / Drive.PHOTO_R; // the camera icon: a body, the bump of the flash, the lens
+            r.rect(c, cx - 13 * s, cy - 7 * s, 26 * s, 17 * s, Renderer.OUTLINE);
+            r.rect(c, cx - 12 * s, cy - 6 * s, 24 * s, 15 * s, 0xFFF2F2F2);
+            r.rect(c, cx - 6 * s, cy - 11 * s, 12 * s, 5 * s, 0xFFF2F2F2);
+            r.rect(c, cx + 6 * s, cy - 5 * s, 4 * s, 3 * s, 0xFFFFD23A);
+            p.setColor(Renderer.OUTLINE);
+            c.drawCircle(cx - 1 * s, cy + 2 * s, 6.5f * s, p);
+            p.setColor(0xFF3D8BFF);
+            c.drawCircle(cx - 1 * s, cy + 2 * s, 4.8f * s, p);
+            p.setColor(0xAAFFFFFF);
+            c.drawCircle(cx - 2.6f * s, cy * 1f + 0.4f * s, 1.6f * s, p);
+            r.font.drawCentered(c, "FOTO", cx, cy - rad - 12, 1, 0xFFFFFFFF, Renderer.OUTLINE);
+        }
+        if (d.flashTime > 0) { // the flash: a white screen that fades, with a frame like a picture
+            float f = Math.min(1f, d.flashTime / 0.45f);
+            p.setColor(alpha((int) (210 * f), 0xFFFFFF));
+            c.drawRect(0, 0, w, Game.H, p);
+            if (f < 0.8f) {
+                p.setColor(alpha(200, 0xFFFFFF));
+                float m = 10;
+                c.drawRect(m, m, w - m, m + 3, p);
+                c.drawRect(m, Game.H - m - 3, w - m, Game.H - m, p);
+                c.drawRect(m, m, m + 3, Game.H - m, p);
+                c.drawRect(w - m - 3, m, w - m, Game.H - m, p);
+            }
         }
     }
 

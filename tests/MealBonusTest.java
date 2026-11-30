@@ -28,8 +28,6 @@ public final class MealBonusTest {
         dessertForAllThenEnd(k);
         worksFor1And2And4Diners(k);
         helpFeedsOnePerson(k);
-        lunchAfterArrivingAtSchool(k);
-        dinnerOnlyAfterTheLastPhase(k);
         devMenuListsTheThreeMeals(k);
         k.finish("MealBonusTest");
     }
@@ -316,80 +314,6 @@ public final class MealBonusTest {
         }
         k.check(ok && MealBonus.EN.length == MealBonus.NAME.length && MealBonus.ES.length == MealBonus.NAME.length
             && MealBonus.EN[0].equals("MILK") && MealBonus.ES[0].equals("LECHE"), "every food has English and Spanish names (MILK, LECHE), and none uses a slash");
-    }
-
-    /** Plays the game until the condition holds (max seconds). */
-    /** Like until, but the child answers every bonus screen at once (the learning ones need a real answer). */
-    static boolean untilSkipping(Game g, float seconds, java.util.function.BooleanSupplier cond) {
-        for (float t = 0; t < seconds; t += BonusKit.DT) {
-            if (cond.getAsBoolean()) return true;
-            if (g.cross == Game.Cross.WAIT && g.lightIsGreen()) g.onDown(g.viewW / 2f, 60);
-            if (g.phase == Game.Phase.BONUS && g.bonuses.current != null && !g.transition.active()) g.bonuses.skipCurrent();
-            g.update(BonusKit.DT);
-        }
-        return cond.getAsBoolean();
-    }
-
-    static boolean until(Game g, float seconds, java.util.function.BooleanSupplier cond) {
-        for (float t = 0; t < seconds; t += BonusKit.DT) {
-            if (cond.getAsBoolean()) return true;
-            g.update(BonusKit.DT);
-        }
-        return cond.getAsBoolean();
-    }
-
-    static Game gameAtChapter(int chapter) {
-        Game g = new Game();
-        g.onDown(100, 100);
-        g.skipBonus(); // the wake up before the picker
-        for (int i = 0; i < 30; i++) g.update(BonusKit.DT);
-        g.chapterNo = chapter;
-        float[] r = g.pickRect(Game.C_MAMAE);
-        g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
-        g.stagesOn = false;
-        g.cross = Game.Cross.DONE;
-        return g;
-    }
-
-    static int count(Game g, int kind) {
-        int n = 0;
-        for (int h : g.bonuses.history) if (h == kind) n++;
-        return n;
-    }
-
-    static void lunchAfterArrivingAtSchool(BonusKit k) {
-        for (int chapter : new int[]{1, 3}) {
-            Game g = gameAtChapter(chapter);
-            g.x = Game.STOP_X;
-            boolean lunch = untilSkipping(g, 1000, () -> g.phase == Game.Phase.BONUS && g.bonuses.current instanceof MealBonus);
-            k.check(lunch && ((MealBonus) g.bonuses.current).meal == MealBonus.LUNCH, "phase " + chapter + ": lunch starts when the pair arrives at the school");
-            k.check(g.transition.caption.equals("HORA DO ALMOÇO!"), "the passage card says HORA DO ALMOÇO!");
-            boolean ended = untilSkipping(g, 1000, () -> g.mode == Game.Mode.END);
-            k.check(ended && g.phase == Game.Phase.ENDING, "phase " + chapter + ": after lunch the school ending and the end panel come");
-            k.check(count(g, Bonuses.LUNCH) == 1 && count(g, Bonuses.DINNER) == 0, "phase " + chapter + ": lunch once, no dinner before the last phase");
-        }
-        Game boss = gameAtChapter(Chapter.COUNT);
-        boss.stagesOn = true;
-        boss.x = Game.STOP_X;
-        boolean bossFirst = until(boss, 20, () -> boss.phase == Game.Phase.STAGE || (boss.phase == Game.Phase.BONUS && boss.bonuses.current instanceof MealBonus));
-        k.check(bossFirst && boss.phase != Game.Phase.BONUS && boss.bonuses.history.indexOf(Bonuses.LUNCH) < 0, "last phase: the boss at the gate comes before lunch");
-        boolean lunchAfter = untilSkipping(boss, 1000, () -> boss.phase == Game.Phase.BONUS && boss.bonuses.current instanceof MealBonus
-            && ((MealBonus) boss.bonuses.current).meal == MealBonus.LUNCH || boss.mode == Game.Mode.END);
-        k.check(lunchAfter && boss.mode != Game.Mode.END, "last phase: lunch comes after the boss (" + boss.phase + ")");
-    }
-
-    static void dinnerOnlyAfterTheLastPhase(BonusKit k) {
-        Game g = gameAtChapter(Chapter.COUNT);
-        g.x = Game.STOP_X;
-        boolean lunch = untilSkipping(g, 1000, () -> g.phase == Game.Phase.BONUS);
-        boolean dinner = untilSkipping(g, 1000, () -> g.phase == Game.Phase.BONUS && g.bonuses.current instanceof MealBonus && ((MealBonus) g.bonuses.current).meal == MealBonus.DINNER);
-        k.check(lunch && dinner, "the last phase shows lunch, then dinner");
-        k.check(g.mode != Game.Mode.END && g.transition.caption.equals("HORA DO JANTAR!"), "dinner comes before the final end panel, card HORA DO JANTAR!");
-        boolean end = untilSkipping(g, 1000, () -> g.mode == Game.Mode.END);
-        k.check(end && count(g, Bonuses.DINNER) == 1 && count(g, Bonuses.LUNCH) == 1, "after dinner the final end panel shows, one lunch and one dinner");
-        k.check(g.bonuses.history.get(g.bonuses.history.size() - 1) == Bonuses.SLEEP && count(g, Bonuses.SLEEP) == 1, "the finale after dinner is DORMIR (BOA NOITE!)");
-        int dinnerAt = g.bonuses.history.indexOf(Bonuses.DINNER), lunchAt = g.bonuses.history.indexOf(Bonuses.LUNCH);
-        k.check(lunchAt >= 0 && lunchAt < dinnerAt, "lunch comes before dinner");
     }
 
     static void devMenuListsTheThreeMeals(BonusKit k) {

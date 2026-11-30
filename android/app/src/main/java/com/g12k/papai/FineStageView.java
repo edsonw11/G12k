@@ -150,11 +150,26 @@ final class FineStageView implements StageView {
             FineArt.bubble(c, px, "DEVAGAR NA PRÓXIMA!", s.officerX, s.officerFeet - 62, w);
         }
         for (float[] k : s.sparks) px.sparkle(c, k[0], k[1], k[2]);
-        if (s.idle() && !s.finished()) {
+        if (s.holding() && !s.finished()) beat(c, px, s);
+        else if (s.idle() && !s.finished()) {
             float bob = (float) Math.sin(s.time * 6f) * 2f;
             if (s.towOn && s.towX < w - 20) px.hand(c, s.towX + 30, s.towY + 4 + bob);
             else if (s.policeL < w - 10 && s.policeL > 0) px.hand(c, s.policeL + 25, FineStage.BASE + 4 + bob);
         }
+    }
+
+    /** The glowing target the scene waits on: a pulsing ring, its word, and a hand when the child waits. */
+    private void beat(Canvas c, Pix px, FineStage s) {
+        float x = s.targetX(), y = s.targetY();
+        float pulse = 0.5f + 0.5f * (float) Math.sin(s.time * 7f);
+        float r = 13f + pulse * 4f;
+        for (int i = 0; i < 12; i++) {
+            double a = i * Math.PI / 6 + s.time * 1.5f;
+            float dx = (float) Math.cos(a) * r, dy = (float) Math.sin(a) * r;
+            px.rect(c, x + dx - 1, y + dy - 1, 3, 3, i % 2 == 0 ? 0xFFFFE066 : Pix.WHITE);
+        }
+        px.text(c, FineBeats.label(s.step), Math.max(24, Math.min(s.viewW - 24, x)), Math.max(30, y - 30), 2, 0xFFFFE066);
+        if (s.beats.hint()) px.hand(c, x, y + 4 + (float) Math.sin(s.time * 6f) * 2f);
     }
 
     private void hud(Canvas c, Pix px, FineStage s, int w) {

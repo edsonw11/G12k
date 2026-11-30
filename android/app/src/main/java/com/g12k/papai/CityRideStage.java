@@ -304,7 +304,7 @@ final class CityRideStage extends Stage {
         pop("UAU!", x + 10, 70, 0xFFFFE27A);
         if (!talkedRamp) {
             talkedRamp = true;
-            talk(1, "VOEI!");
+            talk(1, Lines.get("stage.city.i_flew"));
         }
     }
 
@@ -314,7 +314,7 @@ final class CityRideStage extends Stage {
     void tick(float dt) {
         if (!started) {
             started = true;
-            talk(0, "VAMOS PASSEAR, " + game.who().call + "!");
+            talk(0, Lines.get("stage.city.lets_go_for_a_ride", "call", game.who().call));
             sound(vehicle == BIKE || vehicle == TRICYCLE ? Game.S_BEEP : Game.S_HONK);
         }
         if (!hold) idle += dt;
@@ -342,7 +342,7 @@ final class CityRideStage extends Stage {
         pickups();
         scenery();
         if (x >= len) {
-            talk(0, "CHEGAMOS! QUE PASSEIO!");
+            talk(0, Lines.get("stage.city.we_arrived_what_a_ride"));
             finish();
         }
     }
@@ -431,7 +431,7 @@ final class CityRideStage extends Stage {
                 pop("CRASH! +" + gain, o.x, 86, 0xFFFF9A4A);
                 if (!talkedCrush) {
                     talkedCrush = true;
-                    talk(1, "ESMAGA TUDO!");
+                    talk(1, Lines.get("stage.city.smash_everything"));
                 }
             } else if (o.kind == PUDDLE) {
                 if (airborne()) continue;
@@ -461,7 +461,7 @@ final class CityRideStage extends Stage {
         pop("-" + cost, o.x, 90, 0xFFFF6A5A);
         if (!talkedHit) {
             talkedHit = true;
-            talk(0, "OPA! PULA COM A TELA ESQUERDA!");
+            talk(0, Lines.get("stage.city.whoa_jump_with_the_left"));
         }
     }
 

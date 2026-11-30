@@ -50,7 +50,7 @@ final class LanguageBonus extends Bonus {
 
     @Override
     String title() {
-        return "en".equals(lang) ? "INGLÊS: ACHE A FIGURA" : "ESPANHOL: ACHE A FIGURA";
+        return Lines.get("en".equals(lang) ? "bonus.language.en_title" : "bonus.language.es_title");
     }
 
     /** Random kinds of round: never the same twice in a row and at most two of each. */

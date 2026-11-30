@@ -343,11 +343,12 @@ final class BoatArt {
         px.box(c, x - 6, base - 43, 12, 3, 0xFF3C4A63);
         px.box(c, x - 3, base - 50, 6, 7, 0xFFFFF2A0);
         poly(c, px, RED, x - 5, base - 50, x, base - 56, x + 5, base - 50);
-        boolean on = (int) (t * 2) % 2 == 0;
-        if (on) {
-            px.poly(c, 0x66FFF2A0, x + 3, base - 48, x + 40, base - 56, x + 40, base - 40);
-            px.poly(c, 0x66FFF2A0, x - 3, base - 48, x - 40, base - 56, x - 40, base - 40);
-        }
+        // a slow sweep: the two beams fade in and out in turn (no blinking)
+        float sweep = (float) Math.sin(t * 0.8f);
+        int right = (int) (0x66 * Math.max(0f, sweep)) << 24 | 0xFFF2A0;
+        int left = (int) (0x66 * Math.max(0f, -sweep)) << 24 | 0xFFF2A0;
+        px.poly(c, right, x + 3, base - 48, x + 40, base - 56, x + 40, base - 40);
+        px.poly(c, left, x - 3, base - 48, x - 40, base - 56, x - 40, base - 40);
     }
 
     /** The Statue of Liberty on its island. x centre, base the water line at its foot. */
@@ -399,25 +400,5 @@ final class BoatArt {
         px.rect(c, x - 4, pt - 32, 8, 2, dark);
         px.rect(c, x - 2, pt - 29, 1, 1, Pix.OUTLINE);
         px.rect(c, x + 1, pt - 29, 1, 1, Pix.OUTLINE);
-    }
-
-    /** A skyscraper: x left edge, base the foot y. */
-    static void tower(Canvas c, Pix px, float x, float base, float w, float h, int variant, float t) {
-        int[] walls = {0xFF7C8FB4, 0xFF9AA8C4, 0xFF6C7BA0, 0xFFB3BDD4, 0xFF8B97B8};
-        int wall = walls[variant % walls.length];
-        px.box(c, x, base - h, w, h, wall);
-        if (variant % 3 == 0) {
-            px.box(c, x + w * 0.2f, base - h - 8, w * 0.6f, 8, wall);
-            px.rect(c, x + w / 2f - 0.5f, base - h - 17, 1, 9, Pix.OUTLINE);
-        } else if (variant % 3 == 1) {
-            px.poly(c, wall, x, base - h, x + w / 2f, base - h - 8, x + w, base - h);
-            px.rect(c, x + w / 2f - 0.5f, base - h - 14, 1, 7, Pix.OUTLINE);
-        }
-        for (float wy = base - h + 4; wy < base - 4; wy += 6) {
-            for (float wx = x + 3; wx < x + w - 3; wx += 5) {
-                boolean lit = BoatArt.hash((int) (wx * 7 + wy * 13)) % 4 == 0;
-                px.rect(c, wx, wy, 2, 3, lit ? 0xFFFFF2A0 : 0xFFC8DDF2);
-            }
-        }
     }
 }

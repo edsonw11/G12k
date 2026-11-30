@@ -86,7 +86,7 @@ public class PranksTest {
             prev = p.phase;
             log.maxHold = Math.max(log.maxHold, p.target != null ? p.phaseTime : 0);
         }
-        log.finished = g.mode == Game.Mode.END;
+        log.finished = g.arrived;
         log.hideBonus = g.pranks.hidden;
         log.banners = g.pranks.count;
         return log;

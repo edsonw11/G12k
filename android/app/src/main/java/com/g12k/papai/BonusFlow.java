@@ -5,10 +5,10 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * When the bonus screens show: never in the middle of a phase, they follow the day. The game opens with ACORDAR before the
- * picker. Every phase ends at the school with one learning screen ("NA ESCOLA!") and lunch. Between phases: "BOA NOITE!",
- * DORMIR, "NO DIA SEGUINTE...", ACORDAR and one morning routine screen (breakfast in phase 2, then the others in turn).
- * After the last phase: dinner and DORMIR. The screens read game.chapterNo, so they get harder phase after phase.
+ * Plays the bonus screens of the map nodes (see MapState): ACORDAR, the morning routine (breakfast in phase 2, then the
+ * others in turn, never the one of the last morning), one learning screen at the school, lunch, and the night (DORMIR;
+ * dinner first after the last phase). A screen only ever starts from its node: Game checks it (Game.guardScreen).
+ * The screens read game.chapterNo, so they get harder phase after phase.
  */
 final class BonusFlow {
     static final float CELEBRATION = 1.6f;
@@ -18,8 +18,6 @@ final class BonusFlow {
     boolean on = true; // the journey tests turn them off
     Bonus current;
     int done;
-    /** The school and the dinner happen once per phase; the ending is entered again when they finish. */
-    boolean schoolDone, dinnerDone;
     /** The screens still to come in this sequence, and what happens when the last one ends. */
     private final List<Integer> next = new ArrayList<>();
     private final List<String> nextCaps = new ArrayList<>();
@@ -41,8 +39,6 @@ final class BonusFlow {
         next.clear();
         nextCaps.clear();
         done = 0;
-        schoolDone = false;
-        dinnerDone = false;
         afterAction = null;
     }
 
@@ -50,18 +46,15 @@ final class BonusFlow {
         return g.phase == Game.Phase.BONUS && current != null;
     }
 
-    /** The story opening: the boy wakes up, before the picker. False when the bonuses are off. */
-    boolean wakeUp(Runnable resume) {
+    /** ACORDAR: the boy wakes up (the flow.wake.next_day card from phase 2 on). False when the bonuses are off. */
+    boolean wake(int chapterNo, Runnable resume) {
         if (!on) return false;
-        sequence(resume, Bonuses.WAKE, null);
+        sequence(resume, Bonuses.WAKE, chapterNo > 1 ? Lines.get("flow.wake.next_day") : null);
         return true;
     }
 
-    /**
-     * The evening and the next morning (phases 2 to 5): sleep, wake up, one routine screen. Breakfast in phase 2, then the
-     * others in turn (the ones never shown come first, never the one of the last morning).
-     */
-    boolean night(int chapterNo, Runnable resume) {
+    /** The morning routine screen: breakfast in phase 2, then the others in turn (the ones never shown first, never the one of the last morning). */
+    boolean morning(int chapterNo, Runnable resume) {
         if (!on) return false;
         int kind;
         if (chapterNo <= 2) {
@@ -73,33 +66,46 @@ final class BonusFlow {
         }
         lastMorning.clear();
         lastMorning.add(kind);
-        sequence(resume, Bonuses.SLEEP, "BOA NOITE!", Bonuses.WAKE, "NO DIA SEGUINTE...", kind, null);
+        sequence(resume, kind, null);
         return true;
     }
 
-    /** Arrival at the school: one learning screen, then lunch, then `resume` (the ending). Once per phase. */
-    boolean school(Runnable resume) {
-        if (!on || schoolDone) return false;
-        schoolDone = true;
-        sequence(resume, fresh(Bonuses.SCHOOL, new ArrayList<Integer>()), "NA ESCOLA!", Bonuses.LUNCH, null);
+    /** One learning screen at the school (letters, English, Spanish, math, numbers, memory, car puzzle). */
+    boolean lesson(Runnable resume) {
+        if (!on) return false;
+        sequence(resume, fresh(Bonuses.SCHOOL, new ArrayList<Integer>()), Lines.get("flow.school.title"));
         return true;
     }
 
-    /** Dinner at home, the whole family at the table, then the boy goes to sleep, after the last phase is won. Once. */
-    boolean dinner(Runnable resume) {
-        if (!on || dinnerDone) return false;
-        dinnerDone = true;
-        sequence(resume, Bonuses.DINNER, null, Bonuses.SLEEP, "BOA NOITE!");
+    /** A secret door of the map: one random screen of the POP and learning pool (never one of the day cycle screens). */
+    boolean secret(Runnable resume) {
+        if (!on) return false;
+        sequence(resume, fresh(Bonuses.SECRET, new ArrayList<Integer>()), Lines.get("flow.secret.title"));
+        return true;
+    }
+
+    /** Lunch at the school. */
+    boolean lunch(Runnable resume) {
+        if (!on) return false;
+        sequence(resume, Bonuses.LUNCH, null);
+        return true;
+    }
+
+    /** The night: DORMIR ("BOA NOITE!"); after the last phase dinner with the family first. */
+    boolean night(boolean last, Runnable resume) {
+        if (!on) return false;
+        if (last) sequence(resume, Bonuses.DINNER, null, Bonuses.SLEEP, Lines.get("flow.night.title"));
+        else sequence(resume, Bonuses.SLEEP, Lines.get("flow.night.title"));
         return true;
     }
 
     /** What the passage card says: the meals announce their hour, the others use the screen title. */
     static String caption(int kind, Bonus b) {
         switch (kind) {
-            case Bonuses.MEAL: return "HORA DO CAFÉ!";
-            case Bonuses.LUNCH: return "HORA DO ALMOÇO!";
-            case Bonuses.DINNER: return "HORA DO JANTAR!";
-            case Bonuses.SLEEP: return "BOA NOITE!";
+            case Bonuses.MEAL: return Lines.get("flow.meal.breakfast");
+            case Bonuses.LUNCH: return Lines.get("flow.meal.lunch");
+            case Bonuses.DINNER: return Lines.get("flow.meal.dinner");
+            case Bonuses.SLEEP: return Lines.get("flow.night.title");
             default: return b.title();
         }
     }
@@ -149,10 +155,12 @@ final class BonusFlow {
     }
 
     private void launch(int kind, String caption) {
+        g.guardScreen(false, kind);
         Bonus b = Bonuses.create(kind, g, rnd.nextLong());
         history.add(kind);
         g.transition.start(caption != null ? caption : caption(kind, b), () -> { // the screen changes behind the closed circle
             current = b;
+            g.mode = Game.Mode.PLAY;
             g.phase = Game.Phase.BONUS;
             g.sounds.add(Game.S_UNLOCK);
         });

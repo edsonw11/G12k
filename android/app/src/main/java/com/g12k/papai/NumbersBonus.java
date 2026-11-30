@@ -68,7 +68,7 @@ final class NumbersBonus extends Bonus {
 
     @Override
     String title() {
-        return "NÚMEROS!";
+        return Lines.get("bonus.numbers.title");
     }
 
     /** The biggest number at a level: 5, 10, 10, 15, 20. */

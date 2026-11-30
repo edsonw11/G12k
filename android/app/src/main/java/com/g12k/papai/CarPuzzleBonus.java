@@ -108,7 +108,7 @@ final class CarPuzzleBonus extends Bonus {
 
     @Override
     String title() {
-        return "MONTAR O CARRO";
+        return Lines.get("bonus.car.title");
     }
 
     @Override

@@ -10,6 +10,8 @@ public final class BedBonusTest {
         pillowSnapsOnlyWhenClose(k);
         teddyGoesOnTheBedOnlyWhenDroppedThere(k);
         helpOnlyWorksWhenAutoHelpIsOn(k);
+        tapTheBoyToWakeHim(k);
+        toysAndCat(k);
         k.finish("BedBonusTest");
     }
 
@@ -105,7 +107,10 @@ public final class BedBonusTest {
         all.onMove(all.teddyTargetX(), all.teddyTargetY());
         all.onUp(0, 0);
         all.update(BonusKit.DT);
-        k.check(all.done(), "blanket, pillow and teddy in place finish the screen");
+        k.check(!all.done() && all.bedMade() && all.progress() < 1f, "a made bed is not enough: the toys are still on the floor");
+        for (int i = 0; i < ToyTidy.COUNT; i++) all.onDown(all.toys.x[i], all.toys.y[i]);
+        all.update(BonusKit.DT);
+        k.check(all.done(), "blanket, pillow, teddy and the toys in the box finish the screen");
     }
 
     static void helpOnlyWorksWhenAutoHelpIsOn(BonusKit k) {
@@ -116,7 +121,77 @@ public final class BedBonusTest {
         k.check(b.blanketX == b.startEdge && b.progress() == 0, "help() does not make the bed for the child in the real game");
         Bonus.autoHelp = true;
         b.help();
-        k.check(b.blanketX < b.startEdge, "help() does one step when autoHelp is on (tests)");
+        k.check(b.toys.tidiedCount() == 1, "help() does one step when autoHelp is on (tests): first a toy");
+        b.help();
+        b.help();
+        b.help();
+        k.check(b.blanketX < b.startEdge, "then the blanket");
         Bonus.autoHelp = saved;
+    }
+
+    static void tapTheBoyToWakeHim(BonusKit k) {
+        BedBonus slow = new BedBonus(BonusKit.game(320), 3);
+        float t = 0;
+        while (!slow.ready() && t < 6) {
+            slow.update(BonusKit.DT);
+            t += BonusKit.DT;
+        }
+        k.check(t <= 3.3f, "the wake up lasts about 3 s at most (" + t + ")");
+        BedBonus b = new BedBonus(BonusKit.game(320), 3);
+        for (float u = 0; u < 0.3f; u += BonusKit.DT) b.update(BonusKit.DT);
+        b.onDown(b.boy.x, b.boy.y);
+        float t2 = 0;
+        while (!b.ready() && t2 < 6) {
+            b.update(BonusKit.DT);
+            t2 += BonusKit.DT;
+        }
+        k.check(t2 < 1.4f, "a tap on the sleeping boy makes him jump out sooner (" + t2 + ")");
+        BedBonus c = new BedBonus(BonusKit.game(320), 3);
+        c.onDown(5, 5);
+        k.check(c.wake < 0.1f, "a tap far from the boy does not skip the wake up");
+    }
+
+    static void toysAndCat(BonusKit k) {
+        BedBonus b = awake(4);
+        float[] hint = b.nextTarget();
+        k.check(hint != null && Math.abs(hint[0] - b.toys.x[0]) < 0.01f, "the first hint points at a toy on the floor");
+        float p = b.progress();
+        b.onDown(b.toys.x[1], b.toys.y[1]);
+        k.check(b.toys.tidied(1) && b.progress() > p && b.idle == 0, "tapping a toy tidies it and moves the progress bar");
+        float p1 = b.progress();
+        b.onDown(b.cat.x, b.cat.y);
+        k.check(b.cat.taps == 1 && b.progress() == p1, "tapping the cat is only for fun: a meow and no progress");
+        k.check(b.toys.tap(b.cat.x, b.cat.y) == -1, "the cat is not a toy");
+        BedBonus c = awake(4);
+        c.onDown(c.pillowX, c.pillowY);
+        k.check(c.grab == BedBonus.GRAB_PILLOW, "the pillow can still be grabbed with the toys around");
+        boolean clear = true;
+        for (long seed = 1; seed <= 20; seed++) {
+            BedBonus d = awake(seed);
+            for (int i = 0; i < ToyTidy.COUNT; i++) {
+                clear &= Math.abs(d.toys.x[i] - d.cat.x) > 30;
+                clear &= d.toys.y[i] >= 170 && d.toys.y[i] <= 177;
+            }
+        }
+        k.check(clear, "toys stay on the low floor line and away from the cat");
+        // a child that plays the wake, toys, blanket, pillow and teddy needs many actions in a short time
+        BedBonus e = awake(8);
+        int actions = 0;
+        for (int i = 0; i < ToyTidy.COUNT; i++) {
+            e.onDown(e.toys.x[i], e.toys.y[i]);
+            actions++;
+        }
+        e.onDown(e.blanketX + 5, 108);
+        e.onMove(0, 108);
+        e.onUp(0, 108);
+        e.onDown(e.pillowX, e.pillowY);
+        e.onMove(e.pillowTargetX(), e.pillowTargetY());
+        e.onUp(0, 0);
+        e.onDown(e.teddyX, e.teddyY);
+        e.onMove(e.teddyTargetX(), e.teddyTargetY());
+        e.onUp(0, 0);
+        actions += 3;
+        e.update(BonusKit.DT);
+        k.check(e.done() && actions >= 6, "toys, blanket, pillow and teddy are 6 or more actions");
     }
 }

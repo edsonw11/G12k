@@ -55,7 +55,7 @@ final class MemoryBonus extends Bonus {
 
     @Override
     String title() {
-        return "JOGO DA MEMÓRIA";
+        return Lines.get("bonus.memory.title");
     }
 
     @Override

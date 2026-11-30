@@ -591,6 +591,52 @@ def jeep_rear(size):
     return cv.finish()
 
 
+class _HdPen:
+    """Draws the road_art shapes of the two moto riders on the 2x canvas: same shapes, anti aliased, plus a gloss and a 2 pixel outline."""
+
+    def __init__(self, cv):
+        self.cv = cv
+
+    @staticmethod
+    def _p(v):
+        return (v + 1) * 2  # 1 pixel of padding, then 2x
+
+    def rectangle(self, box, fill):
+        x0, y0, x1, y1 = box
+        self.cv.rect(self._p(x0), self._p(y0), self._p(x1 + 1), self._p(y1 + 1), fill[:3])
+
+    def ellipse(self, box, fill):
+        x0, y0, x1, y1 = box
+        self.cv.ellipse(self._p(x0), self._p(y0), self._p(x1 + 1), self._p(y1 + 1), fill[:3])
+
+    def polygon(self, pts, fill):
+        self.cv.poly([(self._p(x) + 1, self._p(y) + 1) for x, y in pts], fill[:3])
+
+    def line(self, pts, fill):
+        self.cv.line([(self._p(x) + 1, self._p(y) + 1) for x, y in pts], fill[:3], 2)
+
+    def point(self, xy, fill):
+        x, y = xy
+        self.cv.rect(self._p(x), self._p(y), self._p(x + 1), self._p(y + 1), fill[:3])
+
+    def gloss(self, box):
+        x0, y0, x1, y1 = box
+        self.cv.ellipse(self._p(x0) + 1, self._p(y0) + 1, self._p(x1) + 1, self._p(y1) + 1, (255, 255, 255))
+
+
+def moto_hd(size, which):
+    """The hand tuned 32 bit twin of moto_boy_* / moto_dad_*: the sprite size is 2x the 16 bit one."""
+    import road_art
+    frame = int(which[-1])
+    cv = Canvas(*size)
+    (road_art.draw_moto_boy if "boy" in which else road_art.draw_moto_dad)(_HdPen(cv), frame)
+    img = cv.finish()
+    return road_art._outline(road_art._outline(img))
+
+
+MOTO_NAMES = [f"moto_{who}_{f}" for who in ("boy", "dad") for f in (0, 1)]
+
+
 VEHICLE_BUILDERS = {
     "truck_side": truck_side, "fusca_side": fusca_side, "jeep_side": jeep_side,
     "truck_rear": truck_rear, "fusca_rear": fusca_rear, "jeep_rear": jeep_rear,
@@ -598,7 +644,10 @@ VEHICLE_BUILDERS = {
 
 
 def vehicle_sprites(sprites):
-    return {n: b((sprites[n].width * 2, sprites[n].height * 2)) for n, b in VEHICLE_BUILDERS.items()}
+    out = {n: b((sprites[n].width * 2, sprites[n].height * 2)) for n, b in VEHICLE_BUILDERS.items()}
+    for n in MOTO_NAMES:
+        out[n] = moto_hd((sprites[n].width * 2, sprites[n].height * 2), n)
+    return out
 
 
 # ------------------------------------------------------------------ which sprite is what

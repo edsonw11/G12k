@@ -14,6 +14,8 @@ import java.util.Set;
  * LETTER (a big letter, tap the picture that starts with it), PICTURE (a picture, tap the letter it starts with) or
  * SYLLABLE (a picture, tap its first syllable). The level (1 to 5) comes from the chapter: 1 vowels, 2 common consonants,
  * 3 all letters, 4 and 5 also the first syllable.
+ * After a right answer the child traces the big letter with a finger (dots that light up); a child who does not trace is let
+ * go after TRACE_MAX seconds, the answer already counted. Then ADVANCE_AT seconds of cheering and the next round.
  * The screen ends only when the child really answers: help() only shows a hint, it never answers.
  * Rules only, no Android classes. The drawing lives in LettersBonusView.
  */
@@ -22,7 +24,7 @@ final class LettersBonus extends Bonus {
     static final int LETTER = 0, PICTURE = 1, SYLLABLE = 2;
     static final String[] LANGS = {"pt", "en", "es"};
     static final String VOWELS = "AEIOU", CONSONANTS = "BCDFGLMNPSTV", ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    static final float ADVANCE_AT = 3.2f, CARD_Y = 84, CARD_H = 84, BTN_Y = 122, BTN_H = 48, GAP = 6;
+    static final float ADVANCE_AT = 1.5f, TRACE_MAX = 8f, TRACE_CELL = 9f, CARD_Y = 84, CARD_H = 84, BTN_Y = 122, BTN_H = 48, GAP = 6;
 
     /** A picture and its word. */
     static final class Item {
@@ -94,6 +96,12 @@ final class LettersBonus extends Bonus {
     final float[] shake = new float[N];
     boolean answered, glow;
     float celeb, lastSpoke = -99;
+    /** The letter to trace after a right answer, and the seconds spent tracing and since the tracing ended. */
+    LetterTrace trace;
+    float traceT, afterTrace;
+    boolean traceEnded;
+    private float lastX, lastY;
+    private boolean stroking;
     private final Set<String> used = new HashSet<>();
     private final List<Later> later = new ArrayList<>();
 
@@ -105,7 +113,7 @@ final class LettersBonus extends Bonus {
 
     @Override
     String title() {
-        return "LETRAS E SONS!";
+        return Lines.get("bonus.letters.title");
     }
 
     // the word bank
@@ -154,6 +162,11 @@ final class LettersBonus extends Bonus {
         answered = false;
         glow = false;
         celeb = 0;
+        trace = null;
+        traceT = 0;
+        afterTrace = 0;
+        traceEnded = false;
+        stroking = false;
         later.clear();
         java.util.Arrays.fill(shake, 0);
         do {
@@ -284,9 +297,58 @@ final class LettersBonus extends Bonus {
 
     // play
 
+    /** The big dotted letter the child traces: centered, below the title bar. */
+    private LetterTrace makeTrace() {
+        char ch = LetterShapes.has(letter.charAt(0)) ? letter.charAt(0) : 'A';
+        float left = viewW / 2f - LetterShapes.W * TRACE_CELL / 2f;
+        return new LetterTrace(ch, left, 40, TRACE_CELL);
+    }
+
+    boolean tracing() {
+        return answered && trace != null && !traceEnded;
+    }
+
+    @Override
+    void onMove(float x, float y) {
+        if (!tracing() || !stroking) return;
+        if (trace.stroke(lastX, lastY, x, y) > 0) onTraceProgress();
+        lastX = x;
+        lastY = y;
+    }
+
+    @Override
+    void onUp(float x, float y) {
+        stroking = false;
+    }
+
+    private void onTraceProgress() {
+        sound(Game.S_BUTTON);
+        progressed();
+        if (trace.complete()) endTrace(true);
+    }
+
+    private void endTrace(boolean traced) {
+        if (traceEnded) return;
+        traceEnded = true;
+        afterTrace = 0;
+        if (traced) {
+            trace.lightAll();
+            sound(Game.S_COIN);
+            say(lang, letter);
+        }
+    }
+
     @Override
     void onDown(float x, float y) {
-        if (done() || answered) return;
+        if (done()) return;
+        if (tracing()) {
+            stroking = true;
+            lastX = x;
+            lastY = y;
+            if (trace.touch(x, y) > 0) onTraceProgress();
+            return;
+        }
+        if (answered) return;
         for (int i = 0; i < N; i++) {
             if (in(rect(i), x, y)) {
                 choose(i);
@@ -305,6 +367,8 @@ final class LettersBonus extends Bonus {
             later.clear();
             sound(Game.S_FRUIT);
             say(lang, target.text);
+            trace = makeTrace();
+            traceT = 0;
             progressed();
         } else {
             shake[i] = 0.5f;
@@ -316,16 +380,18 @@ final class LettersBonus extends Bonus {
 
     @Override
     float progress() {
-        int d = roundsDone;
-        // the last round counts only after its celebration, so the voice can finish
-        if (answered && roundsDone == ROUNDS && celeb < ADVANCE_AT) d--;
-        return d / (float) ROUNDS;
+        if (!answered) return roundsDone / (float) ROUNDS;
+        // the answer is half of the round, the tracing the other half; the last round ends after its cheer, so the voice can finish
+        float p = (roundsDone - 0.5f + 0.5f * (trace == null || traceEnded ? 1f : trace.fraction())) / ROUNDS;
+        if (roundsDone == ROUNDS) return traceEnded && afterTrace >= ADVANCE_AT ? 1f : Math.min(p, (ROUNDS - 0.001f) / ROUNDS);
+        return p;
     }
 
     /** Only a hint: the right answer glows and the sound is said again. It never answers for the child. */
     @Override
     void help() {
-        if (answered || done()) return;
+        if (done()) return;
+        if (answered) return; // tracing is for the child's finger; the screen lets him go on after TRACE_MAX
         glow = true;
         if (time - lastSpoke >= 6f) speak();
     }
@@ -344,7 +410,13 @@ final class LettersBonus extends Bonus {
         }
         if (answered) {
             celeb += dt;
-            if (celeb >= ADVANCE_AT && roundsDone < ROUNDS) newRound();
+            if (!traceEnded) {
+                traceT += dt;
+                if (traceT >= TRACE_MAX) endTrace(false); // not traced: the answer was right, so let him go on
+            } else {
+                afterTrace += dt;
+                if (afterTrace >= ADVANCE_AT && roundsDone < ROUNDS) newRound();
+            }
         }
     }
 }

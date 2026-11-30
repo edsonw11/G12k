@@ -21,6 +21,8 @@ public class DevLaunchTest {
         check("stage with a kind", is("stage:12", DevLaunch.STAGE, 12));
         check("drive with a kind", is("drive:2", DevLaunch.DRIVE, 2));
         check("skate", is("skate", DevLaunch.SKATE, 0));
+        check("map", is("map", DevLaunch.MAP, 0));
+        check("map of a chapter", is("map:3", DevLaunch.MAP, 3));
         check("case and spaces do not matter", is(" Bonus:3 ", DevLaunch.BONUS, 3));
         check("unknown spec", is("nothing", DevLaunch.NONE, 0));
         check("null spec", is(null, DevLaunch.NONE, 0));
@@ -34,6 +36,16 @@ public class DevLaunchTest {
         check("a bonus opens the play mode", DevLaunch.apply(g, "bonus:" + Bonuses.SLEEP) && g.mode == Game.Mode.PLAY);
         g = new Game();
         check("a stage opens the play mode", DevLaunch.apply(g, "stage:" + Stages.BOTTLE) && g.mode == Game.Mode.PLAY);
+        g = new Game();
+        g.chapterNo = 2;
+        check("map opens the map of the saved phase", DevLaunch.apply(g, "map") && g.mode == Game.Mode.MAP && g.map.chapter == 2);
+        g = new Game();
+        check("map:3 opens the map of phase 3", DevLaunch.apply(g, "map:3") && g.mode == Game.Mode.MAP && g.map.chapter == 3 && g.chapterNo == 3);
+        DevMenu menu = new DevMenu();
+        menu.page = 3;
+        boolean listed = false;
+        for (DevMenu.Item it : menu.items(g)) listed |= it.type == DevMenu.MAP && it.kind == 3;
+        check("the dev menu has MAPA on each phase page", listed);
         if (failed) {
             System.out.println("DEV LAUNCH TEST FAILED");
             System.exit(1);

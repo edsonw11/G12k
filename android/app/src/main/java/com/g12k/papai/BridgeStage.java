@@ -20,6 +20,8 @@ final class BridgeStage extends Stage {
     static final float WALK = 21f, AIR_SPEED = 56f, JUMP_V = 150f, GRAVITY = 420f;
     static final float WATER_DROP = 46f, SHAKE_RANGE = 52f;
     static final float BLINK = 1.3f, IDLE_HINT = 4f;
+    /** The screen height of the water line, and how often the river life shows up (seconds between two). */
+    static final float WATER_Y = 140f, FISH_EVERY = 2.2f, GULL_EVERY = 4.5f;
     /** Plank states. */
     static final int SOLID = 0, GAP = 1, CRACKED = 2, FELL = 3;
     /** Boy states. */
@@ -34,12 +36,12 @@ final class BridgeStage extends Stage {
 
     static final class Fish {
         float x0, t, dir, vx, vy;
-        boolean done;
+        boolean done, tapped;
     }
 
     static final class Gull {
         float x, y, speed, drop;
-        boolean dropped;
+        boolean dropped, tapped;
     }
 
     static final class Feather {
@@ -79,7 +81,8 @@ final class BridgeStage extends Stage {
 
     // input and flow
     boolean touching;
-    float idle, spawnFish = 6, spawnGull = 9, wordTime;
+    final BridgeTaps taps = new BridgeTaps();
+    float idle, spawnFish = 1.5f, spawnGull = 3f, wordTime;
     String wordEn = "", wordEs = "";
     boolean saidBridge, saidWater, saidCrab, saidFish, saidTurtle, saidBird, saidStart, nearEnd;
 
@@ -194,7 +197,48 @@ final class BridgeStage extends Stage {
     void onDown(float tx, float ty) {
         touching = true;
         idle = 0;
+        int hit = taps.tap(fishes, gulls, tx + cam(), ty);
+        if (hit != BridgeTaps.NONE) {
+            collectCritter(hit);
+            // a hazard just ahead still gets its jump, so tapping a fish never makes the boy miss
+            float hz = nextHazard(x) * PLANK - x;
+            if (nextHazard(x) >= 0 && hz < 48 && hz > -PLANK) jump();
+            return;
+        }
         jump();
+    }
+
+    /** The camera: world x at the left edge of the screen (the boy stands at 36 percent of the width). */
+    float cam() {
+        return Math.round(x - viewW * 0.36f);
+    }
+
+    private void collectCritter(int kind) {
+        addCoins(1);
+        caught++;
+        pop(taps.hitX, taps.hitY - 6, "+1", true);
+        if (kind == BridgeTaps.FISH) {
+            sound(Game.S_BOING);
+            if (!saidFish) {
+                saidFish = true;
+                word("FISH", "PEZ", true);
+            }
+        } else {
+            sound(Game.S_TWEET);
+            for (Gull g : gulls) {
+                if (g.tapped && !g.dropped) { // the happy gull drops a feather for the boy at once
+                    g.dropped = true;
+                    Feather f = new Feather();
+                    f.x = g.x;
+                    f.h = 140 - g.y;
+                    feathers.add(f);
+                }
+            }
+            if (!saidBird) {
+                saidBird = true;
+                word("BIRD", "PÁJARO", true);
+            }
+        }
     }
 
     @Override
@@ -225,7 +269,7 @@ final class BridgeStage extends Stage {
         stateTime += dt;
         if (!saidStart && time > 0.6f) {
             saidStart = true;
-            talk(0, "VAMOS ATRAVESSAR!");
+            talk(0, Lines.get("stage.bridge.lets_cross"));
             word("BRIDGE", "PUENTE", true);
         }
         switch (state) {
@@ -260,7 +304,7 @@ final class BridgeStage extends Stage {
         }
         collect();
         if (x >= GOAL) {
-            talk(0, "CHEGAMOS NA PRAIA!");
+            talk(0, Lines.get("stage.bridge.we_arrived_at_the_beach"));
             finish();
         }
     }
@@ -311,7 +355,7 @@ final class BridgeStage extends Stage {
         int cost = 1 + rnd.nextInt(2);
         addCoins(-cost);
         sound(Game.S_WHOOSH);
-        talk(1, "TCHIBUM!");
+        talk(1, Lines.get("stage.bridge.splash"));
         pop(x, 140, "TCHIBUM!", true);
         if (!saidWater) {
             saidWater = true;
@@ -329,13 +373,13 @@ final class BridgeStage extends Stage {
         rideDur = 1.4f + Math.max(0, targetX - fallX) / 60f;
         sound(Game.S_BOING);
         if (rescueKind == FISH_RIDE) {
-            talk(0, "UM PEIXE AMIGO!");
+            talk(0, Lines.get("stage.bridge.a_friendly_fish"));
             if (!saidFish) {
                 saidFish = true;
                 word("FISH", "PEZ", true);
             }
         } else {
-            talk(0, "UMA TARTARUGA!");
+            talk(0, Lines.get("stage.bridge.a_turtle"));
             if (!saidTurtle) {
                 saidTurtle = true;
                 word("TURTLE", "TORTUGA", true);
@@ -360,7 +404,7 @@ final class BridgeStage extends Stage {
             vy = 0;
             blink = BLINK;
             sound(Game.S_BOING);
-            talk(1, "OBA! DE NOVO!");
+            talk(1, Lines.get("stage.bridge.yay_again"));
         }
     }
 
@@ -379,7 +423,7 @@ final class BridgeStage extends Stage {
     private void nature(float dt) {
         spawnFish -= dt;
         if (spawnFish <= 0 && x < LENGTH - 60) {
-            spawnFish = 5 + rnd.nextFloat() * 4;
+            spawnFish = FISH_EVERY + rnd.nextFloat() * 1.6f;
             Fish f = new Fish();
             f.x0 = x + 70 + rnd.nextFloat() * 70;
             f.dir = rnd.nextBoolean() ? 1 : -1;
@@ -389,7 +433,7 @@ final class BridgeStage extends Stage {
         }
         spawnGull -= dt;
         if (spawnGull <= 0 && x < LENGTH - 60) {
-            spawnGull = 8 + rnd.nextFloat() * 6;
+            spawnGull = GULL_EVERY + rnd.nextFloat() * 3f;
             Gull g = new Gull();
             g.x = x + viewW;
             g.y = 22 + rnd.nextFloat() * 20;
@@ -457,7 +501,7 @@ final class BridgeStage extends Stage {
         }
         if (!nearEnd && x > LENGTH - 80) {
             nearEnd = true;
-            talk(1, "A PRAIA!");
+            talk(1, Lines.get("stage.bridge.the_beach"));
         }
     }
 

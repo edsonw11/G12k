@@ -1,6 +1,6 @@
 package com.g12k.papai;
 
-/** Plain JVM test of the exit option: chip, confirm, frozen game, grace, back button. Run with: bash scripts/test.sh */
+/** Plain JVM test of the exit option: chip, confirm, frozen game, grace, back button, SAIR to the map and to the title. Run with: bash scripts/test.sh */
 public final class ExitTest {
     private static final float DT = 1f / 60f;
     private static int failures;
@@ -12,6 +12,7 @@ public final class ExitTest {
         otherTapsAreSwallowed();
         continueGivesGrace();
         leaveGoesToTitle();
+        leaveInsideANodeGoesToTheMapWithoutAFlag();
         backButtonPerMode();
         backInsideStageAndBonusAsksToo();
         if (failures > 0) {
@@ -28,6 +29,7 @@ public final class ExitTest {
         for (int i = 0; i < 30; i++) g.update(DT);
         float[] r = g.pickRect(0);
         g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
+        g.playWholeRun(); // inside a node of the map
         for (int i = 0; i < 5; i++) g.update(DT);
         return g;
     }
@@ -46,7 +48,7 @@ public final class ExitTest {
         }
         check(!Exit.chipVisible(Game.Mode.TITLE) && !Exit.chipVisible(Game.Mode.DEV) && !Exit.chipVisible(Game.Mode.PICK)
                 && !Exit.chipVisible(Game.Mode.END), "chip hidden on title, picker, dev menu, end panel");
-        check(Exit.chipVisible(Game.Mode.PLAY), "chip shown in play");
+        check(Exit.chipVisible(Game.Mode.PLAY) && Exit.chipVisible(Game.Mode.MAP), "chip shown in play and on the map");
         Game g = new Game();
         float[] r = mid(Exit.chipRect(g.viewW, g.safeR));
         g.onDown(r[0], r[1]);
@@ -107,10 +109,29 @@ public final class ExitTest {
         g.onDown(r[0], r[1]);
         float[] l = mid(Exit.leaveRect(g.viewW));
         g.onDown(l[0], l[1]);
-        check(g.mode == Game.Mode.TITLE && !g.exit.freezing(), "SAIR goes to the title screen, unfrozen");
+        check(g.mode == Game.Mode.MAP && !g.exit.freezing(), "SAIR inside a node goes back to the map, unfrozen");
+        g.onDown(r[0], r[1]);
+        check(g.exit.open, "the chip asks on the map too");
+        g.onDown(l[0], l[1]);
+        check(g.mode == Game.Mode.TITLE && !g.exit.freezing(), "SAIR on the map goes to the title screen, unfrozen");
         float t = g.time;
         g.update(DT);
         check(g.time > t, "title animates");
+    }
+
+    static void leaveInsideANodeGoesToTheMapWithoutAFlag() {
+        Game g = playing();
+        for (int i = 0; i < 60 * 8; i++) g.update(DT);
+        int node = g.nodeAt, flags = g.map.flags();
+        check(node >= 0 && g.mode == Game.Mode.PLAY, "playing a node");
+        check(!g.onBack() && g.exit.open, "back inside a node asks");
+        float[] l = mid(Exit.leaveRect(g.viewW));
+        g.onDown(l[0], l[1]);
+        check(g.mode == Game.Mode.MAP && g.nodeAt < 0 && g.map.flags() == flags && !g.map.flagged(node), "SAIR: back on the map, no flag");
+        check(g.map.walker.pad() == node && g.map.enterable() == node, "the marker waits on that node: ENTRAR plays it again");
+        check(!g.onBack() && g.exit.open, "back on the map asks too");
+        g.onBack();
+        check(!g.exit.open && g.mode == Game.Mode.MAP, "back again keeps the map");
     }
 
     static void backButtonPerMode() {
@@ -120,6 +141,7 @@ public final class ExitTest {
         check(e.onBack(Game.Mode.DEV) == Exit.Back.TO_TITLE, "back on the dev menu goes to the title");
         check(e.onBack(Game.Mode.END) == Exit.Back.TO_TITLE, "back on the end panel goes to the title");
         check(e.onBack(Game.Mode.PLAY) == Exit.Back.OPEN, "back in play opens the confirm");
+        check(e.onBack(Game.Mode.MAP) == Exit.Back.OPEN, "back on the map opens the confirm");
         e.show();
         check(e.onBack(Game.Mode.PLAY) == Exit.Back.CONTINUE, "back again keeps playing");
         e.resume();

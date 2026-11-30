@@ -1,7 +1,8 @@
 package com.g12k.papai;
 
 /**
- * The exit option: a house chip in the top corner during play, and a confirm with two big buttons (CONTINUAR, SAIR).
+ * The exit option: a house chip in the top corner during play and on the map, and a confirm with two big buttons
+ * (CONTINUAR, SAIR). SAIR inside a node goes back to the map without a flag; SAIR on the map goes to the title.
  * The game is frozen only while the confirm is open and during a short grace after CONTINUAR. No Android classes.
  */
 final class Exit {
@@ -20,9 +21,9 @@ final class Exit {
         return new float[]{viewW - safeR - 26 - 22, 3, 20, 20};
     }
 
-    /** The chip shows only while playing (not on the title, the picker, the dev menu or the end panel). */
+    /** The chip shows while playing a node and on the map (not on the title, the picker, the dev menu or the end panel). */
     static boolean chipVisible(Game.Mode mode) {
-        return mode == Game.Mode.PLAY;
+        return mode == Game.Mode.PLAY || mode == Game.Mode.MAP;
     }
 
     static float[] continueRect(int viewW) {
@@ -67,9 +68,12 @@ final class Exit {
         return Action.NONE;
     }
 
-    /** The Android back button: in play it asks, then keeps playing; on the title it leaves the app; elsewhere to the title. */
+    /**
+     * The Android back button: in a node and on the map it asks (SAIR goes from a node to the map, from the map to the title),
+     * then keeps playing; on the title it leaves the app; elsewhere to the title.
+     */
     Back onBack(Game.Mode mode) {
-        if (mode == Game.Mode.PLAY) {
+        if (chipVisible(mode)) {
             if (open) return Back.CONTINUE;
             return grace > 0 ? Back.IGNORE : Back.OPEN;
         }

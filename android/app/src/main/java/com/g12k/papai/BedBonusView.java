@@ -47,6 +47,53 @@ final class BedBonusView implements BonusView {
             if (b.teddySpark > 0) px.sparkle(c, b.teddyTargetX(), b.teddyTargetY() - 6, 1 - b.teddySpark / 0.6f);
             hint(c, px, b);
         }
+        floorFun(c, px, b);
+    }
+
+    /** The toy box, the toys on the floor, the cat, and the glow on the sleeping boy that invites the first tap. */
+    private void floorFun(Canvas c, Pix px, BedBonus b) {
+        ToyTidy t = b.toys;
+        if (b.ready() || b.wake >= BedBonus.T_JUMP - 0.3f) {
+            px.box(c, t.boxX - 11, t.boxY - 8, 22, 12, 0xFFE8604A);
+            px.rect(c, t.boxX - 11, t.boxY - 8, 22, 3, 0xFFF08A7A);
+            px.rect(c, t.boxX - 9, t.boxY - 2, 18, 1, 0xFFB84A3A);
+            for (int i = 0; i < ToyTidy.COUNT; i++) {
+                if (!t.visible(i) || !b.ready()) continue;
+                toy(c, px, t.kind[i], t.drawX(i), t.drawY(i), t.tidied(i) ? 0f : (float) Math.sin(b.time * 5 + i) * 1.2f);
+            }
+            if (b.ready()) {
+                int f = ((int) (b.time * 2)) % 2;
+                float cy = b.cat.reacting(0.5f) ? 162 + (float) Math.sin(b.time * 30) : 164;
+                px.sprite(c, f == 0 ? px.cat0 : px.cat1, b.cat.x - px.cat0.getWidth(), cy - px.cat0.getHeight() * 2 + 8, 2);
+                if (b.cat.reacting(0.8f)) {
+                    float u = b.cat.since / 0.8f;
+                    px.sprite(c, px.heart, b.cat.x - 14, 138 - u * 16, 1);
+                }
+            }
+        }
+        if (!b.ready() && b.wake < BedBonus.T_JUMP - 0.3f) {
+            float pulse = (float) Math.sin(b.time * 6) * 0.5f + 0.5f;
+            px.circle(c, b.boy.x, b.boy.y, 22 + 3 * pulse, 0x33FFE680);
+            px.circle(c, b.boy.x, b.boy.y, 16 + 2 * pulse, 0x55FFF3A0);
+            if (b.time > 1.0f) px.hand(c, b.boy.x, b.boy.y + (float) Math.sin(b.time * 8) * 2);
+        }
+        if (b.tidySpark > 0) px.sparkle(c, b.tidyX, b.tidyY, 1 - b.tidySpark / 0.6f);
+    }
+
+    private void toy(Canvas c, Pix px, int kind, float x, float y, float wob) {
+        y += wob;
+        if (kind == 0) {
+            px.ball(c, x, y - 5, 5, 0xFFE8604A);
+            px.rect(c, x - 5, y - 6, 10, 2, Pix.WHITE);
+        } else if (kind == 1) {
+            px.box(c, x - 5, y - 10, 10, 10, 0xFFF2C230);
+            px.rect(c, x - 2, y - 7, 4, 4, 0xFF4A9BE8);
+        } else {
+            px.box(c, x - 7, y - 7, 14, 5, 0xFF4A9BE8);
+            px.box(c, x - 4, y - 11, 8, 4, 0xFF8CBBF0);
+            px.ball(c, x - 4, y - 1, 2, 0xFF2B1D1A);
+            px.ball(c, x + 4, y - 1, 2, 0xFF2B1D1A);
+        }
     }
 
     private static float lerp(float a, float b, float t) {
@@ -390,7 +437,9 @@ final class BedBonusView implements BonusView {
         float[] t = b.nextTarget();
         if (t == null) return;
         float k = (b.time * 0.9f) % 1f;
-        if (!b.blanketDone) {
+        if (!b.toys.allTidy()) {
+            px.hand(c, t[0], t[1] + (float) Math.sin(b.time * 8) * 2);
+        } else if (!b.blanketDone) {
             px.hand(c, t[0] - k * 40, t[1]);
         } else if (!b.pillowSnapped) {
             px.hand(c, lerp(t[0], b.pillowTargetX(), k), lerp(t[1], b.pillowTargetY(), k));

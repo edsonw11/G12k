@@ -5,20 +5,35 @@ import android.graphics.Canvas;
 /** Draws the flight: sky, three parallax layers, the ground strip, the obstacles, the aircraft and the HUD. */
 final class FlightStageView implements StageView {
     private static final int GRAY = 0xFF4A4D55;
+    /** The chapter (day, sunset, night) at the camera: only the helicopter changes it, the plane stays in the day. */
+    private final SceneTheme.Mood mood = new SceneTheme.Mood();
+
+    private static final float[] ZERO = {0f};
 
     @Override
     public void draw(Canvas c, Pix px, Stage s) {
         FlightStage f = (FlightStage) s;
         int w = f.viewW;
         float t = f.time;
-        sky(c, px, f, w);
-        far(c, px, f, w);
-        mid(c, px, f, w, t);
+        if (f.helicopter) mood.at(f.worldX(), f.zoneStart);
+        else mood.at(0f, ZERO);
+        if (f.helicopter) {
+            ScenicArt.heliSky(c, px, mood, w, f.dist, t);
+            ScenicArt.layer(c, px, SceneTheme.HELI, SceneTheme.LAYER_FAR, w, f.dist, 0.2f, 26f, FlightStage.GY + 2, 1f, t, mood, false);
+            ScenicArt.layer(c, px, SceneTheme.HELI, SceneTheme.LAYER_MID, w, f.dist, 0.5f, 46f, FlightStage.GY + 2, 1f, t, mood, false);
+            ScenicArt.layer(c, px, SceneTheme.HELI, SceneTheme.LAYER_NEAR, w, f.dist, 0.8f, 70f, FlightStage.GY + 1, 1f, t, mood, true);
+        } else {
+            sky(c, px, f, w);
+            far(c, px, f, w);
+            mid(c, px, f, w, t);
+        }
         ground(c, px, f, w);
         airport(c, px, f, w, t);
         objects(c, px, f, w, t);
         guide(c, px, f, w);
+        if (f.helicopter) targets(c, px, f, t);
         aircraft(c, px, f, t);
+        if (f.helicopter) shots(c, px, f, t);
         for (FlightStage.Pop p : f.pops) {
             float sx = p.x - f.dist;
             px.sparkle(c, sx, p.y, p.age / 0.6f);
@@ -33,6 +48,7 @@ final class FlightStageView implements StageView {
         smoke(c, px, f);
         label(c, px, f, w);
         hud(c, px, f, w);
+        if (f.helicopter) shootHud(c, px, f, w, t);
         arrows(c, px, f, w);
         messages(c, px, f, w);
     }
@@ -168,6 +184,10 @@ final class FlightStageView implements StageView {
                     col = 0xFF6E8F5A;
                     top = 0xFF8AAE72;
             }
+            if (f.helicopter) {
+                col = ScenicArt.tint(col, mood);
+                top = ScenicArt.tint(top, mood);
+            }
             px.rect(c, sx, gy, 4, 30, col);
             px.rect(c, sx, gy, 4, 3, top);
             if (z == FlightStage.CITY && ((int) Math.floor(wx / 16f)) % 2 == 0) px.rect(c, sx, gy + 15, 4, 1, 0xFFFFE680);
@@ -227,7 +247,7 @@ final class FlightStageView implements StageView {
         px.rect(c, cx + 6, top - 3, 2, 5, 0xFFFFFFFF);
         px.rect(c, cx - 6, top - 1, 12, 1, 0xFFFFFFFF);
         px.rect(c, cx + 30, top - 8, 1, 7, Pix.OUTLINE);
-        px.rect(c, cx + 29, top - 10, 3, 3, ((int) (t * 3) % 2 == 0) ? 0xFFFF4040 : 0xFF7A2020);
+        px.rect(c, cx + 29, top - 10, 3, 3, 0xFFE84040);
     }
 
     private void objects(Canvas c, Pix px, FlightStage f, int w, float t) {
@@ -250,7 +270,7 @@ final class FlightStageView implements StageView {
         float top = o.y - o.hh;
         switch (o.kind) {
             case FlightStage.K_BUILDING:
-                FlightArt.building(c, px, sx - o.hw - 2, top, o.hw * 2 + 4, o.len, o.variant, t);
+                FlightArt.building(c, px, sx - o.hw - 2, top, o.hw * 2 + 4, o.len, o.variant, (int) o.x, mood, t);
                 break;
             case FlightStage.K_TREE:
                 FlightArt.tree(c, px, sx, top - 2, o.len, o.variant);
@@ -294,6 +314,10 @@ final class FlightStageView implements StageView {
                 break;
             case FlightStage.K_FRUIT:
                 FlightArt.bubbleFruit(c, px, sx, o.y, o.variant, t);
+                break;
+            case FlightStage.K_HEART:
+                TargetArt.heart(c, px, sx, o.y + (float) Math.sin(t * 4f + o.ph) * 1.5f, 5.5f, true);
+                px.sparkle(c, sx, o.y, (t * 1.5f) % 1f * 0.5f);
                 break;
             case FlightStage.K_STAR:
                 FlightArt.goldStar(c, px, sx, o.y, t);
@@ -380,7 +404,7 @@ final class FlightStageView implements StageView {
 
     private void messages(Canvas c, Pix px, FlightStage f, int w) {
         if (f.phase == FlightStage.PREPARE) {
-            px.text(c, "PREPARAR", w / 2f, 52, 2, 0xFFFFFFFF);
+            px.text(c, f.helicopter ? "TENTE DE NOVO" : "PREPARAR", w / 2f, f.helicopter ? 44 : 52, 2, f.helicopter ? 0xFFFFE04A : 0xFFFFFFFF);
             int n = 3 - (int) (f.phaseT / FlightStage.PREPARE_T * 3f);
             if (n >= 1) px.text(c, "" + n, w / 2f, 76, 3, 0xFFFFE04A);
         } else if (f.phase == FlightStage.CRASH) {
@@ -400,7 +424,7 @@ final class FlightStageView implements StageView {
         if (f.blink > 0 && ((int) (f.blink * 12) % 2 == 0)) return;
         float wob = f.wobble > 0 ? (float) Math.sin(t * 30) * 0.18f * f.wobble / 1.5f : 0f;
         float tilt = f.onGround() ? 0f : FlightStage.clamp(f.vy / 160f, -0.3f, 0.3f);
-        if (f.phase == FlightStage.CRASH) tilt = Math.min(0.9f, f.phaseT * 3f) + (float) Math.sin(t * 20) * 0.05f;
+        if (f.phase == FlightStage.CRASH) tilt = f.helicopter ? f.phaseT * 9f : Math.min(0.9f, f.phaseT * 3f) + (float) Math.sin(t * 20) * 0.05f;
         float ay = f.y + (f.wobble > 0 ? (float) Math.sin(t * 25) * 1.5f : 0f);
         if (f.invincible > 0) {
             px.sparkle(c, FlightStage.PX - 14, ay - 8, (t * 2f) % 1f);
@@ -434,6 +458,33 @@ final class FlightStageView implements StageView {
         px.rect(c, bx + bw - 1, 3, 2, 11, 0xFFFFFFFF);
         float mx = bx + bw * f.progress();
         px.ball(c, mx, 8.5f, 3, f.helicopter ? 0xFFF28C38 : 0xFFE8503A);
+    }
+
+    private void targets(Canvas c, Pix px, FlightStage f, float t) {
+        for (PopTarget tg : f.targets) {
+            float sx = tg.x - f.dist;
+            if (sx < -40 || sx > f.viewW + 40) continue;
+            TargetArt.target(c, px, tg, sx, t);
+        }
+    }
+
+    private void shots(Canvas c, Pix px, FlightStage f, float t) {
+        for (PopShooter.Shot s : f.gun.shots) TargetArt.shot(c, px, s, s.x - f.dist, t);
+        for (PopShooter.Foam fo : f.gun.foams) TargetArt.foam(c, px, fo);
+        for (PopShooter.Bit b : f.gun.bits) TargetArt.bit(c, px, b, b.x - f.dist);
+    }
+
+    /** Hearts, the prompt banner, the FIRE button and the small messages of the helicopter. */
+    private void shootHud(Canvas c, Pix px, FlightStage f, int w, float t) {
+        TargetArt.hearts(c, px, 8, 21, f.soft() ? LivesRules.MAX : f.lives.shown(), LivesRules.MAX, f.hitFlash, t);
+        if (f.phase == FlightStage.CRUISE || f.phase == FlightStage.CLIMB) {
+            String text = f.rules.banner();
+            float bx = Math.max(40f, (w - TargetArt.bannerWidth(text)) / 2f);
+            TargetArt.banner(c, px, text, bx, 16, f.rules.hits(), PopTargetRules.HITS);
+            TargetArt.fireButton(c, px, f.fireX(), FlightStage.FIRE_Y, FlightStage.FIRE_W, FlightStage.FIRE_H, f.fireFlash > 0f, f.gun.ready(), t);
+        }
+        if (f.tryMsgT > 0f) px.text(c, f.tryMsg, w / 2f, 46, 2, 0xFFFFE04A);
+        if (f.roundMsgT > 0f) px.text(c, "RODADA COMPLETA!", w / 2f, 62, 2, 0xFFFFFFFF);
     }
 
     private void arrows(Canvas c, Pix px, FlightStage f, int w) {

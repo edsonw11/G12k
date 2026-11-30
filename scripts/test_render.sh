@@ -16,6 +16,9 @@ if ! "$ADB" get-state 2>/dev/null | grep -q device; then
 fi
 "$ADB" wait-for-device
 until [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 3; done
+# A slow emulator pops "app isn't responding" boxes over the game: hide them and let the launcher settle
+"$ADB" shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
+sleep 20
 apk=$(ls -t dist/*-dev.apk | head -1)
 python3 tools/test_apk_twins.py "$apk" || exit 1
 echo "==> installing $apk"

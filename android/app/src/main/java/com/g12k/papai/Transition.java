@@ -11,22 +11,27 @@ final class Transition {
 
     private float t = -1;
     private Runnable middle;
+    private boolean inMiddle;
     String caption = "";
 
     boolean active() {
         return t >= 0;
     }
 
-    /** Closes, runs `middle` (the screen changes there), shows the caption, then opens. */
+    /**
+     * Closes, runs `middle` (the screen changes there), shows the caption, then opens. A passage started while the screen is
+     * already closed (from the change of another passage) stays closed: no flash of the screen in between.
+     */
     void start(String caption, Runnable middle) {
         if (active() && this.middle != null) { // a new passage while one is closing: do the pending change first
             Runnable m = this.middle;
             this.middle = null;
             m.run();
         }
+        boolean closed = active() && inMiddle;
         this.caption = caption == null ? "" : caption;
         this.middle = middle;
-        t = 0;
+        t = closed ? CLOSE : 0;
     }
 
     void update(float dt) {
@@ -38,14 +43,25 @@ final class Transition {
 
     /** For the tests and the skip button: the change happens now and the passage ends. */
     void finishNow() {
-        if (middle != null) runMiddle();
+        for (int i = 0; i < 8 && middle != null; i++) runMiddle(); // a change may start the next passage
+        t = -1;
+    }
+
+    /** SAIR in the middle of a passage: it stops and the pending change never happens. */
+    void cancel() {
+        middle = null;
         t = -1;
     }
 
     private void runMiddle() {
         Runnable m = middle;
         middle = null;
-        m.run();
+        inMiddle = true;
+        try {
+            m.run();
+        } finally {
+            inMiddle = false;
+        }
     }
 
     /** 0 = the screen is fully open, 1 = fully closed. */

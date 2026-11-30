@@ -113,6 +113,11 @@ final class Sounds {
         if (voice != null) voice.say(lang, text, muted || !resumed);
     }
 
+    /** A person talks: the text is spoken with the voice color of that person. */
+    void say(String lang, String text, VoiceProfile who) {
+        if (voice != null) voice.say(lang, text, muted || !resumed, who);
+    }
+
     void release() {
         if (voice != null) voice.release();
         voice = null;

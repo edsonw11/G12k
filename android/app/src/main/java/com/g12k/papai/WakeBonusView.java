@@ -39,6 +39,7 @@ final class WakeBonusView implements BonusView {
         if (warm > 0) px.rect(c, 0, Bonus.TOP, b.viewW, Game.H - Bonus.TOP, (warm << 24) | 0xFFD060);
         dust(c, px, b);
         targets(c, px, b);
+        friends(c, px, b);
         if (b.wordT > 0 && (b.words != WakeBonus.W_MORNING || b.jumpT >= 0.9f)) Art.banner(c, px, bannerX(b), 28, b.words, WakeBonus.WORD_TIME - b.wordT);
         hint(c, px, b);
     }
@@ -274,6 +275,22 @@ final class WakeBonusView implements BonusView {
             default:
                 break;
         }
+    }
+
+    /** Birds flying through the room, a glow on the sun and the stopped clock, the joy stars and the pop sparkle. */
+    private void friends(Canvas c, Pix px, WakeBonus b) {
+        float pulse = (float) Math.sin(b.time * 6) * 0.5f + 0.5f;
+        if (b.curtain >= 1 && !b.friends.enough()) glow(c, px, b.sunX(), b.sunY(), 9 + 2 * pulse, 90);
+        if (!b.alarmOn && !b.friends.enough() && b.stage() != WakeBonus.ST_ALARM && b.friends.clockCool <= 0f) glow(c, px, b.clockX(), b.clockY() - 3, 12 + 2 * pulse, 60);
+        for (TapTargets.Target t : b.friends.birds.items) {
+            WildlifeArt.bird(c, px, t.x, t.yNow(), t.age, t.vx >= 0 ? 1 : -1, WildlifeArt.BIRD_BODY[(int) (t.phase) % 3], t.pop());
+        }
+        for (int i = 0; i < WakeFriends.JOY_GOAL; i++) {
+            boolean on = i < b.friends.joys;
+            px.sprite(c, px.star, 6 + i * 12, 28, 1);
+            if (!on) px.rect(c, 6 + i * 12, 28, px.star.getWidth(), px.star.getHeight(), 0x99303040);
+        }
+        if (b.joyAt < 0.5f) px.sparkle(c, b.joyX, b.joyY, b.joyAt * 2f);
     }
 
     private void glow(Canvas c, Pix px, float x, float y, float r, int alpha) {

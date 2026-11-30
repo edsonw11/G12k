@@ -503,7 +503,7 @@ final class MoonStage extends Stage {
         rvy = 0;
         sound(Game.S_BOING);
         sound(Game.S_WHOOSH);
-        talk(1, vehicle == TRUCK ? "VAMOS, PICAPE!" : "VRUUUM!");
+        talk(1, vehicle == TRUCK ?  Lines.get("stage.moon.come_on_pickup")  :  Lines.get("stage.moon.vrooom"));
         pop(vehicleStart(), 70, "VRUUM!", true);
         dust(vehicleStart(), 12, 20);
     }
@@ -594,7 +594,7 @@ final class MoonStage extends Stage {
                 sound(Game.S_HOORAY);
                 pop(it.x, 70, "+3", true);
                 burst(it.x, 14, 18);
-                talk(1, "UM CRISTAL GIGANTE!");
+                talk(1, Lines.get("stage.moon.a_giant_crystal"));
                 continue;
             }
             addCoins(1);
@@ -609,7 +609,7 @@ final class MoonStage extends Stage {
                     addCoins(2);
                     sound(Game.S_UNLOCK);
                     pop(it.x, 60, "COMBO!", true);
-                    talk(1, combo == 5 ? "QUE SEQUÊNCIA!" : "SUPER COMBO!");
+                    talk(1, combo == 5 ?  Lines.get("stage.moon.what_a_streak")  :  Lines.get("stage.moon.super_combo"));
                 }
             } else {
                 burst(it.x, it.h + 4, 5);
@@ -730,8 +730,8 @@ final class MoonStage extends Stage {
             phaseT = 0;
             idle = 0;
             sound(Game.S_UNLOCK);
-            talk(0, "ESTAMOS NA LUA!");
-            if (game.companion == Game.C_TRIO) talk(2, "QUE LINDO!");
+            talk(0, Lines.get("stage.moon.we_are_on_the_moon"));
+            if (game.companion == Game.C_TRIO) talk(2, Lines.get("stage.moon.how_pretty"));
             word("MOON", "LUNA");
         }
     }
@@ -791,7 +791,7 @@ final class MoonStage extends Stage {
                 phaseT = 0;
                 if (!saidRover) {
                     saidRover = true;
-                    talk(0, "UM CARRO LUNAR! TOCA NELE!");
+                    talk(0, Lines.get("stage.moon.a_moon_buggy_tap_it"));
                     sound(Game.S_BEEP);
                 }
             } else if (roverUsed && !truckUsed && x >= TRUCK_X - 28) {
@@ -800,14 +800,14 @@ final class MoonStage extends Stage {
                 phaseT = 0;
                 if (!saidTruck) {
                     saidTruck = true;
-                    talk(0, "OLHA UMA PICAPE LUNAR! TOCA!");
+                    talk(0, Lines.get("stage.moon.look_a_moon_pickup_tap"));
                     word("MOON TRUCK", "CAMIONETA LUNAR");
                     sound(Game.S_BEEP);
                 }
             } else if (!flagDone && x >= FLAG_X - 18) {
                 phase = FLAG_WAIT;
                 phaseT = 0;
-                talk(0, "VAMOS PLANTAR A BANDEIRA!");
+                talk(0, Lines.get("stage.moon.lets_plant_the_flag"));
                 sound(Game.S_BEEP);
             } else if (flagDone && x >= ROCKET2_X - 30) {
                 phase = COUNT;
@@ -815,7 +815,7 @@ final class MoonStage extends Stage {
                 countT = 0;
                 countNum = 3;
                 boost = 0;
-                talk(0, "VOLTAMOS PRO FOGUETE!");
+                talk(0, Lines.get("stage.moon.back_to_the_rocket"));
                 say("pt", "TRÊS, DOIS, UM!");
                 say("en", "THREE, TWO, ONE!");
                 say("es", "TRES, DOS, UNO!");
@@ -842,7 +842,7 @@ final class MoonStage extends Stage {
             pop(p.x, 100, "BOING!", true);
             if (!saidPad) {
                 saidPad = true;
-                talk(1, "UAAAU! QUE ALTO!");
+                talk(1, Lines.get("stage.moon.wooow_so_high"));
             }
             return;
         }
@@ -865,7 +865,7 @@ final class MoonStage extends Stage {
         if (game.coins > 0) addCoins(-1);
         sound(Game.S_BUMP);
         pop(x, 90, "-1", false);
-        talk(1, "UI! QUE FUNDO!");
+        talk(1, Lines.get("stage.moon.whoa_so_deep"));
         dust(x, 10, 18);
         climbFrom = x;
         climbTo = c.x1 + 4;
@@ -886,7 +886,7 @@ final class MoonStage extends Stage {
                 if (game.coins > 0) addCoins(-1);
                 sound(Game.S_BUMP);
                 pop(m.x, 90, "-1", false);
-                talk(1, saidMeteor ? "UI!" : "UM METEORO!");
+                talk(1, saidMeteor ?  Lines.get("stage.moon.whoa")  :  Lines.get("stage.moon.a_meteor"));
                 saidMeteor = true;
                 dust(m.x, 6, 10);
                 burst(m.x, meteorHeight(m), 8);
@@ -902,7 +902,7 @@ final class MoonStage extends Stage {
         }
         if (!saidEarth && x > 120) {
             saidEarth = true;
-            talk(1, "OLHA A TERRA LÁ LONGE!");
+            talk(1, Lines.get("stage.moon.look_at_the_earth_far"));
             word("EARTH", "TIERRA");
         }
         if (!saidCrater && !craters.isEmpty() && craters.get(0).x0 - x < 110) {
@@ -912,7 +912,7 @@ final class MoonStage extends Stage {
         if (!saidCave && caveIn) {
             saidCave = true;
             sound(Game.S_UNLOCK);
-            talk(0, "UMA CAVERNA DE CRISTAL!");
+            talk(0, Lines.get("stage.moon.a_crystal_cave"));
             word("CRYSTAL", "CRISTAL");
         }
     }
@@ -926,10 +926,10 @@ final class MoonStage extends Stage {
             alienSpeed = 47 + rnd.nextInt(5);
             alienT = 0;
             sound(Game.S_BEEP);
-            talk(0, "UM ALIENÍGENA QUER CORRER!");
+            talk(0, Lines.get("stage.moon.an_alien_wants_to_race"));
             if (!saidRace) {
                 saidRace = true;
-                talk(1, "VAMOS GANHAR!");
+                talk(1, Lines.get("stage.moon.lets_win"));
             }
         }
         if (raceState == R_RUN && x >= RACE_B) {
@@ -940,7 +940,7 @@ final class MoonStage extends Stage {
             sound(raceWon ? Game.S_HOORAY : Game.S_UNLOCK);
             pop(RACE_B, 80, "+" + prize, true);
             burst(RACE_B, 20, raceWon ? 20 : 8);
-            talk(raceWon ? 1 : 0, raceWon ? "GANHAMOS!" : "QUASE! O ALIENÍGENA É RÁPIDO!");
+            talk(raceWon ? 1 : 0, raceWon ?  Lines.get("stage.moon.we_won")  :  Lines.get("stage.moon.so_close_the_alien_is"));
         }
         if (raceState == R_NONE && x >= RACE_B) raceState = R_DONE;
     }
@@ -954,7 +954,7 @@ final class MoonStage extends Stage {
             beepT = 0;
             if (!saidShower) {
                 saidShower = true;
-                talk(0, "CUIDADO! CHUVA DE METEOROS!");
+                talk(0, Lines.get("stage.moon.watch_out_meteor_shower"));
                 word("METEOR", "METEORO");
             }
         } else if (showerState == 1) {
@@ -968,7 +968,7 @@ final class MoonStage extends Stage {
                 showerState = 2;
                 showerT = 0;
                 strikeCd = 0;
-                talk(1, "PULA! PULA!");
+                talk(1, Lines.get("stage.moon.jump_jump"));
             }
         } else if (showerState == 2) {
             showerT += dt;
@@ -979,7 +979,7 @@ final class MoonStage extends Stage {
             }
             if (showerT >= SHOWER_T) {
                 showerState = 3;
-                talk(0, "UFA! PASSOU!");
+                talk(0, Lines.get("stage.moon.phew_it_missed_us"));
             }
         }
     }
@@ -1005,7 +1005,7 @@ final class MoonStage extends Stage {
             blink = BLINK;
             if (game.coins > 0) addCoins(-1);
             pop(s.tx, 90, "-1", false);
-            talk(1, "UI!");
+            talk(1, Lines.get("stage.moon.whoa"));
             endCombo();
         }
     }
@@ -1094,7 +1094,7 @@ final class MoonStage extends Stage {
         idle = 0;
         endCombo();
         sound(Game.S_BOING);
-        talk(0, vehicle == TRUCK ? "QUE PICAPE LEGAL!" : "QUE PASSEIO!");
+        talk(0, vehicle == TRUCK ?  Lines.get("stage.moon.what_a_cool_pickup")  :  Lines.get("stage.moon.what_a_ride"));
         dust(x, 12, 16);
     }
 
@@ -1111,7 +1111,7 @@ final class MoonStage extends Stage {
             sound(Game.S_HOORAY);
             pop(FLAG_X, 70, "+3", true);
             burst(FLAG_X, 40, 22);
-            talk(1, "A LUA É NOSSA!");
+            talk(1, Lines.get("stage.moon.the_moon_is_ours"));
         }
         if (phaseT >= PLANT_T) {
             flagDone = true;
@@ -1139,7 +1139,7 @@ final class MoonStage extends Stage {
             liftT = 0;
             sound(Game.S_GO);
             sound(Game.S_WHOOSH);
-            talk(0, "ATÉ A PRÓXIMA, LUA!");
+            talk(0, Lines.get("stage.moon.see_you_next_time_moon"));
         }
     }
 

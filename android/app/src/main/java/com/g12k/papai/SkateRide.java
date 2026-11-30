@@ -201,9 +201,9 @@ final class SkateRide {
         g.fx.text(rx(), Game.GROUND - 50, "SKATE!");
         shout("SKATE!");
         g.speech.clear();
-        g.speech.say(0, "BORA DE SKATE!", 1.3f);
-        g.speech.say(1, "UHUUUL!", 1.0f);
-        if (g.trio()) g.speech.say(2, "ESPERA POR MIM!", 1.2f);
+        g.speech.say(0, Lines.get("skate.lets_skate"), 1.3f);
+        g.speech.say(1, Lines.get("skate.yaaay"), 1.0f);
+        if (g.trio()) g.speech.say(2, Lines.get("skate.wait_for_me"), 1.2f);
         g.reactCooldown = 3.5f;
     }
 
@@ -376,8 +376,8 @@ final class SkateRide {
         g.fx.text(rx(), Game.GROUND - 46, "UPA!");
         for (int i = 0; i < 5; i++) g.fx.sparkle(rx(), Game.GROUND - 18, 80);
         g.speech.clear();
-        g.speech.say(0, "UPA! CALMA!", 0.9f);
-        g.speech.say(1, "HAHAHA!", 0.8f);
+        g.speech.say(0, Lines.get("skate.whoa_easy"), 0.9f);
+        g.speech.say(1, Lines.get("skate.hahaha"), 0.8f);
         g.reactCooldown = 2f;
     }
 
@@ -549,9 +549,9 @@ final class SkateRide {
         g.sounds.add(Game.S_HOORAY);
         g.fx.confetti(g.camX(), g.viewW, 24);
         g.speech.clear();
-        g.speech.say(0, tagged >= TARGETS ? "ACERTEI TUDO!" : "FOI RADICAL!", 1.4f);
-        g.speech.say(1, "DE NOVO!", 1.1f);
-        if (g.trio()) g.speech.say(2, "ME DÁ UMA VOLTA?", 1.2f);
+        g.speech.say(0, tagged >= TARGETS ?  Lines.get("skate.i_hit_everything")  :  Lines.get("skate.that_was_radical"), 1.4f);
+        g.speech.say(1, Lines.get("skate.again"), 1.1f);
+        if (g.trio()) g.speech.say(2, Lines.get("skate.can_i_have_a_turn"), 1.2f);
         g.reactCooldown = 3.5f;
     }
 

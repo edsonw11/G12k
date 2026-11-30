@@ -11,8 +11,8 @@ import java.util.List;
  */
 final class WakeBonus extends Bonus {
     static final int ST_ALARM = 0, ST_WAKE = 1, ST_CURTAINS = 2, ST_JUMP = 3;
-    static final float T_STRETCH = 1.6f, T_SIT = 2.5f;                    // the wake up animation, in seconds
-    static final float SUN_PAUSE = 1.7f, JUMP_TIME = 1.1f, HOLD = 2.4f;   // sun pause, the jump, the cheer after it
+    static final float T_STRETCH = 1.3f, T_SIT = 2.0f;                    // the wake up animation, in seconds
+    static final float SUN_PAUSE = 0.8f, JUMP_TIME = 1.1f, HOLD = 1.2f;   // sun pause, the jump, the cheer after it
     static final float WORD_TIME = 2.8f;
     static final float PULL = 46;                                         // finger travel that opens the curtains
     static final float STEP = 0.4f;                                       // a tap or help() opens the curtains this much
@@ -28,6 +28,10 @@ final class WakeBonus extends Bonus {
     float wakeT, curtain, sunT, jumpT, wordT;
     String[] words = {"", "", ""};                 // what the banner shows now: pt, en, es
     final List<String> seen = new ArrayList<>();   // every pt word shown so far
+    final WakeFriends friends;
+    /** Last tap result and where, for the view's sparkle. */
+    int lastJoy = WakeFriends.NONE;
+    float joyAt = 9f, joyX, joyY;
     private float ringT, moved, downX;
     private boolean grabbing;
 
@@ -39,11 +43,12 @@ final class WakeBonus extends Bonus {
         bedR = bedL + 140;
         pajama = rnd.nextInt(3);
         blanketColor = rnd.nextInt(3);
+        friends = new WakeFriends(rnd, 0, viewW);
     }
 
     @Override
     String title() {
-        return "HORA DE ACORDAR";
+        return Lines.get("bonus.wake.title");
     }
 
     float clockX() {
@@ -69,6 +74,19 @@ final class WakeBonus extends Bonus {
         return ST_JUMP;
     }
 
+    float sunX() {
+        return windowCx();
+    }
+
+    float sunY() {
+        return 56;
+    }
+
+    /** True once the whole cheer is over: the jump and the hold. */
+    boolean cheerOver() {
+        return jumping && jumpT >= JUMP_TIME + HOLD;
+    }
+
     /** True while something plays that the child must wait for: the stretch and the yawn, the sun, the jump. */
     boolean busy() {
         return stage() == ST_JUMP || (stage() == ST_WAKE && wakeStarted);
@@ -76,7 +94,7 @@ final class WakeBonus extends Bonus {
 
     /** Where the hint hand points, or null when the child has to wait. */
     float[] hintTarget() {
-        if (busy()) return null;
+        if (busy()) return friends.enough() ? null : friends.hint();
         switch (stage()) {
             case ST_ALARM:
                 return new float[]{clockX(), clockY() - 6};
@@ -91,7 +109,7 @@ final class WakeBonus extends Bonus {
     float progress() {
         if (finished) return 1f;
         float p = (alarmOn ? 0 : 0.15f) + (wakeStarted ? 0.1f : 0) + (woke ? 0.1f : 0) + 0.4f * curtain
-                + (jumping ? 0.1f : 0) + 0.15f * clamp(jumpT / (JUMP_TIME + HOLD), 0, 1);
+                + (jumping ? 0.05f : 0) + 0.05f * clamp(jumpT / (JUMP_TIME + HOLD), 0, 1) + 0.05f * friends.fraction();
         return Math.min(0.99f, p); // 1 only when the cheer is over, so float rounding cannot finish it early
     }
 
@@ -110,6 +128,17 @@ final class WakeBonus extends Bonus {
     @Override
     void onDown(float x, float y) {
         grabbing = false;
+        boolean needed = (stage() == ST_WAKE && !wakeStarted && onBed(x, y)) || (stage() == ST_CURTAINS && onCurtains(x, y));
+        int joy = needed ? WakeFriends.NONE : friends.tap(x, y, !alarmOn, clockX(), clockY(), curtain >= 1, sunX(), sunY());
+        if (joy != WakeFriends.NONE) {
+            sound(joy == WakeFriends.TAP_BIRD ? Game.S_TWEET : joy == WakeFriends.TAP_SUN ? Game.S_FRUIT : Game.S_BOING);
+            lastJoy = joy;
+            joyAt = 0f;
+            joyX = x;
+            joyY = y;
+            progressed();
+            return;
+        }
         switch (stage()) {
             case ST_ALARM:
                 if (onClock(x, y)) {
@@ -156,7 +185,11 @@ final class WakeBonus extends Bonus {
     /** One step, only when autoHelp is on (the tests): in the game the child must do it, the screen only shows the hint. */
     @Override
     void help() {
-        if (!autoHelp || busy()) return;
+        if (!autoHelp) return;
+        if (busy()) {
+            if (cheerOver() && !friends.enough()) friends.help();
+            return;
+        }
         switch (stage()) {
             case ST_ALARM:
                 stopAlarm();
@@ -175,6 +208,9 @@ final class WakeBonus extends Bonus {
     @Override
     void tick(float dt) {
         wordT = Math.max(0, wordT - dt);
+        joyAt += dt;
+        friends.active = !alarmOn;
+        friends.tick(dt);
         if (alarmOn) {
             ringT -= dt;
             if (ringT <= 0) {
@@ -204,7 +240,7 @@ final class WakeBonus extends Bonus {
             float before = jumpT;
             jumpT += dt;
             if (before < JUMP_TIME && jumpT >= JUMP_TIME) sound(Game.S_BUMP);
-            if (jumpT >= JUMP_TIME + HOLD) finished = true;
+            if (cheerOver() && friends.enough()) finished = true;
         }
     }
 

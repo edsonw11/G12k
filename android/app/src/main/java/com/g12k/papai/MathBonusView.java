@@ -25,9 +25,18 @@ final class MathBonusView implements BonusView {
             px.sparkle(c, cx - 30, 70, Math.min(1, b.celeb / 0.8f));
             px.sparkle(c, cx + 30, 70, Math.min(1, b.celeb / 0.8f));
         }
+        int next = b.answered ? -1 : b.nextToCount();
+        if (next >= 0 && (b.nudge > 0 || b.showHint() || b.taps.counted == 0)) { // call the finger to the next object to count
+            float pulse = (float) Math.abs(Math.sin(b.time * 6));
+            px.circle(c, b.ox[next], b.oy[next], 8 * b.os + 2 * pulse, 0x44FFE066);
+        }
         if (b.showHint() && !b.answered) {
-            float[] h = b.hintAt();
-            px.hand(c, h[0] + (float) Math.sin(b.time * 8) * 4, h[1]);
+            if (next >= 0) {
+                px.hand(c, b.ox[next] + (float) Math.sin(b.time * 8) * 3, b.oy[next] + 4);
+            } else {
+                float[] h = b.hintAt();
+                px.hand(c, h[0] + (float) Math.sin(b.time * 8) * 4, h[1]);
+            }
         }
     }
 
@@ -123,6 +132,10 @@ final class MathBonusView implements BonusView {
     }
 
     private static void numberAbove(Canvas c, Pix px, MathBonus b, int i, float x, float y) {
+        if (b.lit[i] <= 0 && b.taps.number[i] > 0) { // the number the child gave stays on the object
+            px.text(c, String.valueOf(b.taps.number[i]), x, y - 8 * b.os - 7, 1, YELLOW);
+            return;
+        }
         if (b.lit[i] > 0) px.text(c, String.valueOf(b.litNum[i]), x, y - 8 * b.os - 9, 2, WHITE);
     }
 
@@ -150,6 +163,7 @@ final class MathBonusView implements BonusView {
                 px.roundBox(c, r[0] - 3 - pulse, r[1] - 3 - pulse, r[2] + 6 + pulse * 2, r[3] + 6 + pulse * 2, 7, YELLOW);
             }
             px.roundBox(c, r[0] + dx, r[1], r[2], r[3], 6, color);
+            if (!b.answered && !b.countDone()) px.round(c, r[0] + dx, r[1], r[2], r[3], 6, 0x77303040); // wait: count first
             String d = String.valueOf(b.opt[i]);
             int sc = Pix.textWidth(d, 4) <= r[2] - 6 ? 4 : 3;
             px.text(c, d, r[0] + r[2] / 2 + dx, r[1] + (r[3] - 7 * sc) / 2, sc, WHITE);

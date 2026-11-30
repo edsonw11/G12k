@@ -24,15 +24,17 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
     }
 
     private static final float STEP = 1f / 60f;
-    private static final int DOWN = 0, UP = 1, BACK = 2, MOVE = 3;
+    private static final int DOWN = 0, UP = 1, BACK = 2, MOVE = 3, CANCEL = 4, RESET = 5;
 
     private final Game game;
     private final Renderer renderer;
     private final Sounds sounds;
+    private final CharacterTalk talk = new CharacterTalk();
     private final Host host;
     private final Paint scale = new Paint();
     private final Rect dst = new Rect();
     private final int[] queue = new int[64];
+    private final int[] qid = new int[64];
     private final float[] qx = new float[64];
     private final float[] qy = new float[64];
     private int queued;
@@ -69,6 +71,9 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
 
     // ------------------------------------------------------------------ surface
 
+    /** Work that needs the real screen width (the dev launch of a given screen), run once when the surface is first sized. */
+    Runnable afterFirstSurface;
+
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
     }
@@ -81,6 +86,11 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
             int vw = Math.round(Game.H * (float) w / h);
             vw = Math.max(240, Math.min(420, vw));
             game.viewW = vw;
+            if (afterFirstSurface != null) {
+                Runnable r = afterFirstSurface;
+                afterFirstSurface = null;
+                r.run();
+            }
             frame();
             float k = (float) vw / w;
             game.safeL = Math.round(cutL * k);
@@ -119,27 +129,43 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         int action = e.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            int i = e.getActionIndex();
-            push(DOWN, e.getX(i), e.getY(i));
+        int i = e.getActionIndex();
+        if (action == MotionEvent.ACTION_DOWN) { // a new touch starts with no finger down: forget any finger whose release was lost
+            push(RESET, 0, 0, 0);
+            push(DOWN, e.getPointerId(i), e.getX(i), e.getY(i));
+        } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
+            push(DOWN, e.getPointerId(i), e.getX(i), e.getY(i));
         } else if (action == MotionEvent.ACTION_MOVE) {
-            push(MOVE, e.getX(0), e.getY(0));
-        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            push(UP, e.getX(), e.getY());
+            for (int k = 0; k < e.getPointerCount(); k++) push(MOVE, e.getPointerId(k), e.getX(k), e.getY(k));
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+            push(UP, e.getPointerId(i), e.getX(i), e.getY(i)); // one finger of two lifts: the other stays down
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            push(CANCEL, 0, 0, 0);
         }
         return true;
     }
 
     void back() {
-        push(BACK, 0, 0);
+        push(BACK, 0, 0, 0);
     }
 
-    private synchronized void push(int type, float x, float y) {
-        if (type == MOVE && queued > 0 && queue[queued - 1] == MOVE) queued--; // keep only the latest finger position
+    private synchronized void push(int type, int id, float x, float y) {
+        float vx = screenW == 0 ? 0 : x * game.viewW / screenW;
+        float vy = screenH == 0 ? 0 : y * Game.H / screenH;
+        if (type == MOVE) { // keep only the latest position of each finger
+            for (int i = queued - 1; i >= 0 && queue[i] == MOVE; i--) {
+                if (qid[i] == id) {
+                    qx[i] = vx;
+                    qy[i] = vy;
+                    return;
+                }
+            }
+        }
         if (queued == queue.length) return;
         queue[queued] = type;
-        qx[queued] = screenW == 0 ? 0 : x * game.viewW / screenW;
-        qy[queued] = screenH == 0 ? 0 : y * Game.H / screenH;
+        qid[queued] = id;
+        qx[queued] = vx;
+        qy[queued] = vy;
         queued++;
     }
 
@@ -147,11 +173,15 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
         boolean wasMuted = game.muted;
         for (int i = 0; i < queued; i++) {
             if (queue[i] == DOWN) {
-                game.onDown(qx[i], qy[i]);
+                game.touchDown(qid[i], qx[i], qy[i]);
             } else if (queue[i] == UP) {
-                game.onUp(qx[i], qy[i]);
+                game.touchUp(qid[i], qx[i], qy[i]);
             } else if (queue[i] == MOVE) {
-                game.onMove(qx[i], qy[i]);
+                game.touchMove(qid[i], qx[i], qy[i]);
+            } else if (queue[i] == CANCEL) {
+                game.touchCancel();
+            } else if (queue[i] == RESET) {
+                game.touch.clear();
             } else if (game.onBack()) {
                 post(host::onExitRequested);
             }
@@ -182,6 +212,7 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
             for (int s : game.sounds) sounds.play(s);
             game.sounds.clear();
             for (String[] v : game.voice) sounds.say(v[0], v[1]);
+            for (CharacterTalk.Cue c : talk.poll(game)) sounds.say("pt", c.text, c.who);
             game.voice.clear();
             sounds.sync(game.engineOn(), game.engineRate(), game.musicTrack(), game.sirenOn());
             frames++;

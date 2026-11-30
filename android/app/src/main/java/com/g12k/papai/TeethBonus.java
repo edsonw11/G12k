@@ -53,7 +53,7 @@ final class TeethBonus extends Bonus {
 
     @Override
     String title() {
-        return "ESCOVAR OS DENTES";
+        return Lines.get("bonus.teeth.title");
     }
 
     float toothX(int i) {

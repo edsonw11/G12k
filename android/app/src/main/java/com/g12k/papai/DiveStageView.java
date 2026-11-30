@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 
 /** Draws the coral reef dive: water, far rocks, the whale shark, sand and coral, the creatures, the divers and the HUD. */
 final class DiveStageView implements StageView {
+    private static final SceneTheme.Mood MOOD = new SceneTheme.Mood();
 
     @Override
     public void draw(Canvas c, Pix px, Stage stage) {
@@ -12,8 +13,12 @@ final class DiveStageView implements StageView {
         float cam = Math.round(s.x - s.boyScreenX());
         DiveArt.water(c, px, w, s.time);
         farRocks(c, px, w, cam);
+        surface(c, px, w, cam, s.time);
+        ScenicArt.layer(c, px, SceneTheme.DIVE, SceneTheme.LAYER_FAR, w, cam, 0.15f, 120f, 150f, 0.75f, s.time, MOOD, false);
+        ScenicArt.layer(c, px, SceneTheme.DIVE, SceneTheme.LAYER_MID, w, cam, 0.45f, 96f, 154f, 1f, s.time, MOOD, true);
         if (s.sharkT >= 0) DiveArt.whaleShark(c, px, s.sharkX(), 52, s.time);
         DiveArt.sand(c, px, w, cam);
+        ScenicArt.layer(c, px, SceneTheme.DIVE, SceneTheme.LAYER_NEAR, w, cam, 1f, 210f, 160f, 1f, s.time, MOOD, true);
         reef(c, px, w, cam);
         things(c, px, s, cam, true);
         divers(c, px, s);
@@ -27,6 +32,21 @@ final class DiveStageView implements StageView {
         hints(c, px, s, w);
         hud(c, px, s, w);
         wordCard(c, px, s, w);
+    }
+
+    /** The sea surface seen from below: a bright wavy band and the dark hulls of boats far above, drifting slowly. */
+    private void surface(Canvas c, Pix px, int w, float cam, float t) {
+        for (int sx = 0; sx < w; sx += 4) {
+            float y = 2f + (float) Math.sin((sx + cam * 0.2f) * 0.07f + t * 0.8f) * 1.5f;
+            px.rect(c, sx, 0, 4, y + 2, 0x66FFFFFF);
+        }
+        float off = cam * 0.1f;
+        for (int i = (int) Math.floor(off / 360f) - 1; i * 360f - off < w + 80; i++) {
+            if (WindowLights.hash(i, 3, 1) % 2 == 0) continue;
+            float x = i * 360f - off + 120 + (float) Math.sin(t * 0.3f + i) * 4f;
+            px.poly(c, 0x7A1B5C8E, x - 22, 3, x + 22, 3, x + 15, 11, x - 15, 11);
+            px.rect(c, x - 1, 11, 2, 5, 0x551B5C8E);
+        }
     }
 
     private void farRocks(Canvas c, Pix px, int w, float cam) {

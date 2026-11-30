@@ -1,6 +1,6 @@
 package com.g12k.papai;
 
-/** Brush the teeth bonus, plus how the game opens and closes a bonus screen. */
+/** Brush the teeth bonus and the random pick of the screens (when they show is MapFlowTest). */
 public final class TeethBonusTest {
     public static void main(String[] args) {
         BonusKit k = new BonusKit();
@@ -8,13 +8,6 @@ public final class TeethBonusTest {
         brushingCleansTheTeeth(k);
         rinseComesAfterBrushing(k);
         helpOnlyWorksWhenAutoHelpIsOn(k);
-        gameOpensWithWakeUpBeforeThePicker(k);
-        noBonusBeforeTheFirstRun(k);
-        noBonusInTheMiddleOfAPhase(k);
-        nightAndMorningBetweenPhases(k);
-        morningRoutinesRotate(k);
-        schoolAfterArrivalThenLunch(k);
-        everyKindShowsOverTwoGames(k);
         screensDoNotRepeat(k);
         k.finish("TeethBonusTest");
     }
@@ -84,149 +77,6 @@ public final class TeethBonusTest {
     }
 
     /** The title tap, the wake up screen (answered at once), the picker. */
-    static Game picked(int chapter) {
-        Game g = new Game();
-        g.onDown(100, 100);
-        g.skipBonus();
-        for (int i = 0; i < 30; i++) g.update(BonusKit.DT);
-        g.chapterNo = chapter;
-        float[] r = g.pickRect(Game.C_PAPAI);
-        g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
-        return g;
-    }
-
-    /** Runs the game until the condition holds, answering the traffic light; false when it never does. */
-    static boolean until(Game g, float seconds, java.util.function.BooleanSupplier cond) {
-        for (float t = 0; t < seconds; t += BonusKit.DT) {
-            if (cond.getAsBoolean()) return true;
-            if (g.cross == Game.Cross.WAIT && g.lightIsGreen()) g.onDown(g.viewW / 2f, 60);
-            g.update(BonusKit.DT);
-        }
-        return cond.getAsBoolean();
-    }
-
-    /** Like until, but the child answers every bonus screen at once (the learning ones need a real answer). */
-    static boolean untilSkipping(Game g, float seconds, java.util.function.BooleanSupplier cond) {
-        for (float t = 0; t < seconds; t += BonusKit.DT) {
-            if (cond.getAsBoolean()) return true;
-            if (g.cross == Game.Cross.WAIT && g.lightIsGreen()) g.onDown(g.viewW / 2f, 60);
-            if (g.phase == Game.Phase.BONUS && g.bonuses.current != null && !g.transition.active()) g.bonuses.skipCurrent();
-            g.update(BonusKit.DT);
-        }
-        return cond.getAsBoolean();
-    }
-
-    static void gameOpensWithWakeUpBeforeThePicker(BonusKit k) {
-        Game g = new Game();
-        g.onDown(100, 100);
-        k.check(g.mode == Game.Mode.PLAY && g.transition.active(), "the title tap opens the story: a passage to the wake up screen, before the picker");
-        g.transition.finishNow();
-        k.check(g.phase == Game.Phase.BONUS && g.bonuses.current != null && g.bonuses.history.get(0) == Bonuses.WAKE, "the first screen is ACORDAR");
-        g.skipBonus();
-        k.check(g.mode == Game.Mode.PICK && g.bonuses.current == null, "after waking up the picker shows");
-        Game off = new Game();
-        off.bonuses.on = false;
-        off.onDown(100, 100);
-        k.check(off.mode == Game.Mode.PICK, "with the bonuses off the title goes straight to the picker");
-    }
-
-    static void noBonusBeforeTheFirstRun(BonusKit k) {
-        Game g = picked(1);
-        for (int i = 0; i < 120; i++) g.update(BonusKit.DT);
-        k.check(g.phase == Game.Phase.RUN && g.bonuses.history.size() == 1 && g.bonuses.current == null && !g.transition.active(),
-                "phase 1: after the picker the run starts at once, no bonus (only the wake up before)");
-    }
-
-    static void noBonusInTheMiddleOfAPhase(BonusKit k) {
-        Game g = picked(1);
-        g.stagesOn = false;
-        for (float t = 0; t < 400 && g.mode != Game.Mode.END; t += BonusKit.DT) {
-            if (g.cross == Game.Cross.WAIT && g.lightIsGreen()) g.onDown(g.viewW / 2f, 60);
-            g.update(BonusKit.DT);
-            if (g.bonuses.history.size() > 1) break; // the school started: everything before it was the journey
-        }
-        k.check(g.x >= Game.STOP_X - 1 && g.bonuses.history.size() == 2, "the run reaches the school before any bonus (x=" + (int) g.x + ")");
-        k.check(Bonuses.in(Bonuses.SCHOOL, g.bonuses.history.get(1)) && g.transition.caption.equals("NA ESCOLA!"), "the first bonus of the phase is a learning screen after arriving, card NA ESCOLA!");
-    }
-
-    static void nightAndMorningBetweenPhases(BonusKit k) {
-        Game g = picked(1);
-        g.stagesOn = false;
-        g.nextChapter();
-        k.check(g.chapterNo == 2 && g.transition.caption.equals("BOA NOITE!"), "the next phase starts with BOA NOITE!");
-        g.transition.finishNow();
-        k.check(g.bonuses.history.get(1) == Bonuses.SLEEP && g.phase == Game.Phase.BONUS, "first DORMIR");
-        g.bonuses.skipCurrent();
-        k.check(g.transition.caption.equals("NO DIA SEGUINTE...") && g.bonuses.history.get(2) == Bonuses.WAKE, "then NO DIA SEGUINTE... and ACORDAR");
-        g.bonuses.skipCurrent();
-        k.check(g.bonuses.history.get(3) == Bonuses.MEAL && g.transition.caption.equals("HORA DO CAFÉ!"), "then the breakfast in phase 2");
-        float x0 = g.x;
-        boolean run = until(g, 800, () -> g.phase == Game.Phase.RUN && !g.transition.active() && g.bonuses.current == null);
-        k.check(run && g.x >= x0 && g.bonuses.history.size() == 4, "an idle child still finishes the breakfast and the run starts");
-        k.check(g.coins >= 5, "5 coins for each screen");
-        Game s = picked(1);
-        s.nextChapter();
-        s.skipBonus();
-        k.check(s.phase == Game.Phase.RUN && s.bonuses.history.size() == 4, "skipBonus finishes the night and the morning and goes to the run");
-    }
-
-    static void morningRoutinesRotate(BonusKit k) {
-        Game g = picked(1);
-        java.util.Set<Integer> seen = new java.util.HashSet<>();
-        java.util.List<Integer> kinds = new java.util.ArrayList<>();
-        boolean repeated = false, wrongKind = false;
-        for (int n = 0; n < 8; n++) { // two whole games of phases 2 to 5
-            g.chapterNo = n % 4 + 1;
-            g.nextChapter();
-            g.skipBonus();
-            int kind = g.bonuses.history.get(g.bonuses.history.size() - 1);
-            wrongKind |= !Bonuses.in(Bonuses.ROUTINE, kind) || (g.chapterNo == 2) != (kind == Bonuses.MEAL);
-            repeated |= !kinds.isEmpty() && kinds.get(kinds.size() - 1) == kind;
-            kinds.add(kind);
-            seen.add(kind);
-        }
-        k.check(!wrongKind, "one routine screen each morning: breakfast in phase 2, the others after " + kinds);
-        k.check(!repeated, "a morning never repeats the last one");
-        k.check(seen.size() == Bonuses.ROUTINE.length, "every routine screen shows over two games " + kinds);
-    }
-
-    static void schoolAfterArrivalThenLunch(BonusKit k) {
-        for (int ch : new int[]{1, 4}) {
-            Game g = picked(ch);
-            g.stagesOn = false;
-            g.cross = Game.Cross.DONE;
-            g.x = Game.STOP_X;
-            int before = g.bonuses.history.size();
-            boolean end = untilSkipping(g, 2000, () -> g.mode == Game.Mode.END);
-            java.util.List<Integer> h = g.bonuses.history.subList(before, g.bonuses.history.size());
-            k.check(end && h.size() == 2 && Bonuses.in(Bonuses.SCHOOL, h.get(0)) && h.get(1) == Bonuses.LUNCH, "phase " + ch + ": one learning screen, then lunch " + h);
-        }
-    }
-
-    static void everyKindShowsOverTwoGames(BonusKit k) {
-        Game g = picked(1);
-        g.stagesOn = false;
-        boolean allEnded = true;
-        int finales = 0;
-        for (int n = 0; n < 2 * Chapter.COUNT; n++) {
-            g.cross = Game.Cross.DONE;
-            g.x = Game.STOP_X;
-            allEnded &= untilSkipping(g, 3000, () -> g.mode == Game.Mode.END);
-            if (g.chapterNo == Chapter.COUNT) {
-                int h = g.bonuses.history.size();
-                finales += g.bonuses.history.get(h - 2) == Bonuses.DINNER && g.bonuses.history.get(h - 1) == Bonuses.SLEEP ? 1 : 0;
-            }
-            g.nextChapter();
-            g.stagesOn = false;
-            g.skipBonus();
-        }
-        k.check(allEnded && finales == 2, "every phase ends; after the last one dinner, then the sleep finale");
-        java.util.Set<Integer> seen = new java.util.HashSet<>(g.bonuses.history);
-        java.util.List<Integer> missing = new java.util.ArrayList<>();
-        for (int kind = 0; kind <= Bonuses.SLEEP; kind++) if (!seen.contains(kind)) missing.add(kind);
-        k.check(missing.isEmpty(), "every bonus kind shows over two full games (missing " + missing + ")");
-    }
-
     static void screensDoNotRepeat(BonusKit k) {
         java.util.List<Integer> h = new java.util.ArrayList<>();
         java.util.Random r = new java.util.Random(3);

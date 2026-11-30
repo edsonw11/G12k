@@ -14,14 +14,31 @@ import android.window.OnBackInvokedDispatcher;
 /** Full screen, landscape, one view. No permissions, no network, no ads. */
 public final class MainActivity extends Activity implements GameView.Host {
     private static final String PREFS = "papai", KEY_MUTED = "muted", KEY_HD = "hd", KEY_BEST = "best_chapter", KEY_CHAPTER = "chapter";
+    /** The map flags of phase n are saved under KEY_FLAGS + n (bit i = node i); the coins under KEY_COINS. */
+    private static final String KEY_FLAGS = "map_flags_", KEY_COINS = "coins";
+    /** The secret doors played (bit i = node i of phase n) and the words completed that gave the keys. */
+    private static final String KEY_DOORS = "secret_doors_", KEY_WORDS = "secret_words_";
+    /** How often the game is checked for new progress to save (a flag, a phase, coins). */
+    private static final long SAVE_CHECK_MS = 1000;
 
     private final Game game = new Game();
     private Sounds sounds;
     private GameView view;
+    private String devScreen;
+    private int savedVersion = -1;
+    /** Saves as soon as a flag goes up, so closing the app (or a crash) never loses progress. */
+    private final Runnable saveCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (game.saveVersion != savedVersion) save();
+            if (view != null) view.postDelayed(this, SAVE_CHECK_MS);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Lines.install(new LineCatalog(new AssetLineSource(getAssets()), LineCatalog.DEFAULT_LANG)); // the lines of the people: assets/lines
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -31,14 +48,23 @@ public final class MainActivity extends Activity implements GameView.Host {
         if (game.dev) prefs.edit().putInt(KEY_BEST, Chapter.COUNT).apply(); // every phase open in the -dev build
         game.bestChapter = Math.max(1, Math.min(Chapter.COUNT, prefs.getInt(KEY_BEST, 1)));
         game.chapterNo = Math.max(1, Math.min(game.bestChapter, prefs.getInt(KEY_CHAPTER, 1)));
+        for (int n = 1; n <= Chapter.COUNT; n++) {
+            game.flags[n] = prefs.getInt(KEY_FLAGS + n, 0);
+            game.secretDoors.load(n, prefs.getInt(KEY_DOORS + n, 0));
+            game.secretKeys.loadWordBits(n, prefs.getInt(KEY_WORDS + n, 0));
+        }
+        game.coins = Math.max(0, prefs.getInt(KEY_COINS, 0));
+        savedVersion = game.saveVersion;
         if (game.dev && getIntent() != null) { // automated checks: adb shell am start -n ... --ei bits 32 --es screen bonus:3
             int bits = getIntent().getIntExtra("bits", 0);
             if (bits == 16 || bits == 32) game.hd = bits == 32;
-            DevLaunch.apply(game, getIntent().getStringExtra("screen"));
+            devScreen = getIntent().getStringExtra("screen");
         }
         sounds = new Sounds(this);
         sounds.setMuted(game.muted);
         view = new GameView(this, game, sounds, this);
+        // the screen is built only once the surface gives the real width, or its backdrop would stop at the default 320
+        if (devScreen != null) view.afterFirstSurface = () -> DevLaunch.apply(game, devScreen);
         setContentView(view);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, view::back);
@@ -57,15 +83,31 @@ public final class MainActivity extends Activity implements GameView.Host {
         immersive();
         sounds.onResume();
         view.start();
+        view.removeCallbacks(saveCheck);
+        view.postDelayed(saveCheck, SAVE_CHECK_MS);
     }
 
     @Override
     protected void onPause() {
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit() // the phase reached and the 16 / 32 bit choice
-                .putBoolean(KEY_HD, game.hd).putInt(KEY_BEST, game.bestChapter).putInt(KEY_CHAPTER, game.chapterNo).apply();
+        view.removeCallbacks(saveCheck);
+        save();
         sounds.onPause();
         view.stop();
         super.onPause();
+    }
+
+    /** The phase reached, the map flags of every phase, the coins and the 16 / 32 bit choice. */
+    private void save() {
+        savedVersion = game.saveVersion;
+        SharedPreferences.Editor e = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(KEY_HD, game.hd).putInt(KEY_BEST, game.bestChapter).putInt(KEY_CHAPTER, game.chapterNo)
+                .putInt(KEY_COINS, game.coins);
+        for (int n = 1; n <= Chapter.COUNT; n++) {
+            e.putInt(KEY_FLAGS + n, game.flags[n]);
+            e.putInt(KEY_DOORS + n, game.secretDoors.bits(n));
+            e.putInt(KEY_WORDS + n, game.secretKeys.wordBits(n));
+        }
+        e.apply();
     }
 
     @Override

@@ -24,6 +24,7 @@ public final class LettersBonusTest {
         syllablesOnlyAtHighLevels(k);
         tappingTheLetterRepeatsTheSound(k);
         voiceSpeaksTheRoundLanguage(k);
+        tracingAfterTheAnswer(k);
         k.finish("LettersBonusTest");
     }
 
@@ -44,6 +45,19 @@ public final class LettersBonusTest {
 
     static void run(LettersBonus b, float seconds) {
         for (float t = 0; t < seconds; t += BonusKit.DT) b.update(BonusKit.DT);
+    }
+
+    /** Traces the big letter with one stroke over every dot, then waits for the cheer to end. */
+    static void afterAnswer(LettersBonus b) {
+        if (b.tracing()) traceIt(b);
+        run(b, LettersBonus.ADVANCE_AT + 0.1f);
+    }
+
+    static void traceIt(LettersBonus b) {
+        LetterTrace t = b.trace;
+        b.onDown(t.x[0], t.y[0]);
+        for (int i = 1; i < t.size() && b.tracing(); i++) b.onMove(t.x[i], t.y[i]);
+        b.onUp(0, 0);
     }
 
     static String plain(String s) {
@@ -108,15 +122,15 @@ public final class LettersBonusTest {
         tap(b, b.correct);
         k.check(b.roundsDone == 1 && b.answered, "the right answer counts");
         k.check(b.game.sounds.contains(Game.S_FRUIT), "the right answer plays the fruit sound");
-        k.check(b.progress() > 0.3f, "the progress bar moves after a right answer");
+        k.check(b.progress() > 0.15f, "the progress bar moves after a right answer");
         boolean saysWord = false;
         for (String[] v : b.game.voice) if (v[1].equals(b.target.text) && v[0].equals(b.lang)) saysWord = true;
         k.check(saysWord, "the voice says the word in its language");
-        run(b, LettersBonus.ADVANCE_AT + 0.1f);
+        afterAnswer(b);
         k.check(!b.answered && b.roundsDone == 1, "after the celebration a new round comes");
         for (int r = 1; r < LettersBonus.ROUNDS; r++) {
             tap(b, b.correct);
-            run(b, LettersBonus.ADVANCE_AT + 0.1f);
+            afterAnswer(b);
         }
         k.check(b.done(), "three right answers finish the screen");
         k.check(b.reward() == Game.POWER_NONE, "the reward is no power");
@@ -159,7 +173,7 @@ public final class LettersBonusTest {
                     if (!b.phrase().equals(b.phrase().toUpperCase())) { text = false; System.out.println("PHRASE " + b.phrase()); }
                     for (String s : b.optText) for (char ch : s.toCharArray()) if (" ABCDEFGHIJKLMNOPQRSTUVWXYZÀÁÂÃÉÊÍÓÔÕÚÇÑ".indexOf(ch) < 0) { text = false; System.out.println("CHAR " + ch + " " + s); }
                     tap(b, b.correct);
-                    run(b, LettersBonus.ADVANCE_AT + 0.1f);
+                    afterAnswer(b);
                 }
             }
         }
@@ -178,7 +192,7 @@ public final class LettersBonusTest {
                     if (LettersBonus.VOWELS.indexOf(plain(b.optText[i]).charAt(0)) < 0) ok = false;
                 }
                 tap(b, b.correct);
-                run(b, LettersBonus.ADVANCE_AT + 0.1f);
+                afterAnswer(b);
             }
         }
         k.check(ok, "level 1 uses only vowels, in the question and in the options");
@@ -192,7 +206,7 @@ public final class LettersBonusTest {
             for (int r = 0; r < LettersBonus.ROUNDS; r++) {
                 if (LettersBonus.CONSONANTS.indexOf(b.letter) < 0 || b.kind == LettersBonus.SYLLABLE) two = false;
                 tap(b, b.correct);
-                run(b, LettersBonus.ADVANCE_AT + 0.1f);
+                afterAnswer(b);
             }
         }
         for (int level = 4; level <= 5; level++) {
@@ -201,7 +215,7 @@ public final class LettersBonusTest {
                 for (int r = 0; r < LettersBonus.ROUNDS; r++) {
                     seen.add(b.kind);
                     tap(b, b.correct);
-                    run(b, LettersBonus.ADVANCE_AT + 0.1f);
+                    afterAnswer(b);
                 }
             }
         }
@@ -238,7 +252,7 @@ public final class LettersBonusTest {
                     }
                     if (match != 1) onlyRightMatches = false;
                     tap(b, b.correct);
-                    run(b, LettersBonus.ADVANCE_AT + 0.1f);
+                    afterAnswer(b);
                 }
             }
         }
@@ -256,7 +270,7 @@ public final class LettersBonusTest {
                 for (int r = 0; r < LettersBonus.ROUNDS; r++) {
                     if (b.kind == LettersBonus.SYLLABLE) ok = false;
                     tap(b, b.correct);
-                    run(b, LettersBonus.ADVANCE_AT + 0.1f);
+                    afterAnswer(b);
                 }
             }
         }
@@ -268,7 +282,7 @@ public final class LettersBonusTest {
                 for (int r = 0; r < LettersBonus.ROUNDS; r++) {
                     if (b.kind == LettersBonus.SYLLABLE && (b.syllable == null || b.syllable.length() != 2 || "en".equals(b.lang))) sylOk = false;
                     tap(b, b.correct);
-                    run(b, LettersBonus.ADVANCE_AT + 0.1f);
+                    afterAnswer(b);
                 }
             }
         }
@@ -295,5 +309,57 @@ public final class LettersBonusTest {
         LettersBonus b = make(3, 2);
         run(b, 1);
         k.check(!b.game.voice.isEmpty() && b.game.voice.get(0)[0].equals(b.lang) && b.game.voice.get(0)[1].equals(b.phrase()), "the round starts with the voice in the round language");
+    }
+
+    static void tracingAfterTheAnswer(BonusKit k) {
+        LettersBonus b = make(2, 5);
+        tap(b, b.correct);
+        k.check(b.tracing() && b.trace != null && b.trace.letter == b.letter.charAt(0), "a right answer starts the tracing of its letter");
+        k.check(LettersBonus.ADVANCE_AT <= 1.6f, "the cheer after the tracing is short");
+        float p = b.progress();
+        run(b, LettersBonus.ADVANCE_AT + 0.5f);
+        k.check(b.answered && b.tracing(), "the screen waits for the tracing, it does not advance by itself yet");
+        b.onDown(b.trace.x[0], b.trace.y[0]);
+        k.check(b.trace.litCount >= 1 && b.progress() > p, "touching the letter lights dots and moves the bar");
+        b.onMove(b.trace.x[1], b.trace.y[1] + 30); // moving away from the dots lights nothing more
+        int lit = b.trace.litCount;
+        b.onUp(0, 0);
+        b.onMove(b.trace.x[3], b.trace.y[3]); // a move without a finger down does nothing
+        k.check(b.trace.litCount == lit, "moves without a finger down do nothing");
+        float last = b.progress();
+        boolean mono = true;
+        b.onDown(b.trace.x[0], b.trace.y[0]);
+        for (int i = 1; i < b.trace.size() && b.tracing(); i++) {
+            b.onMove(b.trace.x[i], b.trace.y[i]);
+            mono &= b.progress() >= last - 1e-4f;
+            last = b.progress();
+        }
+        k.check(!b.tracing() && b.traceEnded && mono, "tracing the whole letter ends the tracing and the bar only goes up");
+        k.check(b.game.sounds.contains(Game.S_COIN), "a traced letter plays the coin sound");
+        run(b, LettersBonus.ADVANCE_AT - 0.5f);
+        k.check(b.answered, "the cheer lasts a moment");
+        run(b, 0.7f);
+        k.check(!b.answered && b.roundsDone == 1 && b.trace == null, "then the next round comes");
+        // a child who does not trace is let go after a while, the answer already counted
+        LettersBonus lazy = make(2, 6);
+        tap(lazy, lazy.correct);
+        run(lazy, LettersBonus.TRACE_MAX - 0.5f);
+        k.check(lazy.tracing(), "the tracing waits for a while");
+        run(lazy, 0.7f + LettersBonus.ADVANCE_AT + 0.2f);
+        k.check(!lazy.answered && lazy.roundsDone == 1, "a child who does not trace goes on after TRACE_MAX");
+        // the last round: the screen ends only after the cheer
+        LettersBonus end = make(1, 3);
+        for (int r = 0; r < LettersBonus.ROUNDS; r++) {
+            tap(end, end.correct);
+            if (r < LettersBonus.ROUNDS - 1) afterAnswer(end);
+        }
+        traceIt(end);
+        k.check(!end.done() && end.progress() < 1f, "the last round does not end while the cheer runs");
+        run(end, LettersBonus.ADVANCE_AT + 0.1f);
+        k.check(end.done(), "the last round ends after the tracing and the cheer");
+        // every letter the screen can ask for has a shape
+        boolean shapes = true;
+        for (String l : LettersBonus.LANGS) for (int lv = 1; lv <= 5; lv++) for (char ch : LettersBonus.available(l, lv)) shapes &= LetterShapes.has(ch);
+        k.check(shapes, "every letter of every language and level can be traced");
     }
 }

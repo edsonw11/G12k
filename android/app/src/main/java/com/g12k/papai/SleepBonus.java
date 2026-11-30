@@ -62,7 +62,7 @@ final class SleepBonus extends Bonus {
 
     @Override
     String title() {
-        return "HORA DE DORMIR";
+        return Lines.get("bonus.sleep.title");
     }
 
     float boyX() {

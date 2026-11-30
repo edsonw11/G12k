@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 /** Draws the boat trip: sky, far coast, islands and lighthouses, the harbor with the statue, the sea lanes, the boat and the HUD. */
 final class BoatStageView implements StageView {
     private static final float H = BoatStage.HORIZON;
+    private static final SceneTheme.Mood MOOD = new SceneTheme.Mood();
 
     @Override
     public void draw(Canvas c, Pix px, Stage s) {
@@ -12,10 +13,11 @@ final class BoatStageView implements StageView {
         int w = b.viewW;
         float t = b.time;
         sky(c, px, b, w);
-        coast(c, px, b, w);
+        coast(c, px, b, w, t);
         landmarks(c, px, b, w, t);
         harbor(c, px, b, w, t);
         sea(c, px, b, w, t);
+        nearSea(c, px, b, w, t);
         for (BoatStage.Obj o : b.objs) {
             if (o.kind == BoatStage.K_WAVE) BoatArt.wave(c, px, o.x - b.dist, t);
         }
@@ -57,15 +59,21 @@ final class BoatStageView implements StageView {
         }
     }
 
-    private void coast(Canvas c, Pix px, BoatStage b, int w) {
-        final int cell = 28;
-        float off = b.dist * 0.2f;
-        for (int i = (int) Math.floor(off / cell) - 1; i * cell - off < w + cell; i++) {
+    /** Far sea scenery in layers: tiny sailboats and islands on the horizon, a shore with palms, rocks and buoys nearer. */
+    private void coast(Canvas c, Pix px, BoatStage b, int w, float t) {
+        // a pale haze of far land on the horizon
+        float off = b.dist * 0.08f;
+        for (int i = (int) Math.floor(off / 60f) - 1; i * 60f - off < w + 60; i++) {
             int h = BoatArt.hash(i * 5 + 3);
-            if (h % 4 == 0) continue;
-            float x = i * cell - off;
-            px.oval(c, x + 14, H + 2, 22 + h % 10, 4 + h % 8, 0xFF9CB8D8);
+            if (h % 3 == 0) continue;
+            px.oval(c, i * 60f - off + 30, H + 2, 26 + h % 12, 3 + h % 4, 0xFF9CC8D8);
         }
+        ScenicArt.layer(c, px, SceneTheme.BOAT, SceneTheme.LAYER_FAR, w, b.dist, 0.1f, 96f, H + 3, 0.5f, t, MOOD, true);
+        ScenicArt.layer(c, px, SceneTheme.BOAT, SceneTheme.LAYER_MID, w, b.dist, 0.28f, 150f, H + 7, 0.8f, t, MOOD, true);
+    }
+
+    private void nearSea(Canvas c, Pix px, BoatStage b, int w, float t) {
+        ScenicArt.layer(c, px, SceneTheme.BOAT, SceneTheme.LAYER_NEAR, w, b.dist, 0.5f, 170f, H + 20, 1f, t, MOOD, true);
     }
 
     private void landmarks(Canvas c, Pix px, BoatStage b, int w, float t) {
@@ -77,21 +85,19 @@ final class BoatStageView implements StageView {
         }
     }
 
+    /** The finale: the Statue of Liberty on its island with green hills and palms behind it (no city buildings at sea). */
     private void harbor(Canvas c, Pix px, BoatStage b, int w, float t) {
         float sx = b.statueX - b.cityPar * b.dist;
         if (sx > w + 140) return;
-        // skyscrapers behind and to the right of the statue
         float x0 = sx + 36;
-        int n = 22;
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < 9; i++) {
             int h = BoatArt.hash(i * 11 + 7);
-            float tw = 13 + h % 9;
-            float x = x0 + i * 19f;
-            if (x > w + 30 || x + tw < -10) continue;
-            float th = 26 + (h >> 3) % 34 + (i % 5 == 2 ? 14 : 0);
-            BoatArt.tower(c, px, x, H + 8, tw, th, h >> 6, t);
+            float x = x0 + i * 40f;
+            if (x > w + 60 || x + 50 < -10) continue;
+            px.oval(c, x + 20, H + 9, 34 + h % 12, 9 + (h >> 3) % 9, i % 2 == 0 ? 0xFF4FA860 : 0xFF3F9650);
+            BoatArt.palm(c, px, x + 8 + h % 12, H + 8, 16 + (h >> 5) % 8, t + i);
         }
-        px.rect(c, Math.max(0, x0 - 6), H + 7, w, 3, 0xFF6C7BA0);
+        px.rect(c, Math.max(0, x0 - 6), H + 8, w, 2, 0xFFF0D58C);
         BoatArt.statue(c, px, sx, H + 10, t);
     }
 
@@ -111,11 +117,11 @@ final class BoatStageView implements StageView {
                 px.rect(c, x, yy, 7 + h % 6, 1, 0x88FFFFFF);
             }
         }
-        // horizon sparkles
+        // horizon glitter: steady little sun marks that scroll with the water (no blinking)
         for (int i = 0; i < 6; i++) {
             float x = ((BoatArt.hash(i) % w) - b.dist * 0.6f) % w;
             if (x < 0) x += w;
-            if ((int) (t * 2 + i) % 3 == 0) px.rect(c, x, H + 3 + i * 2, 3, 1, 0xCCFFFFFF);
+            px.rect(c, x, H + 3 + i * 2, 3, 1, 0x99FFFFFF);
         }
     }
 

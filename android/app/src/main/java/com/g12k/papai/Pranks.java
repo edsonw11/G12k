@@ -206,8 +206,8 @@ final class Pranks {
         fired = false;
         fireTime = -1;
         g.speech.clear();
-        if (g.trio()) g.speech.say(2, "NA PONTINHA DO PÉ!", 1.2f);
-        else g.speech.say(0, "SHHH... NA PONTINHA!", 1.2f);
+        if (g.trio()) g.speech.say(2, Lines.get("prank.talk.on_tiptoes"), 1.2f);
+        else g.speech.say(0, Lines.get("prank.talk.shhh_on_tiptoes"), 1.2f);
         g.reactCooldown = 2.5f;
     }
 
@@ -257,8 +257,8 @@ final class Pranks {
         t.h = 30;
         target = t;
         g.speech.clear();
-        g.speech.say(0, kind.planPedro, 1.1f);
-        g.speech.say(1, kind.planBoy, 1.0f);
+        g.speech.say(0, Lines.get(kind.planPedro), 1.1f);
+        g.speech.say(1, Lines.get(kind.planBoy), 1.0f);
         g.reactCooldown = 3f;
         g.sounds.add(Game.S_TALK_HI);
     }
@@ -272,7 +272,7 @@ final class Pranks {
         fireTime = -1;
         sinceLast = GAP - 12;
         g.speech.clear();
-        g.speech.say(0, "DEPOIS A GENTE VOLTA!", 1.0f);
+        g.speech.say(0, Lines.get("prank.talk.we_will_come_back_later"), 1.0f);
         g.reactCooldown = 2f;
     }
 
@@ -312,9 +312,9 @@ final class Pranks {
         banner = combo >= 2 ? "TRAVESSURA X" + combo + "!" : "TRAVESSURA!";
         bannerTime = 2.2f;
         g.speech.clear();
-        g.speech.say(0, "HAHAHA!", 0.8f);
-        g.speech.say(1, "HIHIHI!", 0.8f);
-        if (g.trio()) g.speech.say(2, "HOHOHO!", 0.7f);
+        g.speech.say(0, Lines.get("prank.talk.hahaha"), 0.8f);
+        g.speech.say(1, Lines.get("prank.talk.hehehe"), 0.8f);
+        if (g.trio()) g.speech.say(2, Lines.get("prank.talk.hohoho"), 0.7f);
         g.reactCooldown = 3f;
     }
 
@@ -327,8 +327,8 @@ final class Pranks {
         phaseTime = 0;
         hid = false;
         g.speech.clear();
-        if (g.trio()) g.speech.say(2, "FIU FIU! ESCONDE!", 1.1f);
-        else g.speech.say(0, "PSIU! ESCONDE!", 1.1f);
+        if (g.trio()) g.speech.say(2, Lines.get("prank.talk.whee_whee_hide"), 1.1f);
+        else g.speech.say(0, Lines.get("prank.talk.psst_hide"), 1.1f);
         g.sounds.add(Game.S_TWEET);
         if (early) hideNow();
     }
@@ -350,8 +350,8 @@ final class Pranks {
         g.boostTime = Game.BOOST_TIME; // and they run off giggling
         if (g.withPedro()) shirtTime = Game.BOOST_TIME + 0.8f;
         g.speech.clear();
-        g.speech.say(0, hid ? "NINGUÉM NOS VIU!" : "ELE NOS VIU! HAHA!", 1.0f);
-        g.speech.say(1, "CORRE!", 0.9f);
+        g.speech.say(0, hid ?  Lines.get("prank.talk.nobody_saw_us")  :  Lines.get("prank.talk.he_saw_us_haha"), 1.0f);
+        g.speech.say(1, Lines.get("prank.talk.run"), 0.9f);
         g.reactCooldown = 2.5f;
     }
 
@@ -366,7 +366,7 @@ final class Pranks {
         g.fx.text(t.x + 10, Game.GROUND - 40, "PRU PRU!");
         for (int i = 0; i < 6; i++) g.fx.particle(Game.P_BIRD, t.x + 4 + i * 4, Game.GROUND - 4, 30 + g.rnd.nextFloat() * 60, -70 - g.rnd.nextFloat() * 50, 1.4f, 0);
         g.speech.clear();
-        g.speech.say(1, "XÔ, XÔ!", 0.9f);
+        g.speech.say(1, Lines.get("prank.talk.shoo_shoo"), 0.9f);
         g.reactCooldown = 1.5f;
     }
 
@@ -391,7 +391,7 @@ final class Pranks {
             g.fx.text(t.x + 6, Game.GROUND - 40, "CABRUM!");
         }
         g.burst(t.x + 4, t.y - 4, 2);
-        laugh("HAHAHA!", "HIHIHI!", 2.2f);
+        laugh(Lines.get("prank.talk.hahaha"), Lines.get("prank.talk.hehehe"), 2.2f);
     }
 
     /** The trio jumps into a puddle on purpose: a big splash instead of a slip. */
@@ -403,8 +403,8 @@ final class Pranks {
         for (int i = 0; i < 10; i++) {
             g.fx.particle(Game.P_DUST, t.x + 12, Game.GROUND - 2, g.rnd.nextFloat() * 120 - 60, -60 - g.rnd.nextFloat() * 80, 0.6f, 1);
         }
-        laugh("HAHAHA!", "IUPII!", 2.0f);
-        g.speech.say(2, "MOLHOU TUDO!", 0.9f);
+        laugh(Lines.get("prank.talk.hahaha"), Lines.get("prank.laugh.boy_giggle"), 2.0f);
+        g.speech.say(2, Lines.get("prank.talk.it_got_everything_wet"), 0.9f);
     }
 
     /** On a speed boost the shirts spin like helicopters. */

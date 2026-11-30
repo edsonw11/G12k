@@ -24,6 +24,7 @@ public final class MathBonusTest {
         buttonsAreDistinctAndHaveTheRightOne(k);
         voiceSaysTheNumberInThreeLanguages(k);
         helpHighlightsThenAnswers(k);
+        countingByTouch(k);
         k.finish("MathBonusTest");
     }
 
@@ -33,7 +34,19 @@ public final class MathBonusTest {
         return new MathBonus(g, seed);
     }
 
+    /** Counts every object by touch, the way a child who plays does. */
+    static void countAll(MathBonus b) {
+        for (int guard = 0; guard < 40 && !b.countDone(); guard++) {
+            if (b.kind == MathBonus.TAKE && b.flyT < 0) run(b, MathBonus.FLY_AT + 0.1f);
+            int o = b.nextToCount();
+            if (o < 0) break;
+            b.onDown(b.ox[o], b.oy[o]);
+        }
+    }
+
+    /** Counts first, then presses the button. */
     static void tap(MathBonus b, int i) {
+        countAll(b);
         float[] r = b.buttonRect(i);
         b.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
     }
@@ -79,7 +92,7 @@ public final class MathBonusTest {
         int wrong = (b.correct + 1) % b.n;
         b.onDown(0, 0);
         tap(b, wrong);
-        k.check(b.roundsDone == 0 && !b.answered && b.progress() == 0, "a wrong answer does not advance");
+        k.check(b.roundsDone == 0 && !b.answered && b.progress() < 1f / MathBonus.ROUNDS, "a wrong answer does not advance");
         k.check(b.game.sounds.contains(Game.S_BOING), "a wrong answer plays the soft boing");
         k.check(b.shake[wrong] > 0, "the wrong button shakes");
         k.check(b.counting(), "the voice starts to count the objects");
@@ -214,9 +227,92 @@ public final class MathBonusTest {
 
     static void helpHighlightsThenAnswers(BonusKit k) {
         MathBonus b = make(5, 4);
+        int guard = 0;
+        while (!b.countDone() && guard++ < 20) b.help();
+        k.check(b.countDone() && !b.glow && !b.answered, "help first counts the objects, one by one");
         b.help();
-        k.check(b.glow && !b.answered, "the first help highlights the right button");
+        k.check(b.glow && !b.answered, "then it highlights the right button");
         b.help();
         k.check(b.answered && b.roundsDone == 1, "the next help gives the answer");
+    }
+
+    static MathBonus kindOf(int level, int kind) {
+        for (long seed = 1; seed < 200; seed++) {
+            MathBonus b = make(level, seed);
+            for (int i = 0; i < 8; i++, b.newQuestion()) if (b.kind == kind) return b;
+        }
+        return null;
+    }
+
+    static void countingByTouch(BonusKit k) {
+        MathBonus b = make(1, 6);
+        for (long sd = 7; b.a < 3 && sd < 100; sd++) b = make(1, sd);
+        int need = b.requiredCount();
+        k.check(need == b.a && !b.countDone(), "level 1 asks to count every object by touch");
+        // an answer tap before the counting is done is a call to count, never a wrong answer
+        float[] r = b.buttonRect(b.correct);
+        b.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
+        k.check(!b.answered && b.roundsDone == 0 && b.nudge > 0 && b.shake[b.correct] == 0, "answering before counting only calls the child to count");
+        float p0 = b.progress();
+        b.onDown(b.ox[2], b.oy[2]);
+        k.check(b.taps.number[2] == 1 && b.lit[2] > 0 && b.litNum[2] == 1, "the first tapped object is number 1 and lights up");
+        k.check(b.game.voice.get(b.game.voice.size() - 1)[1].equals("UM") && b.progress() > p0 && b.idle == 0, "the voice says the number and the bar moves");
+        b.onDown(b.ox[2], b.oy[2]);
+        k.check(b.taps.counted == 1, "the same object is not counted twice");
+        b.onDown(b.ox[0] + 3, b.oy[0] - 3);
+        k.check(b.taps.number[0] == 2, "the next tapped object is number 2");
+        int o = b.nextToCount();
+        k.check(o >= 0 && b.taps.number[o] == 0, "the hint points at an object not counted yet");
+        countAll(b);
+        k.check(b.countDone() && b.nextToCount() == -1 && b.taps.counted == need, "tapping all of them completes the counting");
+        tap(b, b.correct);
+        k.check(b.answered && b.roundsDone == 1, "now the right answer works");
+        // after the answer the happy objects pop when tapped, nothing else changes
+        int rounds = b.roundsDone;
+        b.onDown(b.ox[0], b.oy[0]);
+        k.check(b.roundsDone == rounds && b.lit[0] > 0, "tapping the jumping objects after the answer is only for fun");
+        run(b, MathBonus.ADVANCE_AT + 0.1f);
+        k.check(!b.answered && b.taps.counted == 0 && !b.countDone(), "a new question starts with nothing counted");
+        // the wait after a right answer is short
+        k.check(MathBonus.ADVANCE_AT <= 2.5f, "the celebration lasts at most 2.5 s");
+        // add: the objects of both groups are counted in one row of numbers
+        MathBonus add = kindOf(3, MathBonus.ADD);
+        k.check(add != null && add.requiredCount() == add.sum, "an addition counts every object of both groups");
+        // missing: only the objects that are there, not the empty places
+        MathBonus miss = kindOf(5, MathBonus.MISSING);
+        k.check(miss != null && miss.requiredCount() == miss.a && !miss.countable(miss.a), "a missing question counts what is there, not the empty places");
+        // take away: the birds must fly first, then the remaining ones are counted
+        MathBonus take = kindOf(4, MathBonus.TAKE);
+        take.onDown(take.ox[0], take.oy[0]);
+        k.check(take.taps.counted == 0, "birds that still sit are not counted before the others fly away");
+        run(take, MathBonus.FLY_AT + 0.2f);
+        int flown = take.no - 1;
+        take.onDown(take.ox[flown], take.oy[flown]);
+        k.check(take.taps.counted == 0 && take.requiredCount() == take.answer, "birds that flew away cannot be counted");
+        countAll(take);
+        k.check(take.countDone() && take.taps.counted == take.answer, "the child counts the birds that stayed");
+        // more: two cards, no counting needed
+        MathBonus more = kindOf(3, MathBonus.MORE);
+        k.check(more != null && more.requiredCount() == 0 && more.countDone(), "the bigger group question needs no counting");
+        more.onDown(more.buttonRect(more.correct)[0] + 5, more.buttonRect(more.correct)[1] + 5);
+        k.check(more.answered, "the card works at once");
+        // the progress never goes back through a whole screen played by touch
+        MathBonus p = make(2, 9);
+        float last = 0;
+        boolean mono = true;
+        for (int r2 = 0; r2 < MathBonus.ROUNDS; r2++) {
+            countAll(p);
+            tap(p, p.correct);
+            for (float t = 0; t < MathBonus.ADVANCE_AT + 0.2f; t += BonusKit.DT) {
+                p.update(BonusKit.DT);
+                mono &= p.progress() >= last - 1e-4f;
+                last = p.progress();
+            }
+        }
+        k.check(mono && p.done(), "playing by touch the progress only goes up and the screen ends");
+        // a playing child: counting taps are at least 6 actions in a 3 object... check the density
+        MathBonus d = make(2, 12);
+        int actions = d.requiredCount() + 1;
+        k.check(actions >= 4, "a round is at least 4 touches (" + actions + ")");
     }
 }

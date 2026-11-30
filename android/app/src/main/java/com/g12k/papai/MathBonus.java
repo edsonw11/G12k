@@ -19,7 +19,8 @@ final class MathBonus extends Bonus {
     static final int MAX_OBJ = 10;
     static final float AREA_Y = 30, AREA_H = 68, NUM_Y = 102, BTN_Y = 127, BTN_H = 46, GAP = 6;
     static final float FLY_AT = 2.2f;
-    static final float ADVANCE_AT = 3.4f;
+    static final float ADVANCE_AT = 2.2f;
+    static final float OBJ_HIT = 12f;   // half size of the touch box of an object (at least 24 x 24 virtual pixels)
 
     static final String[] PT = {"ZERO", "UM", "DOIS", "TRÊS", "QUATRO", "CINCO", "SEIS", "SETE", "OITO", "NOVE", "DEZ"};
     static final String[] EN = {"ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN"};
@@ -46,6 +47,9 @@ final class MathBonus extends Bonus {
     final float[] ox = new float[MAX_OBJ], oy = new float[MAX_OBJ], lit = new float[MAX_OBJ];
     final int[] group = new int[MAX_OBJ], litNum = new int[MAX_OBJ];
     boolean answered, glow;
+    final CountTaps taps = new CountTaps(MAX_OBJ);
+    boolean nudgeSpeak = true;
+    float nudge;                    // seconds left of the "count first" call after an early answer tap
     float celeb, roundTime, flyT = -1;
     private final List<Later> later = new ArrayList<>();
     private final int[] planObj = new int[MAX_OBJ], planNum = new int[MAX_OBJ];
@@ -60,7 +64,7 @@ final class MathBonus extends Bonus {
 
     @Override
     String title() {
-        return level <= 2 ? "VAMOS CONTAR!" : "VAMOS SOMAR!";
+        return level <= 2 ? Lines.get("bonus.math.count_title") : Lines.get("bonus.math.add_title");
     }
 
     /** The biggest number a question or an answer button may show at a level. */
@@ -133,6 +137,8 @@ final class MathBonus extends Bonus {
         }
         buildOptions(max);
         layout();
+        taps.reset(requiredCount());
+        nudge = 0;
         speakQuestion(false);
     }
 
@@ -162,23 +168,23 @@ final class MathBonus extends Bonus {
         float[] at;
         switch (kind) {
             case ADD:
-                parts = new String[]{PT[a] + " MAIS " + PT[b] + ". QUANTOS SÃO?"};
+                parts = new String[]{Lines.get("bonus.math.add", "a", PT[a], "b", PT[b])};
                 at = new float[]{0.4f};
                 break;
             case MORE:
-                parts = new String[]{"QUAL GRUPO TEM MAIS?"};
+                parts = new String[]{Lines.get("bonus.math.more")};
                 at = new float[]{0.4f};
                 break;
             case TAKE:
-                parts = new String[]{"TINHAM " + PT[a] + " PASSARINHOS.", b == 1 ? "UM VOOU." : PT[b] + " VOARAM.", "QUANTOS FICARAM?"};
+                parts = new String[]{Lines.get("bonus.math.take_start", "a", PT[a]), b == 1 ? Lines.get("bonus.math.take_one") : Lines.get("bonus.math.take_many", "b", PT[b]), Lines.get("bonus.math.take_end")};
                 at = new float[]{0.4f, FLY_AT, FLY_AT + 1.4f};
                 break;
             case MISSING:
-                parts = new String[]{PT[a] + " MAIS QUANTOS DÃO " + PT[sum] + "?"};
+                parts = new String[]{Lines.get("bonus.math.missing", "a", PT[a], "sum", PT[sum])};
                 at = new float[]{0.4f};
                 break;
             default:
-                parts = new String[]{"QUANTOS TEM?"};
+                parts = new String[]{Lines.get("bonus.math.count")};
                 at = new float[]{0.4f};
         }
         if (now) {
@@ -285,6 +291,66 @@ final class MathBonus extends Bonus {
         return kind == TAKE && i >= no - away;
     }
 
+    /** How many objects the child must count by touch before answering: what is left in the picture. MORE (two cards) needs none. */
+    int requiredCount() {
+        switch (kind) {
+            case COUNT: return a;
+            case ADD: return sum;
+            case TAKE: return a - away;
+            case MISSING: return a;
+            default: return 0;
+        }
+    }
+
+    /** True when object i is in the picture and may be counted now (not an empty place, not a bird that flew away or still sits waiting). */
+    boolean countable(int i) {
+        if (kind == MORE || i >= no || ghost(i)) return false;
+        if (kind == TAKE) return flyT >= 0 && !flies(i);
+        return true;
+    }
+
+    private boolean[] eligible() {
+        boolean[] e = new boolean[MAX_OBJ];
+        for (int i = 0; i < MAX_OBJ; i++) e[i] = countable(i);
+        return e;
+    }
+
+    /** The object the hint hand points at while counting, or -1. */
+    int nextToCount() {
+        return taps.complete() ? -1 : taps.next(eligible());
+    }
+
+    /** The counting is done (or not needed): the answer buttons work. */
+    boolean countDone() {
+        return taps.complete();
+    }
+
+    private int objectAt(float x, float y) {
+        int best = -1;
+        float bd = Float.MAX_VALUE;
+        for (int i = 0; i < no; i++) {
+            if (!countable(i)) continue;
+            float hx = Math.max(OBJ_HIT, 6 * os + 4), hy = Math.max(OBJ_HIT, 8 * os + 4);
+            if (Math.abs(x - ox[i]) > hx || Math.abs(y - oy[i]) > hy) continue;
+            float d = (x - ox[i]) * (x - ox[i]) + (y - oy[i]) * (y - oy[i]);
+            if (d < bd) {
+                bd = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private void countObject(int i, boolean byChild) {
+        int num = taps.tap(i);
+        if (num == 0) return;
+        lit[i] = 0.7f;
+        litNum[i] = num;
+        sound(taps.complete() ? Game.S_COIN : Game.S_BUTTON);
+        say("pt", PT[Math.min(10, num)]);
+        if (byChild) progressed();
+    }
+
     private static boolean in(float[] r, float x, float y) {
         return x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
     }
@@ -293,14 +359,50 @@ final class MathBonus extends Bonus {
 
     @Override
     void onDown(float x, float y) {
-        if (done() || answered) return;
+        if (done()) return;
+        if (answered) { // the happy objects pop for fun while the voice says the number
+            int o = objectAt(x, y);
+            if (o < 0) o = nearestObject(x, y);
+            if (o >= 0 && lit[o] <= 0) {
+                lit[o] = 0.5f;
+                litNum[o] = taps.number[o] > 0 ? taps.number[o] : o + 1;
+                sound(Game.S_COIN);
+            }
+            return;
+        }
         for (int i = 0; i < n; i++) {
             if (in(buttonRect(i), x, y)) {
+                if (!taps.complete()) { // count first: the objects call for the child's finger
+                    nudge = 1.4f;
+                    sound(Game.S_BUTTON);
+                    if (nudgeSpeak) say("pt", Lines.get("bonus.math.nudge"));
+                    nudgeSpeak = false;
+                    return;
+                }
                 choose(i, false);
                 return;
             }
         }
+        int o = objectAt(x, y);
+        if (o >= 0) {
+            countObject(o, true);
+            return;
+        }
         if (kind != MORE && y < BTN_Y) speakQuestion(true); // tap the picture to hear the question again
+    }
+
+    private int nearestObject(float x, float y) {
+        int best = -1;
+        float bd = 24f * 24f;
+        for (int i = 0; i < no; i++) {
+            if (ghost(i)) continue;
+            float d = (x - ox[i]) * (x - ox[i]) + (y - oy[i]) * (y - oy[i]);
+            if (d < bd) {
+                bd = d;
+                best = i;
+            }
+        }
+        return best;
     }
 
     private void choose(int i, boolean auto) {
@@ -314,8 +416,8 @@ final class MathBonus extends Bonus {
             later.clear();
             sound(Game.S_FRUIT);
             say("pt", PT[answer]);
-            later(1f, "en", EN[answer]);
-            later(2f, "es", ES[answer]);
+            later(0.7f, "en", EN[answer]);
+            later(1.4f, "es", ES[answer]);
             if (!auto) progressed();
         } else if (!auto) {
             shake[i] = 0.5f;
@@ -347,15 +449,20 @@ final class MathBonus extends Bonus {
 
     @Override
     float progress() {
-        int d = roundsDone;
-        // the last round counts only after its celebration, so the voice can finish
-        if (answered && roundsDone == ROUNDS && celeb < ADVANCE_AT) d--;
-        return d / (float) ROUNDS;
+        if (roundsDone >= ROUNDS) return answered && celeb < ADVANCE_AT ? (ROUNDS - 0.5f) / ROUNDS : 1f; // after the celebration, so the voice can finish
+        float part = answered ? 0f : 0.5f * taps.fraction(); // counting the objects is half of a round
+        return (roundsDone + part) / ROUNDS;
     }
 
     @Override
     void help() {
         if (answered || done()) return;
+        if (!taps.complete()) {
+            int o = taps.next(eligible());
+            if (o >= 0) countObject(o, false);
+            else taps.reset(0); // nothing countable left (the birds are still sitting): do not wait for them
+            return;
+        }
         if (!glow) {
             glow = true;
             if (!counting()) startCount();
@@ -367,6 +474,8 @@ final class MathBonus extends Bonus {
     @Override
     void tick(float dt) {
         roundTime += dt;
+        nudge = Math.max(0, nudge - dt);
+        if (nudge <= 0) nudgeSpeak = true;
         if (kind == TAKE && roundTime >= FLY_AT) flyT = roundTime - FLY_AT;
         for (int i = 0; i < shake.length; i++) shake[i] = Math.max(0, shake[i] - dt);
         for (int i = 0; i < lit.length; i++) lit[i] = Math.max(0, lit[i] - dt);

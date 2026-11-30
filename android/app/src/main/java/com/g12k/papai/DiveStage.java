@@ -215,7 +215,7 @@ final class DiveStage extends Stage {
         bumpCool = Math.max(0, bumpCool - dt);
         if (!saidStart && time > 0.4f) {
             saidStart = true;
-            talk(0, "VAMOS MERGULHAR!");
+            talk(0, Lines.get("stage.dive.lets_dive"));
         }
         swim(dt);
         move(dt);
@@ -238,7 +238,7 @@ final class DiveStage extends Stage {
         blink = Math.max(0, blink - dt);
         inkTime = Math.max(0, inkTime - dt);
         if (x >= GOAL) {
-            talk(0, "QUE MERGULHO LEGAL!");
+            talk(0, Lines.get("stage.dive.what_a_cool_dive"));
             finish();
         }
     }
@@ -362,7 +362,7 @@ final class DiveStage extends Stage {
                         sound(Game.S_WHOOSH);
                         if (!saidRide) {
                             saidRide = true;
-                            talk(1, "UAU, UMA TARTARUGA!");
+                            talk(1, Lines.get("stage.dive.wow_a_turtle"));
                         }
                     }
                 }

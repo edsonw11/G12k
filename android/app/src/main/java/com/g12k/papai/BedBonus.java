@@ -9,13 +9,13 @@ package com.g12k.papai;
 final class BedBonus extends Bonus {
     static final int GRAB_NONE = 0, GRAB_BLANKET = 1, GRAB_PILLOW = 2, GRAB_TEDDY = 3;
     // the wake up animation, in seconds
-    static final float T_YAWN = 1.3f, T_SIT = 2.6f, T_JUMP = 3.1f, WAKE_TIME = 4.1f;
+    static final float T_YAWN = 0.9f, T_SIT = 1.6f, T_JUMP = 2.0f, WAKE_TIME = 3.0f;
     static final float BED_W = 140, BED_TOP = 112; // BED_TOP: the mattress surface, where the blanket and the pillow lie
     static final float BLANKET_Y = 106;            // the top of a neat blanket
     static final float HIT = 15;                   // half size of each touch box: 30 virtual pixels
     static final float SNAP = 26;                  // the pillow and the teddy snap when they are this close to their place
     static final float BLANKET_STEP = 20;          // help() pulls the blanket this far
-    static final float W_BLANKET = 0.4f, W_PILLOW = 0.25f, W_TEDDY = 0.35f;
+    static final float W_BLANKET = 0.3f, W_PILLOW = 0.2f, W_TEDDY = 0.2f, W_TOYS = 0.3f;
     static final float FLOOR_Y = 168;              // where the boy's feet stand
 
     final float cx, gx, bedL, bedR;                // gx: left side of the 240 pixel wide room, centered on the screen
@@ -35,6 +35,10 @@ final class BedBonus extends Bonus {
     float grabX, grabY;                            // where the finger is while it drags something
     private float offX, offY;                      // finger to object offset, so the object does not jump under the finger
     private boolean yawned, jumped, landed;
+    final ToyTidy toys;
+    final TapSpot cat, boy;
+    /** Where the cat sits on the floor (the view draws it there). */
+    float tidySpark, tidyX, tidyY;
 
     BedBonus(Game game, long seed) {
         super(game, seed);
@@ -52,6 +56,9 @@ final class BedBonus extends Bonus {
         pillowFloorY = 154 + rnd.nextFloat() * 8;
         teddyFloorX = gx + 112 + rnd.nextFloat() * 30;
         teddyFloorY = 152 + rnd.nextFloat() * 8;
+        toys = new ToyTidy(rnd, gx, 173);
+        cat = new TapSpot(gx + 224, 164, 20, 1.2f);
+        boy = new TapSpot(bedL + 40, 96, 34, 0.5f);
         pillowX = pillowTargetX();
         pillowY = pillowTargetY();
         teddyX = teddyAsleepX();
@@ -60,7 +67,7 @@ final class BedBonus extends Bonus {
 
     @Override
     String title() {
-        return "ARRUMAR A CAMA";
+        return Lines.get("bonus.bed.title");
     }
 
     /** True once the boy has jumped out of the bed: from now on the child can play. */
@@ -107,7 +114,8 @@ final class BedBonus extends Bonus {
 
     /** Where the hint hand points: the next thing to drag, or null when everything is done (or he is still waking up). */
     float[] nextTarget() {
-        if (!ready()) return null;
+        if (!ready()) return wake < T_JUMP - 0.3f ? new float[]{boy.x, boy.y} : null;
+        if (!toys.allTidy()) return toys.next();
         if (!blanketDone) return new float[]{blanketX + 4, 108};
         if (!pillowSnapped) return new float[]{pillowX, pillowY};
         if (!teddySnapped) return new float[]{teddyX, teddyY};
@@ -116,9 +124,13 @@ final class BedBonus extends Bonus {
 
     @Override
     float progress() {
-        if (blanketDone && pillowSnapped && teddySnapped) return 1f;
-        float p = W_BLANKET * stretch() + (pillowSnapped ? W_PILLOW : 0) + (teddySnapped ? W_TEDDY : 0);
+        if (bedMade() && toys.allTidy()) return 1f;
+        float p = W_BLANKET * stretch() + (pillowSnapped ? W_PILLOW : 0) + (teddySnapped ? W_TEDDY : 0) + W_TOYS * toys.fraction();
         return Math.min(0.99f, p); // 1 only when everything is done, so float rounding cannot finish it early
+    }
+
+    boolean bedMade() {
+        return blanketDone && pillowSnapped && teddySnapped;
     }
 
     /** True when a point is over the bed, from the headboard to the foot. */
@@ -134,9 +146,25 @@ final class BedBonus extends Bonus {
     @Override
     void onDown(float x, float y) {
         grab = GRAB_NONE;
-        if (!ready()) return;
+        if (!ready()) {
+            // a tap on the sleeping boy makes him jump out of bed right now
+            if (wake < T_JUMP - 0.3f && boy.tap(x, y)) {
+                wake = T_JUMP - 0.3f;
+                sound(Game.S_BOING);
+            }
+            return;
+        }
         grabX = x;
         grabY = y;
+        int toy = toys.tap(x, y);
+        if (toy >= 0) {
+            sound(Game.S_FRUIT);
+            tidySpark = 0.6f;
+            tidyX = x;
+            tidyY = y;
+            progressed();
+            return;
+        }
         if (!pillowSnapped && Math.abs(x - pillowX) <= HIT + 6 && Math.abs(y - pillowY) <= HIT) {
             grab = GRAB_PILLOW;
             offX = pillowX - x;
@@ -149,6 +177,11 @@ final class BedBonus extends Bonus {
             offX = teddyX - x;
             offY = teddyY - y;
             sound(Game.S_BUTTON);
+            return;
+        }
+        if (cat.tap(x, y)) {
+            sound(Game.S_MEOW);
+            progressed();
             return;
         }
         if (!blanketDone && onBlanket(x, y)) {
@@ -205,6 +238,10 @@ final class BedBonus extends Bonus {
     @Override
     void help() {
         if (!autoHelp || !ready()) return;
+        if (!toys.allTidy()) {
+            toys.help();
+            return;
+        }
         if (!blanketDone) {
             stretchTo(Math.max(targetEdge, blanketX - BLANKET_STEP));
             return;
@@ -222,6 +259,10 @@ final class BedBonus extends Bonus {
         pillowSpark = Math.max(0, pillowSpark - dt);
         teddyShake = Math.max(0, teddyShake - dt);
         teddySpark = Math.max(0, teddySpark - dt);
+        tidySpark = Math.max(0, tidySpark - dt);
+        toys.tick(dt);
+        cat.tick(dt);
+        boy.tick(dt);
         if (!ready()) {
             progressed(); // the hint and the help wait until he is out of the bed
             wake += dt;
@@ -243,7 +284,7 @@ final class BedBonus extends Bonus {
         if (!jumped && wake >= T_JUMP) {
             jumped = true;
             sound(Game.S_JUMP);
-            say("pt", "BOM DIA!");
+            say("pt", Lines.get("bonus.bed.good_morning"));
         }
         if (!landed && wake >= T_JUMP + 0.8f) {
             landed = true;

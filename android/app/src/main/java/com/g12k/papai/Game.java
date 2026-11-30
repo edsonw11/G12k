@@ -52,16 +52,18 @@ final class Game {
     static final int C_PAPAI = 0, C_MAMAE = 1, C_VOVO_A = 2, C_VOVO_B = 3, C_VOVO = 4, C_TIA = 5, C_PEDRO = 6, C_BIA = 7, C_TRIO = 8, COMPANIONS = 9;
     /** Different people on the picker (the trio card reuses Pedro and Beatriz). */
     static final int PEOPLE = 8;
-    // what the companion says (Companion.lines): on a spring, a stomp, a boost, a bump
+    // what the companion says (Companion.line): on a spring, a stomp, a boost, a bump
     static final int E_SPRING = 0, E_STOMP = 1, E_BOOST = 2, E_BUMP = 3;
     static final float INTRO_TIME = 1.0f;
     static final float AUTO_PRESS_TIME = 5f;
     static final float GREEN_DELAY = 1.5f;
     static final float END_PANEL_AT = 3.4f;
 
-    enum Mode { TITLE, PICK, PLAY, END, DEV }
+    /** TITLE, PICK (who takes me), MAP (the nodes of the phase), PLAY (one node), END (the phase is complete), DEV (validation menu). */
+    enum Mode { TITLE, PICK, MAP, PLAY, END, DEV }
 
-    enum Phase { BONUS, STAGE, RUN, BOARD, DRIVE, ENDING }
+    /** CLEAR: the level clear card at the end of a run or an adventure, before the passage back to the map. */
+    enum Phase { BONUS, STAGE, RUN, BOARD, DRIVE, ENDING, CLEAR }
 
     enum Cross { BEFORE, WAIT, PRESSED, GREEN, DONE }
 
@@ -102,7 +104,6 @@ final class Game {
     /** A new seed every trip: the car roads curve and climb differently each time. */
     long tripSeed = 11;
     boolean varyTracks = true; // tests turn it off to get the same roads
-    boolean bossDone;
     /** The -dev build: a MENU chip on the title opens the validation menu. */
     boolean dev;
     final DevMenu devMenu = new DevMenu();
@@ -110,6 +111,42 @@ final class Game {
     boolean devReturn;
     /** The validation menu started the skate ride on the street: it goes back to the menu when the ride is over. */
     boolean devSkate;
+    /** The map of the phase being played (its nodes, the flags, the marker): see MapState. */
+    MapState map;
+    /** The flags of every phase (index 1..Chapter.COUNT, bit i = node i of Chapter.nodes), saved on the phone. */
+    final int[] flags = new int[Chapter.COUNT + 1];
+    /** The node being played, -1 when none (title, picker, map, validation menu). */
+    int nodeAt = -1;
+    /** The keys won in the runs (word complete) and the secret doors of the map already played (they keep a star). */
+    final SecretKeys secretKeys = new SecretKeys(Chapter.COUNT);
+    final SecretDoors secretDoors = new SecretDoors(Chapter.COUNT);
+    /** The secret pad being played (null: none): it announces its bonus, the node it hangs on stays as it was. */
+    SecretPad secretIn;
+    private SecretPad secretPress;
+    /** Tests: a bonus or a stage the node being played does not announce throws (nothing starts out of nowhere). */
+    boolean strict;
+    /** Goes up when the flags, the phase or the coins change: the app saves then. */
+    volatile int saveVersion;
+    /** The run of this node reached the school stop. */
+    boolean arrived;
+    /** Coins for every node played to the end (a replay too). */
+    static final int NODE_COINS = 3;
+    /** The journey tests: the RUA node played as the old continuous run, from the house to the school. */
+    private boolean wholeRun;
+    /** The passage back to the map has started. */
+    private boolean leaving;
+    /** The letters, trails and checkpoints of a run and the numbers of the clear card (see RunGoals). */
+    final RunGoals goals = new RunGoals(this);
+    /** The level clear card being shown (phase CLEAR), or null. */
+    ClearCard clearCard;
+    /** Every finger on the screen, by pointer id (the helicopter: one thumb steers, the other fires). */
+    final TouchTracker touch = new TouchTracker();
+    /** Where the run of this node started (the house, or the park in RUA 2). */
+    private float runStartX = START_X;
+    private MapLayout layout;
+    /** The pad under the finger when it went down on the map (-1: none), and whether the finger leads the marker. */
+    private int mapPress = -1;
+    private boolean mapFollow;
     /** The passage between two screens (circle closes, caption, circle opens). */
     final Transition transition = new Transition();
     /** The exit option: a house chip while playing and a confirm; the game is frozen only while it shows. */
@@ -171,10 +208,9 @@ final class Game {
     Stage stage;
     private Runnable afterStage;
     static final float STAGE_CELEBRATION = 1.4f;
-    /** Where the boy gets hungry (the bottle stage) and where he becomes a taxi driver on foot. */
+    /** The park, where the RUA node ends and RUA 2 starts (the first special stage was here before the map); TAXI_X is kept clear of obstacles too. */
     static final float BOTTLE_X = 2620f, TAXI_X = 4700f;
     boolean stagesOn = true; // the journey tests turn them off
-    boolean bottleDone, taxiDone;
 
     Game() {
         reset();
@@ -199,7 +235,6 @@ final class Game {
         shake = 0;
         squash = 0;
         flash = 0;
-        coins = 0;
         fruits = 0;
         stolen = 0;
         stomps = 0;
@@ -241,9 +276,9 @@ final class Game {
         pending.clear();
         bonuses.clear();
         powers.clear();
-        bottleDone = false;
-        taxiDone = false;
-        bossDone = false;
+        arrived = false;
+        leaving = false;
+        runStartX = START_X;
         chapterSign = 0;
         signShown = false;
         chapter = Chapter.of(chapterNo);
@@ -284,7 +319,7 @@ final class Game {
     /** Validation menu: one car drive (Drive.TRUCK, FUSCA or JEEP) with its weather and tunnels, then back to the menu. */
     void devPlayDrive(int kind) {
         startFromMenu();
-        transition.start(kind == Drive.JEEP ? "VAMOS DE JIPE!" : "VAMOS DE CARRO!", () -> {
+        transition.start(Lines.get(kind == Drive.JEEP ? "game.banner.ride_jeep" : "game.banner.ride_car"), () -> {
             courseStart = 0.55f;
             courseSpan = 0.45f;
             drive = new Drive(this, kind);
@@ -300,11 +335,32 @@ final class Game {
         devSkate = true;
     }
 
-    /** Validation menu: a whole phase from the start. */
+    /** Validation menu: a whole phase from the start: its map with no flag yet. */
     void devPlayChapter(int n) {
-        chapterNo = n;
-        devReturn = false;
-        start(companion);
+        chapterNo = Math.max(1, Math.min(Chapter.COUNT, n));
+        flags[chapterNo] = 0;
+        map = null;
+        openMap();
+    }
+
+    /** Validation menu (MAPA) and the automated screen checks: the map of phase n with its flags. */
+    void devOpenMap(int n) {
+        chapterNo = Math.max(1, Math.min(Chapter.COUNT, n));
+        bestChapter = Math.max(bestChapter, chapterNo);
+        map = null;
+        openMap();
+    }
+
+    /**
+     * Validation menu and the automated screen checks: the map of phase n with every node before ESCOLA played and the keys
+     * of its runs won, so its secret doors show (not yet played).
+     */
+    void devOpenSecretMap(int n) {
+        int ch = Math.max(1, Math.min(Chapter.COUNT, n));
+        Chapter c = Chapter.of(ch);
+        flags[ch] = (1 << c.indexOf(NodeKind.SCHOOL)) - 1;
+        for (int i = 0; i < c.nodes.size(); i++) if (c.nodes.get(i).isRun()) secretKeys.setWordComplete(ch, i);
+        devOpenMap(ch);
     }
 
     private void startFromMenu() {
@@ -315,11 +371,14 @@ final class Game {
         introTime = INTRO_TIME;
     }
 
-    /** The end button: the next phase, or back to the first after the last one. */
+    /** The end button: the map of the next phase, or after the last one a new game from the first map (every flag goes). */
     void nextChapter() {
         boolean next = hasNextChapter();
+        if (!next) java.util.Arrays.fill(flags, 0);
         chapterNo = next ? chapterNo + 1 : 1;
-        start(companion, next); // between phases: the night and the next morning
+        map = null;
+        saveVersion++;
+        openMap();
     }
 
     boolean hasNextChapter() {
@@ -331,29 +390,350 @@ final class Game {
         bestChapter = Math.max(bestChapter, Math.min(Chapter.COUNT, chapterNo + 1));
     }
 
+    /** The picker chose who takes the boy: the map of the phase (where the child was). */
     void start(int who) {
-        start(who, false);
-    }
-
-    /** The run starts at once; after a phase it opens with the night and the morning at home (BOA NOITE, DORMIR, ACORDAR, a routine). */
-    private void start(int who, boolean afterNight) {
         companion = who;
-        reset();
-        stage = null;
-        mode = Mode.PLAY;
-        if (!afterNight || !bonuses.night(chapterNo, this::go)) go();
+        openMap();
     }
 
-    /** A tap on the title: the boy wakes up (ACORDAR), then the picker. Straight to the picker when the bonuses are off. */
+    /** A tap on the title: the picker (the story of every day starts on the map, at ACORDAR). */
     private void openStory() {
         pickTime = 0;
         reset();
         stage = null;
+        mode = Mode.PICK;
+    }
+
+    // ------------------------------------------------------------------ the map and its nodes
+
+    /** The map of the phase being played; the marker stands on the last node played. */
+    void openMap() {
+        clearCard = null;
+        goals.clear();
+        reset();
+        stage = null;
+        afterStage = null;
+        drive = null;
+        nodeAt = -1;
+        wholeRun = false;
+        devReturn = false;
+        secretIn = null;
+        secretPress = null;
+        if (map == null || map.chapter != chapterNo) {
+            map = new MapState(chapterNo, chapter.nodes, flags[chapterNo], bonuses.rnd.nextLong(), chapter.weather == Weather.NIGHT,
+                    secretKeys, secretDoors);
+        } else {
+            map.syncSecrets(secretKeys, secretDoors);
+        }
+        mode = Mode.MAP;
+    }
+
+    MapLayout mapLayout() {
+        if (layout == null || map == null || !layout.fits(map.size(), viewW, safeL, safeR)) {
+            layout = new MapLayout(map == null ? 1 : map.size(), viewW, safeL, safeR);
+        }
+        return layout;
+    }
+
+    /** The node being played, or null. */
+    Node node() {
+        return map == null || nodeAt < 0 || nodeAt >= map.size() ? null : map.node(nodeAt);
+    }
+
+    /**
+     * Every bonus screen and stage passes here before it starts. In the tests (strict) one that the node being played does
+     * not announce throws: nothing may start by itself in the middle of a node. The validation menu is free.
+     */
+    void guardScreen(boolean isStage, int kind) {
+        if (!strict || devReturn) return;
+        if (secretIn != null && secretIn.announces(isStage, kind)) return; // a secret door opens only its own bonus
+        Node n = node();
+        if (n == null || !n.announces(isStage, kind)) {
+            throw new IllegalStateException((isStage ? "stage " : "bonus ") + kind + " started outside its node ("
+                    + (n == null ? "no node, mode " + mode : n.label) + ")");
+        }
+    }
+
+    /** ENTRAR: plays a node of the map. Everything the child plays starts here. */
+    void enterNode(int i) {
+        if (map == null || !map.unlocked(i) || transition.active()) return;
+        Node n = map.node(i);
+        resetNode(n.kind);
+        nodeAt = i;
+        goals.beginNode();
+        sounds.add(S_BUTTON);
+        switch (n.kind) {
+            case WAKE: bonusNode(bonuses.wake(chapterNo, this::endNode)); break;
+            case MORNING: bonusNode(bonuses.morning(chapterNo, this::endNode)); break;
+            case CLASS: bonusNode(bonuses.lesson(this::endNode)); break;
+            case LUNCH: bonusNode(bonuses.lunch(this::endNode)); break;
+            case NIGHT: bonusNode(bonuses.night(!hasNextChapter(), this::endNode)); break;
+            case ADVENTURE:
+                if (stagesOn) stage(n.stage, "", this::endNode);
+                else endNode();
+                break;
+            case SCHOOL: schoolNode(n); break;
+            default: runNode(n.kind); break;
+        }
+    }
+
+    /** A tap on a secret pad the marker stands next to: one random bonus of the secret pool, then a star and extra coins. */
+    void enterSecret(SecretPad p) {
+        if (map == null || transition.active() || !map.secretReady(p)) return;
+        resetNode(NodeKind.CLASS);
+        nodeAt = p.anchor;
+        secretIn = p;
+        sounds.add(S_BUTTON);
+        bonusNode(bonuses.secret(this::endNode));
+    }
+
+    /** The secret bonus is over (behind the closed passage): the star the first time, the extra coins, a cheer, and the save. */
+    private void secretDone(SecretPad door) {
+        boolean fresh = map.secretDone(door);
+        if (fresh) secretDoors.markOpened(chapterNo, door.anchor);
+        coins += SecretPad.COINS;
+        saveVersion++;
+        sounds.add(fresh ? S_UNLOCK : S_COIN);
+        sounds.add(S_HOORAY);
+    }
+
+    /** The journey tests: the RUA node played as one continuous run from the house to the school (the old journey), the nodes before it flagged. */
+    void playWholeRun() {
+        int run = Chapter.of(chapterNo).indexOf(NodeKind.RUN);
+        flags[chapterNo] |= (1 << run) - 1; // the nodes before it count as played
+        map = null;
+        openMap();
+        enterNode(run);
+        wholeRun = true;
+        transition.finishNow();
+    }
+
+    private void bonusNode(boolean started) {
+        if (!started) endNode(); // the bonuses are off (tests): the node is done at once
+    }
+
+    /** A new node starts from a fresh street; the coins, the powers and the fruits of the trip (not in RUA) stay. */
+    private void resetNode(NodeKind kind) {
+        int keepFruits = fruits;
+        float magnet = powers.magnetTime;
+        int shield = powers.shieldHits;
+        boolean byTruck = cameByTruck, byJeep = cameByJeep, byFusca = cameByFusca;
+        reset();
+        stage = null;
+        afterStage = null;
+        powers.magnetTime = magnet;
+        powers.shieldHits = shield;
+        if (kind != NodeKind.RUN) fruits = keepFruits;
+        truckUnlocked = fruits >= FRUITS_FOR_TRUCK;
+        if (kind == NodeKind.SCHOOL) {
+            cameByTruck = byTruck;
+            cameByJeep = byJeep;
+            cameByFusca = byFusca;
+        }
+    }
+
+    /** RUA: from the house to the park. RUA 2: from the park to the school stop (crossing, cars, airport, fine). */
+    private void runNode(NodeKind kind) {
+        boolean second = kind == NodeKind.RUN2;
+        transition.start(Lines.get(second ? "game.banner.to_school_again" : "game.banner.to_school"), () -> {
+            mode = Mode.PLAY;
+            phase = Phase.RUN;
+            if (second) {
+                x = BOTTLE_X;
+                runStartX = BOTTLE_X;
+                signShown = true; // the big phase sign shows in RUA only
+                if (Chapter.CROSSING != Node.NONE) cross = Cross.DONE; // the crossing is the traffic light stage of ESCOLA
+            }
+            float from = goals.beginRun(second);
+            x = from;
+            if (from > (second ? BOTTLE_X : START_X)) signShown = true; // back from a checkpoint flag: no big phase sign again
+            go();
+        });
+    }
+
+    /** ESCOLA: the crossing stage (when there is one), the boss at the gate in the last phase, then the walk to the door. */
+    private void schoolNode(Node n) {
+        Runnable arrive = this::schoolArrival;
+        boolean boss = chapter.boss && stagesOn;
+        Runnable gate = boss ? () -> stage(Stages.BOSS, Lines.get("game.banner.gate_open"), arrive) : arrive;
+        if (n.stage != Node.NONE && stagesOn) stage(n.stage, "", gate);
+        else if (boss) gate.run();
+        else transition.start(Lines.get("game.banner.arrived"), arrive);
+    }
+
+    /** The school door scene: the boy runs to the door, confetti, then the node ends. */
+    private void schoolArrival() {
         mode = Mode.PLAY;
-        if (!bonuses.wakeUp(() -> {
-            mode = Mode.PICK;
-            pickTime = 0;
-        })) mode = Mode.PICK;
+        stage = null;
+        x = STOP_X;
+        truckX = STOP_X - 92;
+        truckV = 0;
+        cross = Cross.DONE;
+        feetY = GROUND;
+        vy = 0;
+        grounded = true;
+        phase = Phase.ENDING;
+        endTime = 0;
+        kidOffset = 0;
+    }
+
+    /** The node is over: a passage back to the map, where its flag goes up. */
+    private void endNode() {
+        if (leaving) return;
+        leaving = true;
+        if (!wholeRun && RunGoals.hasCard(node())) { // a run or an adventure ends with the level clear card
+            transition.start("", this::openClearCard);
+            return;
+        }
+        transition.start("", this::nodeDone);
+    }
+
+    /** Behind the closed passage: the clear card of the node (stars, coins, letters) shows on its own screen. */
+    private void openClearCard() {
+        stage = null;
+        afterStage = null;
+        drive = null;
+        speech.clear();
+        clearCard = new ClearCard(goals.result());
+        phase = Phase.CLEAR;
+        mode = Mode.PLAY;
+        flash = 0.4f;
+        sounds.add(S_UNLOCK);
+    }
+
+    private void updateClear(float dt) {
+        int before = clearCard.starsShown();
+        boolean shown = clearCard.allShown();
+        clearCard.update(dt);
+        if (clearCard.starsShown() > before) sounds.add(S_FRUIT);
+        if (!shown && clearCard.allShown()) {
+            sounds.add(S_HOORAY);
+            fx.confetti(0, viewW, clearCard.result.stars() * 12);
+        }
+        if (clearCard.done()) transition.start("", this::nodeDone);
+    }
+
+    /** Back on the map (behind the closed passage): the flag of the node, its coins, a cheer, and the save. */
+    private void nodeDone() {
+        int i = nodeAt;
+        leaving = false;
+        clearCard = null;
+        goals.clear();
+        goals.nodeFinished(chapterNo, i);
+        nodeAt = -1;
+        wholeRun = false;
+        stage = null;
+        afterStage = null;
+        drive = null;
+        bonuses.current = null;
+        phase = Phase.RUN;
+        mode = Mode.MAP;
+        SecretPad door = secretIn;
+        secretIn = null;
+        if (map == null || i < 0) return;
+        if (door != null) { // a secret door was played: no flag, a star and coins
+            secretDone(door);
+            return;
+        }
+        map.complete(i);
+        flags[chapterNo] = map.flags();
+        if (map.syncSecrets(secretKeys, secretDoors)) sounds.add(S_UNLOCK); // the word of this run opened a secret door
+        coins += NODE_COINS;
+        saveVersion++;
+        sounds.add(S_HOORAY);
+    }
+
+    /** SAIR inside a node: back to the map, no flag. */
+    private void leaveNode() {
+        exit.close();
+        transition.cancel();
+        clearCard = null;
+        goals.clear();
+        int at = nodeAt;
+        stage = null;
+        afterStage = null;
+        drive = null;
+        bonuses.clear();
+        nodeAt = -1;
+        secretIn = null;
+        wholeRun = false;
+        leaving = false;
+        phase = Phase.RUN;
+        mode = Mode.MAP;
+        if (map != null && at >= 0) map.walker.place(at);
+    }
+
+    private void mapDown(float px, float py) {
+        if (map.celebrating() || transition.active()) return;
+        MapLayout l = mapLayout();
+        MapWalker wk = map.walker;
+        int enter = map.enterable();
+        mapPress = -1;
+        mapFollow = false;
+        secretPress = null;
+        if (enter >= 0 && inside(l.enterRect(), px, py)) {
+            enterNode(enter);
+        } else if (inside(l.backRect(), px, py)) {
+            wk.press(0);
+        } else if (inside(l.forwardRect(), px, py)) {
+            wk.press(map.frontier());
+        } else if ((secretPress = secretAt(l, px, py)) != null) { // a secret pad: a tap goes in when the marker is next to it
+            return;
+        } else { // a finger on the map leads the marker along the path while it stays down; a short tap on a pad is a hint
+            mapPress = l.padAt(px, py);
+            mapFollow = true;
+            wk.press(l.nearest(px, py));
+        }
+    }
+
+    /** The visible secret pad under a finger, or null. */
+    private SecretPad secretAt(MapLayout l, float px, float py) {
+        for (SecretPad p : map.secrets) if (p.reveal > 0f && l.secretAt(p.anchor, px, py)) return p;
+        return null;
+    }
+
+    private void mapUp() {
+        if (secretPress != null) {
+            SecretPad p = secretPress;
+            secretPress = null;
+            if (map.secretReady(p)) {
+                enterSecret(p);
+            } else if (!map.celebrating()) {
+                map.secretHint(p); // never walks by itself: the hand shows which arrow to hold
+                sounds.add(S_BUTTON);
+            }
+            return;
+        }
+        MapWalker wk = map.walker;
+        if (!wk.pressed) return;
+        boolean tap = wk.pressTime < MapWalker.HOLD_DELAY;
+        wk.release();
+        mapFollow = false;
+        int pad = mapPress;
+        mapPress = -1;
+        if (!tap || pad < 0) return;
+        if (pad == wk.pad() && map.unlocked(pad)) { // a tap on the pad the marker stands on: in
+            enterNode(pad);
+            return;
+        }
+        map.hint(pad); // never walks by itself: the hand shows what to hold
+        sounds.add(map.unlocked(pad) ? S_BUTTON : S_BOING);
+    }
+
+    private void updateMap(float dt) {
+        float before = map.flagTime;
+        boolean was = map.celebrating();
+        map.update(dt);
+        if (map.flagNode >= 0 && before < 0.6f && map.flagTime >= 0.6f) sounds.add(map.flagFresh ? S_UNLOCK : S_COIN); // the flag is up
+        if (map.flagNode >= 0 && before < 0.9f && map.flagTime >= 0.9f) sounds.add(S_COIN);
+        if (was && !map.celebrating() && map.justCompleted) { // every node has its flag: the big card, the next map opens
+            map.justCompleted = false;
+            chapterWon();
+            mode = Mode.END;
+            endPanelTime = 0;
+            saveVersion++;
+            sounds.add(S_HOORAY);
+        }
     }
 
     /** "VAI!": the run starts (at once in phase 1, after the night and the morning screens in the next ones). */
@@ -370,6 +750,7 @@ final class Game {
 
     /** Plays a special stage on the whole screen; `then` goes on with the journey when it is finished. */
     void startStage(Stage s, Runnable then) {
+        mode = Mode.PLAY;
         drive = null; // the car stays on screen while the passage closes, it goes away only here
         stage = s;
         afterStage = then;
@@ -379,11 +760,12 @@ final class Game {
     }
 
     private void stage(int kind, Runnable then) {
-        stage(kind, "RUMO À ESCOLA!", then);
+        stage(kind, Lines.get("game.banner.to_school_again"), then);
     }
 
     /** A special stage behind a passage with its name; `back` is the caption when it ends. */
     private void stage(int kind, String back, Runnable then) {
+        guardScreen(true, kind);
         Stage s = Stages.create(kind, this, bonuses.rnd.nextLong());
         if (s == null) {
             then.run();
@@ -394,16 +776,6 @@ final class Game {
     }
 
     private String afterCaption = "";
-
-    /** Back on foot after a stage, right where they were. */
-    private void backToRun() {
-        phase = Phase.RUN;
-        feetY = GROUND;
-        vy = 0;
-        grounded = true;
-        safeTime = 1f;
-        go();
-    }
 
     private void updateStage(float dt) {
         stage.update(dt);
@@ -466,12 +838,12 @@ final class Game {
 
     // ------------------------------------------------------------------ talking
 
-    /** "É ISSO AÍ, NÉ FILHO?" "NÉÉÉ, PAPAI!": every time they get a new ride. */
+    /** The companion asks, the boy answers (game.ride.thats_it_right_call and the next): every time they get a new ride. */
     void vehicleTalk() {
         speech.clear();
-        speech.say(0, "É ISSO AÍ, NÉ " + who().call + "?", 1.7f);
-        speech.say(1, "NÉÉÉ, " + who().name + "!", 1.5f);
-        if (trio()) speech.say(2, "VAMOS FAZER BAGUNÇA!", 1.4f);
+        speech.say(0, Lines.get("game.ride.thats_it_right_call", "call", who().call), 1.7f);
+        speech.say(1, Lines.get("game.ride.riiight_name", "name", who().name), 1.5f);
+        if (trio()) speech.say(2, Lines.get("game.ride.lets_make_some_mess"), 1.4f);
         reactCooldown = 3.6f;
     }
 
@@ -480,7 +852,7 @@ final class Game {
         if (reactCooldown > 0 || mode != Mode.PLAY) return;
         reactCooldown = 3f;
         speech.clear();
-        speech.say(0, who().lines[event], 1.3f);
+        speech.say(0, who().line(event), 1.3f);
         if (who().scaredByThrills && event != E_STOMP) fearTime = 1.3f;
         if (who().soreBack && event == E_BUMP) backTime = 1.5f;
     }
@@ -534,9 +906,10 @@ final class Game {
                 && bumpTime <= 0 && !pranks.onTrike() && pranks.target == null && !skate.active();
     }
 
-    /** How far back they may walk: never onto the road after crossing it, never behind the house. */
+    /** How far back they may walk: never onto the road after crossing it, never behind the house (or the park in RUA 2). */
     float backLimit() {
-        return cross == Cross.DONE ? ROAD_END + 4 : START_X - 40;
+        if (cross == Cross.DONE && x >= ROAD_END) return ROAD_END + 4;
+        return runStartX - 40;
     }
 
     /** The 16 BITS / 32 BITS switch on the title screen, top left. */
@@ -577,14 +950,26 @@ final class Game {
         sounds.add(S_BUTTON);
     }
 
-    /** SAIR: back to the title screen from anywhere. */
+    /** SAIR: from a node back to its map (no flag), from the map (or the validation menu runs) to the title. */
+    private void leave() {
+        if (mode == Mode.PLAY && nodeAt >= 0 && map != null) leaveNode();
+        else toTitle();
+    }
+
+    /** Back to the title screen. */
     private void toTitle() {
         exit.close();
-        transition.finishNow();
+        transition.cancel();
+        clearCard = null;
+        goals.clear();
+        bonuses.clear();
         reset();
         stage = null;
         afterStage = null;
+        drive = null;
         devReturn = false;
+        nodeAt = -1;
+        wholeRun = false;
         mode = Mode.TITLE;
     }
 
@@ -592,7 +977,7 @@ final class Game {
         if (exit.freezing()) {
             Exit.Action a = exit.tap(px, py, viewW);
             if (a == Exit.Action.CONTINUE) exit.resume();
-            else if (a == Exit.Action.LEAVE) toTitle();
+            else if (a == Exit.Action.LEAVE) leave();
             if (a != Exit.Action.NONE) sounds.add(S_BUTTON);
             return;
         }
@@ -624,6 +1009,9 @@ final class Game {
                 sounds.add(S_BUTTON); // a tap anywhere: the child does not need to find the button
                 openStory();
                 break;
+            case MAP:
+                if (map != null) mapDown(px, py);
+                break;
             case PICK:
                 if (pickTime < 0.3f) return;
                 for (int i = 0; i < COMPANIONS; i++) {
@@ -634,6 +1022,10 @@ final class Game {
                 }
                 break;
             case PLAY:
+                if (phase == Phase.CLEAR) {
+                    if (clearCard != null) clearCard.tap();
+                    return;
+                }
                 if (phase == Phase.BONUS) {
                     bonuses.onDown(px, py);
                     return;
@@ -685,9 +1077,43 @@ final class Game {
         }
     }
 
+    /** A finger went down: tracked by its pointer id; the screens still get the position as before. */
+    void touchDown(int id, float px, float py) {
+        touch.down(id, px, py);
+        onDown(px, py);
+    }
+
+    /** A finger moved: the screens follow the first finger still down. */
+    void touchMove(int id, float px, float py) {
+        if (touch.move(id, px, py) && id == touch.primary()) onMove(px, py);
+    }
+
+    /**
+     * A finger went up. While another finger is still down only this finger's release is told to the screens (so a stage
+     * with one finger per job sees it) and the other finger keeps the game held; the last finger up is a normal release.
+     */
+    void touchUp(int id, float px, float py) {
+        if (!touch.up(id)) return;
+        if (!touch.any()) {
+            onUp(px, py);
+            return;
+        }
+        if (exit.freezing()) return;
+        bonuses.onUp(px, py);
+        if (inStage()) stage.onUp(px, py);
+        if (backHeld && touch.countIn(backRect()) == 0) backHeld = false;
+    }
+
+    /** The system took the touch away: no finger is down any more. */
+    void touchCancel() {
+        touch.clear();
+        onUp();
+    }
+
     void onUp() {
         holding = false;
         backHeld = false;
+        if (mode == Mode.MAP && map != null) mapUp();
     }
 
     void onUp(float px, float py) {
@@ -699,6 +1125,7 @@ final class Game {
 
     void onMove(float px, float py) {
         if (exit.freezing()) return;
+        if (mode == Mode.MAP && map != null && mapFollow) map.walker.retarget(mapLayout().nearest(px, py));
         bonuses.onMove(px, py);
         if (inStage()) stage.onMove(px, py);
     }
@@ -732,12 +1159,15 @@ final class Game {
             titleScroll += RUN * dt;
             walkAnim += dt;
             pickTime += dt;
+        } else if (mode == Mode.MAP) {
+            if (map != null) updateMap(dt);
         } else if (mode == Mode.PLAY && devReturn && phase == Phase.RUN && stage == null && (!devSkate || skate.finished())) { // back to the validation menu
             devReturn = false;
             reset();
             mode = Mode.DEV;
         } else if (mode == Mode.PLAY) {
             weather.update(dt);
+            if (nodeAt >= 0) goals.observe();
             chapterSign = Math.max(0, chapterSign - dt);
             landmarkSign = Math.max(0, landmarkSign - dt);
             switch (phase) {
@@ -750,6 +1180,7 @@ final class Game {
                     if (drive != null && drive.finished) nextCourse();
                     break;
                 case ENDING: updateEnding(dt); break;
+                case CLEAR: if (clearCard != null) updateClear(dt); break;
             }
         } else {
             endPanelTime += dt;
@@ -860,17 +1291,11 @@ final class Game {
         spotLandmarks();
         updateThings(dt, prevFeet);
         powers.update(dt);
-        if (skate.active()) return; // the stages wait until the ride is over
-        if (stagesOn && !bottleDone && x >= BOTTLE_X && grounded && bumpTime <= 0) { // the first special stage of this phase
-            bottleDone = true;
-            speech.clear();
-            if (chapter.first == Stages.BOTTLE) speech.say(1, "TÔ COM FOME!", 1.2f);
-            stage(chapter.first, this::backToRun);
-            return;
-        }
-        if (stagesOn && !taxiDone && x >= TAXI_X && grounded && bumpTime <= 0) { // the second one, in the last neighborhood
-            taxiDone = true;
-            stage(chapter.second, this::backToRun);
+        goals.update(dt);
+        if (skate.active()) return; // the node waits until the ride is over
+        Node n = node();
+        if (n != null && n.kind == NodeKind.RUN && !wholeRun && x >= BOTTLE_X && grounded && bumpTime <= 0) { // RUA ends at the park
+            endNode();
             return;
         }
 
@@ -887,7 +1312,7 @@ final class Game {
             vehicleTalk();
         } else if (x >= STOP_X) {
             x = STOP_X;
-            startEnding(false);
+            arriveAtSchool(false);
         }
     }
 
@@ -1205,6 +1630,7 @@ final class Game {
             safeTime = SAFE_TIME;
             return;
         }
+        goals.tally.hit();
         bumpKind = kind;
         bumpTime = BUMP_TIME;
         safeTime = BUMP_TIME + SAFE_TIME;
@@ -1221,6 +1647,7 @@ final class Game {
     }
 
     private void steal(Thing t) {
+        goals.tally.hit();
         int lose = Math.min(5, coins);
         coins -= lose;
         stolen = lose;
@@ -1314,7 +1741,7 @@ final class Game {
         boolean wasFusca = drive.kind == Drive.FUSCA;
         policeStops++;
         if (stagesOn) { // the fine as a scene: everybody gets out, the tow truck takes the car away
-            stage(wasFusca ? Stages.FINE_FUSCA : Stages.FINE, "VAMOS A PÉ!", () -> onFoot(wasFusca));
+            stage(wasFusca ? Stages.FINE_FUSCA : Stages.FINE, Lines.get("game.banner.on_foot"), () -> onFoot(wasFusca));
             return;
         }
         drive = null;
@@ -1339,8 +1766,8 @@ final class Game {
         introTime = INTRO_TIME - 0.8f;
         flash = 0.5f;
         speech.clear();
-        speech.say(0, "VAMOS A PÉ, " + who().call + "!", 1.6f);
-        if (!wasFusca) speech.say(1, "PEGA FRUTA!", 1.3f);
+        speech.say(0, Lines.get("game.ride.lets_walk_call", "call", who().call), 1.6f);
+        if (!wasFusca) speech.say(1, Lines.get("game.ride.grab_some_fruit"), 1.3f);
         reactCooldown = 3.2f;
     }
 
@@ -1358,26 +1785,26 @@ final class Game {
         feetY = GROUND;
         vy = 0;
         grounded = true;
-        boolean fusca = drive.kind == Drive.FUSCA;
-        startEnding(true);
         cameByJeep = byJeep;
-        cameByFusca = fusca;
+        cameByFusca = drive.kind == Drive.FUSCA;
         flash = 0.5f;
+        arriveAtSchool(true);
     }
 
-    private void startEnding(boolean byTruck) {
-        if (chapter.boss && stagesOn && !bossDone) { // the last phase: the villain blocks the school gate
-            bossDone = true;
-            speech.clear();
-            speech.say(0, "OLHA QUEM ESTÁ NO PORTÃO!", 1.4f);
-            stage(Stages.BOSS, "PORTÃO ABERTO!", () -> startEnding(byTruck));
+    /**
+     * The run reached the school stop: the node ends there (the arrival itself is the ESCOLA node). Outside a node (the
+     * validation menu drives) the door scene plays and it goes back to the menu.
+     */
+    private void arriveAtSchool(boolean byTruck) {
+        arrived = true;
+        cameByTruck = byTruck;
+        if (nodeAt >= 0) {
+            endNode();
             return;
         }
-        if (bonuses.school(() -> startEnding(byTruck))) return; // learning and lunch at the school, after the boss in the last phase
         phase = Phase.ENDING;
         endTime = 0;
         kidOffset = 0;
-        cameByTruck = byTruck;
     }
 
     private void updateEnding(float dt) {
@@ -1394,11 +1821,9 @@ final class Game {
             fx.particle(P_HEART, kidX() + 4, GROUND - 34, 0, -16, 1.6f, 0);
             fx.particle(P_HEART, x + 4, GROUND - 46, 0, -16, 1.6f, 0);
         }
-        if (endTime >= END_PANEL_AT && !hasNextChapter() && bonuses.dinner(() -> phase = Phase.ENDING)) return; // dinner at home with the family
-        if (endTime >= END_PANEL_AT) {
-            chapterWon();
-            mode = Mode.END;
-            endPanelTime = 0;
+        if (before < END_PANEL_AT && endTime >= END_PANEL_AT) {
+            if (nodeAt >= 0) endNode(); // ESCOLA is done: back to the map
+            else phase = Phase.RUN; // the validation menu: back to it
         }
     }
 

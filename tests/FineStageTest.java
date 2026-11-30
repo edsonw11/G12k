@@ -14,6 +14,7 @@ public final class FineStageTest {
         tapsAreFaster(k);
         honks(k);
         learning(k);
+        beatsInTheScene(k);
         k.finish("FineStageTest");
     }
 
@@ -35,6 +36,7 @@ public final class FineStageTest {
         boolean sawOfficerOut = false, sawAllOut = false, sawTicket = false, sawTilt = false, towedAway = false, sirenWhileLights = true;
         float t = 0;
         for (; t < 40 && !s.finished(); t += DT) {
+            if (s.holding()) s.onDown(s.targetX(), s.targetY());
             s.update(DT);
             if (s.step != last) {
                 if (s.step != last + 1) ordered = false;
@@ -71,6 +73,7 @@ public final class FineStageTest {
         float since = 1f;
         for (; t < 40 && !s.finished(); t += DT) {
             since += DT;
+            if (s.holding()) s.onDown(s.targetX(), s.targetY());
             if (tap && since > 0.25f) {
                 s.onDown(200, 20);
                 since = 0;
@@ -94,12 +97,15 @@ public final class FineStageTest {
     static void honks(StageKit k) {
         Game g = game(Game.C_PAPAI, 320);
         FineStage s = new FineStage(g, 1);
-        for (float t = 0; t < 2.6f; t += DT) s.update(DT);
+        for (float t = 0; t < 1.0f; t += DT) s.update(DT);
         g.sounds.clear();
         s.onDown(s.policeL + 20, FineStage.BASE - 10);
         k.check(g.sounds.contains(Game.S_POLICE), "tapping the police car plays the police sound");
-        while (s.step < FineStage.TOW_ARRIVE) s.update(DT);
-        for (float t = 0; t < 1.2f; t += DT) s.update(DT);
+        while (s.step < FineStage.TOW_ARRIVE) {
+            if (s.holding()) s.onDown(s.targetX(), s.targetY());
+            s.update(DT);
+        }
+        for (float t = 0; t < 1.5f; t += DT) s.update(DT);
         for (int i = 0; i < 60; i++) s.update(DT);
         g.sounds.clear();
         s.update(DT);
@@ -109,6 +115,45 @@ public final class FineStageTest {
         k.check(g.coins == 20, "honking costs nothing");
     }
 
+    static void beatsInTheScene(StageKit k) {
+        // the scene waits on a beat: no tap, no step change, until the assist
+        Game g = game(Game.C_PAPAI, 320);
+        FineStage s = new FineStage(g, 2);
+        float t = 0;
+        while (!s.holding() && t < 10) {
+            s.update(DT);
+            t += DT;
+        }
+        k.check(s.holding() && s.step == FineStage.OFFICER_OUT, "the scene stops on the first beat (officer wave)");
+        int step = s.step;
+        for (float w = 0; w < FineBeats.ASSIST_AFTER - 0.5f; w += DT) s.update(DT);
+        k.check(s.step == step && s.holding() && s.beats.hint(), "no tap: it waits and shows the hint");
+        s.onDown(5, 5);
+        k.check(s.holding() && s.beats.count == 0, "a tap far from the target does not count");
+        s.onDown(s.targetX(), s.targetY());
+        s.update(DT);
+        k.check(!s.holding() && s.beats.count == 1 && s.beatFlash < 0.5f, "a tap on the target releases the scene");
+        // idle child: only assists, still finishes, and never loses coins
+        Game g2 = game(Game.C_MAMAE, 320);
+        FineStage idle = new FineStage(g2, 4, true);
+        float ti = StageKit.idle(idle);
+        k.check(ti > 25 && ti < 120, "the idle child still finishes through assists (" + (int) ti + " s)");
+        k.check(idle.beats.assists == FineBeats.total() && g2.coins == 20, "every beat was assisted and the coins stayed");
+        // a playing child needs a tap about every 3 s on average
+        Game g3 = game(Game.C_PAPAI, 320);
+        FineStage play = new FineStage(g3, 4);
+        int taps = 0;
+        float tp = 0;
+        for (; tp < 40 && !play.finished(); tp += DT) {
+            if (play.holding()) {
+                play.onDown(play.targetX(), play.targetY());
+                taps++;
+            }
+            play.update(DT);
+        }
+        k.check(taps >= FineBeats.total() && tp / taps <= 5f, "at least a beat every 5 s (" + taps + " beats in " + (int) tp + " s)");
+    }
+
     static void learning(StageKit k) {
         Game g = game(Game.C_PAPAI, 320);
         FineStage s = new FineStage(g, 1);
@@ -116,7 +161,10 @@ public final class FineStageTest {
         boolean police = false, tow = false;
         for (String[] v : g.voice) if (v[1].equals("POLICE") || v[1].equals("POLICÍA")) police = true;
         k.check(police, "says POLICE and POLICÍA when the officer appears");
-        while (s.step < FineStage.TOW_ARRIVE) s.update(DT);
+        while (s.step < FineStage.TOW_ARRIVE) {
+            if (s.holding()) s.onDown(s.targetX(), s.targetY());
+            s.update(DT);
+        }
         for (String[] v : g.voice) if (v[1].equals("TOW TRUCK") || v[1].equals("GRÚA")) tow = true;
         k.check(tow, "says TOW TRUCK and GRÚA when the tow truck appears");
         k.check(s.title().equals("MULTA!") && s.music() == 0, "title and music");

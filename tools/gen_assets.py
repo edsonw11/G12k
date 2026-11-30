@@ -1038,11 +1038,11 @@ PEDRO_PANTS_LEGS = [
 
 PEDRO_LEGS = [socks(shorts(f, 2)) for f in PEDRO_PANTS_LEGS]  # shorts and white short ankle socks above the sneakers
 
-BIA_TOP = [  # cousin Beatriz as an original heroine: gold tiara with a star, red top, gold belt, small cape, gold bracelets
+BIA_TOP = [  # cousin Beatriz, an explorer ballerina: flower crown, teal top, coral scarf and sash, short purple cape, bare wrists
     "....KCCK....",
-    "..KKCCCCKK..",
+    "..KKHCwHKK..",
     ".KDDKCCKDDK.",
-    ".KDCCCCCCCDK",
+    ".KDHCwCHCwDK",
     ".KDDAAAAADDK",
     ".KDAAAAAKAK.",
     ".KDaAAAAKAK.",
@@ -1050,25 +1050,25 @@ BIA_TOP = [  # cousin Beatriz as an original heroine: gold tiara with a star, re
     ".KDAAAAllAK.",
     ".KDDKAAAAK..",
     ".KDDKKAAK...",
-    ".KQKKTTTTKK.",
-    ".KQQKTTTTTTK",
+    ".KQKKYYYYKK.",
+    ".KQQKTYTTTTK",
     ".KQQKTtTTtTK",
-    ".KQQKTTTTKYK",
+    ".KQQKTTTTKAK",
     ".KQQKYYYYKAK",
     ".KQQKSSwSSK.",
 ]
 BIA_LEGS = [
     ["...KSSSwSK..",
      "...KSSKSSK..",
-     "..KAAK.KAAK.",
-     "..KAAK.KAAK.",
+     "..KJJK.KJJK.",
+     "..KJJK.KJJK.",
      "..KYK...KYK.",
      "..KGGK..KGGK",
      "..KLLK..KLLK"],
     ["...KSSwSSK..",
      "....KSSSK...",
-     "....KAAAK...",
-     "....KAAAK...",
+     "....KJJJK...",
+     "....KJJJK...",
      "....KYYYK...",
      "....KGGGGK..",
      "....KLLLLK.."],
@@ -1100,9 +1100,10 @@ PEOPLE = {
                                                  E=(130, 70, 170), e=(255, 196, 120), q=(220, 60, 70), P=(120, 70, 200))),  # hippie: tinted round glasses, beads, sandals
     "pedro": (PEDRO_TOP, PEDRO_LEGS, None, dict(l=LIPS_M, D=(110, 70, 40), T=(160, 34, 46), t=(120, 22, 34), w=(240, 240, 240),
                                                 J=(60, 104, 188), j=(44, 78, 148), G=(60, 60, 66), L=(30, 30, 34))),  # denim shorts, white socks
-    "bia": (BIA_TOP, BIA_LEGS, None, dict(l=LIPS_W, D=(40, 30, 44), d=(70, 56, 76), Q=(150, 22, 44), C=(255, 214, 64),
-                                          T=(226, 40, 52), t=(170, 24, 40), Y=(250, 204, 40), S=(52, 98, 214), w=(250, 250, 250),
-                                          G=(214, 40, 60), L=(130, 20, 40))),  # the heroine: red top, gold belt, starry blue skirt, red boots
+    "bia": (BIA_TOP, BIA_LEGS, None, dict(l=LIPS_W, D=(58, 36, 24), d=(92, 62, 44), Q=(84, 44, 140), C=(240, 110, 168),
+                                          H=(60, 170, 120), T=(24, 160, 160), t=(16, 120, 120), Y=(240, 120, 100), S=(120, 70, 190),
+                                          J=(74, 44, 134), j=(56, 32, 104), w=(250, 250, 250),
+                                          G=(160, 104, 56), L=(110, 70, 40))),  # explorer ballerina: teal top, lilac flower skirt, purple leggings, tan boots
 }
 
 

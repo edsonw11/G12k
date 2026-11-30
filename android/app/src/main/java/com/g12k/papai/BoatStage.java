@@ -129,7 +129,7 @@ final class BoatStage extends Stage {
         nextWave = 4f + rnd.nextFloat() * 3f;
         hornT = 6f + rnd.nextFloat() * 6f;
         makeLandmarks();
-        talk(0, "OLHA O MAR, " + game.who().call + "!");
+        talk(0, Lines.get("stage.boat.look_at_the_sea_call", "call", game.who().call));
         word("BOAT", boat == SAILBOAT ? "VELERO" : "BARCO");
         word("SEA", "MAR");
     }
@@ -347,7 +347,7 @@ final class BoatStage extends Stage {
         if (dist >= length) {
             if (!ended) {
                 ended = true;
-                talk(0, "CHEGAMOS EM NOVA YORK!");
+                talk(0, Lines.get("stage.boat.we_arrived_in_new_york"));
                 if (boat == FERRY) sound(Game.S_HONK);
             }
             endT += dt;
@@ -554,7 +554,7 @@ final class BoatStage extends Stage {
                     if (!o.jumped) {
                         o.jumped = true;
                         nearMisses++;
-                        if (nearMisses == 1) talk(1, "PULEI!");
+                        if (nearMisses == 1) talk(1, Lines.get("stage.boat.i_jumped"));
                     }
                     continue;
                 }
@@ -579,10 +579,10 @@ final class BoatStage extends Stage {
         sound(Game.S_BUMP);
         if (o.kind == K_WHALE) {
             sound(Game.S_BOING);
-            talk(1, "A BALEIA ESTÁ DORMINDO!");
+            talk(1, Lines.get("stage.boat.the_whale_is_sleeping"));
         } else if (!firstHitTold) {
             firstHitTold = true;
-            talk(0, "CUIDADO COM AS PEDRAS!");
+            talk(0, Lines.get("stage.boat.watch_out_for_the_rocks"));
         }
         splash(o.x, laneY(o.lane));
     }
@@ -605,7 +605,7 @@ final class BoatStage extends Stage {
                 coinsGot += 3;
                 chests++;
                 p.type = 2;
-                talk(0, "UM TESOURO!");
+                talk(0, Lines.get("stage.boat.a_treasure"));
                 break;
             default:
                 addCoins(2);
@@ -637,7 +637,7 @@ final class BoatStage extends Stage {
             statueT = 6.5f;
             say("en", "THE STATUE OF LIBERTY");
             say("es", "LA ESTATUA DE LA LIBERTAD");
-            talk(0, "OLHA A ESTÁTUA DA LIBERDADE!");
+            talk(0, Lines.get("stage.boat.look_at_the_statue_of"));
             if (boat == FERRY) sound(Game.S_HONK);
         }
         for (Obj o : objs) {

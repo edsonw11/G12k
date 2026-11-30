@@ -6,6 +6,7 @@ public final class WakeBonusTest {
         BonusKit k = new BonusKit();
         k.contract("wake", WakeBonus::new);
         stepsGoInOrder(k);
+        joys(k);
         forgivingTouches(k);
         curtainsOpenByDragOrTap(k);
         wordsAreShown(k);
@@ -40,6 +41,40 @@ public final class WakeBonusTest {
         b.onUp(b.windowCx() - 60, 60);
     }
 
+    /** Taps the stopped clock and the sun until the screen has its joys. */
+    static void cheer(WakeBonus b) {
+        for (int i = 0; i < 6 && !b.friends.enough(); i++) {
+            b.onDown(i % 2 == 0 ? b.sunX() : b.clockX(), i % 2 == 0 ? b.sunY() : b.clockY());
+            run(b, 1.1f);
+        }
+    }
+
+    static void joys(BonusKit k) {
+        WakeBonus b = fresh();
+        b.onDown(b.clockX(), b.clockY());
+        k.check(b.friends.joys == 0 && !b.alarmOn, "stopping the alarm is not a joy");
+        b.onDown(b.sunX(), b.sunY());
+        k.check(b.friends.joys == 0, "the sun is not tappable before the curtains open");
+        run(b, 0.9f);
+        b.onDown(b.clockX(), b.clockY());
+        k.check(b.friends.joys == 1 && b.lastJoy == WakeFriends.TAP_CLOCK, "tapping the stopped clock is a joy");
+        k.check(b.progress() > 0.15f, "joys move the progress bar");
+        run(b, 4f);
+        k.check(b.friends.birds.first() != null, "birds fly through the room once the alarm is off");
+        b.friends.birds.items.clear();
+        TapTargets.Target bird = b.friends.birds.add(0, 20, 60, 0, 0, 9, 0, 1, 0);
+        int before = b.friends.joys;
+        b.onDown(bird.x, bird.yNow());
+        k.check(b.friends.joys == before + 1 && b.lastJoy == WakeFriends.TAP_BIRD && b.idle == 0, "tapping a bird is a joy and resets the idle timer");
+        // a bird over the boy does not steal the tap that wakes him
+        WakeBonus c = fresh();
+        c.onDown(c.clockX(), c.clockY());
+        c.friends.birds.add(0, c.bedL + 34, 98, 0, 0, 9, 0, 1, 0);
+        c.onDown(c.bedL + 34, 98);
+        k.check(c.wakeStarted && c.friends.joys == 0, "a bird over the boy does not steal the tap that wakes him");
+        k.check(b.hintTarget() == null || b.stage() != WakeBonus.ST_JUMP || !b.friends.enough(), "no hint after the joys are enough");
+    }
+
     static void stepsGoInOrder(BonusKit k) {
         WakeBonus b = fresh();
         k.check(b.stage() == WakeBonus.ST_ALARM && b.alarmOn && b.progress() == 0, "it starts with the alarm clock ringing");
@@ -70,7 +105,10 @@ public final class WakeBonusTest {
         run(b, WakeBonus.SUN_PAUSE + 0.3f);
         k.check(b.jumping, "then the boy jumps out of bed");
         run(b, WakeBonus.JUMP_TIME + WakeBonus.HOLD + 0.3f);
-        k.check(b.done() && b.finished, "the screen ends after the cheer");
+        k.check(b.cheerOver() && !b.done() && b.progress() < 1f, "the cheer is over but the screen waits for the joys");
+        cheer(b);
+        run(b, 0.2f);
+        k.check(b.done() && b.finished, "the screen ends after the cheer and the joys");
     }
 
     static void forgivingTouches(BonusKit k) {

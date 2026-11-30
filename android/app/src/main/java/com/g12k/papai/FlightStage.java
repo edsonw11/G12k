@@ -3,6 +3,7 @@ package com.g12k.papai;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Random;
 
 /**
  * The flight: a side view over cities, forests, beaches, farms and (sometimes) mountains, scrolling right to left by itself.
@@ -13,9 +14,13 @@ import java.util.List;
  * a glide path guide shows where to be, a gentle touchdown on the runway lands, a high, short or steep one bounces and
  * goes around (after 3 go arounds the tower helps), then the player holds the screen to brake.
  * The helicopter lifts off a roof and flies between tall buildings, cranes and bridges (Flappy style gates). If it hits
- * a gate or falls to the ground it crashes (cartoon smoke, nobody is hurt) and the screen restarts from its beginning
- * after a short get ready. Gates start wide and narrow over the course; after 3 crashes they widen; after 5 the tower
- * helps (soft hits, auto pilot) so a small child always finishes. A plane hit never ends anything: a blink and 2 coins.
+ * a gate or touches the ground it loses one of 3 hearts (LivesRules: a 1.5 s blink, no coins lost). The 3rd heart lost is
+ * a crash (cartoon spin and smoke, nobody is hurt) and the screen restarts from its beginning with 3 hearts after a
+ * short get ready (TENTE DE NOVO). Gates start wide and narrow over the course; after 3 crashes they widen; after 5 the
+ * tower helps (hits are soft, auto pilot) so a small child always finishes. A plane hit never ends anything: a blink and 2 coins.
+ * The helicopter also shoots (FIRE button or a tap on a target; PopShooter, unlimited ammo, 0.4 s cooldown) at floating
+ * targets with a letter or a word (PopTargetRules rounds; a wrong one only wobbles) and at enemy drones that throw slow
+ * foam balls (1 heart). Rare heart pickups heal one. An idle child gets auto fire and calmer targets.
  *
  * Fairness: the world is cut into slots. Every slot has a free corridor (cy +- h). Ground obstacles stay below it, sky
  * obstacles stay above or below it, coins are inside it, and neighbour corridors always overlap, so a free path exists.
@@ -30,7 +35,7 @@ final class FlightStage extends Stage {
     static final int K_BUILDING = 0, K_TREE = 1, K_PALM = 2, K_SILO = 3, K_BARN = 4, K_PEAK = 5;
     static final int K_BIRD = 10, K_GULL = 11, K_BALLOON = 12, K_KITE = 13, K_STORM = 14;
     static final int K_CRANE = 15, K_BRIDGE = 16;
-    static final int K_COIN = 20, K_FRUIT = 21, K_STAR = 22, K_RING = 23;
+    static final int K_COIN = 20, K_FRUIT = 21, K_STAR = 22, K_RING = 23, K_HEART = 24;
     static final int K_COW = 30, K_UMBRELLA = 31, K_BUSH = 32, K_CAR = 33;
 
     static final int GROUND = 0, CLIMB = 1, CRUISE = 2, LANDING = 3, ROLLOUT = 4, CRASH = 5, PREPARE = 6, AROUND = 7;
@@ -51,6 +56,11 @@ final class FlightStage extends Stage {
     static final float GAP_START = 86f, GAP_END = 54f;
     static final int WIDEN_AFTER = 3, SOFT_AFTER = 5;
     static final float CRASH_T = 1.4f, PREPARE_T = 1.8f;
+
+    // helicopter shooting
+    static final float FIRE_W = 40f, FIRE_H = 34f, FIRE_Y = 106f;   // the FIRE button, right side, thumb reach
+    static final float AUTO_FIRE_AFTER = 6f;   // seconds without a shot before the assist fires for the child
+    static final float CALM_AFTER = 5f;        // seconds without a shot before targets float slower and enemies stop
 
     static final float GY = 150f;          // the ground line
     static final float PX = 70f;           // the aircraft screen x
@@ -125,6 +135,16 @@ final class FlightStage extends Stage {
     final List<Slot> slots = new ArrayList<>();
     final List<Pop> pops = new ArrayList<>();
     final List<Puff> puffs = new ArrayList<>();
+    final LivesRules lives = new LivesRules();
+    final PopTargetRules rules;               // the learning rounds (helicopter only)
+    final PopShooter gun = new PopShooter();
+    final List<PopTarget> targets = new ArrayList<>();
+    private final Random trnd = new Random();  // targets, enemies and hearts (apart from the course layout)
+    private final Random fx = new Random(7);
+    String tryMsg = "";
+    float tryMsgT, roundMsgT, promptT, fireFlash, hitFlash;
+    int roundsDone, targetHits;
+    private boolean announced;
 
     float dist, y, vy, f;
     int phase = GROUND;
@@ -152,6 +172,8 @@ final class FlightStage extends Stage {
         super(game, seed);
         this.seed = seed;
         this.helicopter = helicopter;
+        this.rules = helicopter ? new PopTargetRules(seed, game.chapterNo) : null;
+        trnd.setSeed(seed ^ 0x7A12F3L);
         this.speed = helicopter ? 47f : 48f;
         List<Integer> kinds = new ArrayList<>();
         for (int k = 0; k < 4; k++) kinds.add(k);
@@ -218,7 +240,7 @@ final class FlightStage extends Stage {
 
     /** The tower speaks a short word in Portuguese, then English and Spanish. */
     private void tower(String pt, String en, String es) {
-        talk(0, "TORRE: " + pt + "!");
+        talk(0, Lines.get("stage.flight.tower_pt", "pt", pt));
         say("en", en);
         say("es", es);
     }
@@ -254,6 +276,17 @@ final class FlightStage extends Stage {
 
     @Override
     void onDown(float x, float yy) {
+        if (helicopter && (phase == CRUISE || phase == CLIMB)) {
+            if (inFire(x, yy)) {
+                shoot(null);
+                return;
+            }
+            PopTarget t = targetAt(x, yy);
+            if (t != null) {
+                shoot(t);
+                return;
+            }
+        }
         touching = true;
         idleTime = 0;
         holdFlap = 0f;
@@ -268,12 +301,139 @@ final class FlightStage extends Stage {
 
     @Override
     void onUp(float x, float yy) {
+        if (helicopter && inFire(x, yy)) return; // the firing thumb lifted: the steering thumb keeps flapping
         touching = false;
         idleTime = 0;
     }
 
     float worldX() {
         return dist + PX;
+    }
+
+    // ---- shooting (helicopter) ----
+
+    float fireX() {
+        return viewW - FIRE_W - 8f;
+    }
+
+    /** True when a screen point is on the FIRE button (a little bigger than drawn, for a thumb). */
+    boolean inFire(float x, float yy) {
+        return x >= fireX() - 6f && x <= fireX() + FIRE_W + 6f && yy >= FIRE_Y - 6f && yy <= FIRE_Y + FIRE_H + 6f;
+    }
+
+    /** The target under a screen point (ahead of the helicopter), or null. */
+    PopTarget targetAt(float x, float yy) {
+        float wx = x + dist;
+        PopTarget best = null;
+        for (PopTarget t : targets) {
+            if (t.popped || t.x - dist < PX + 20f) continue;
+            if (t.contains(wx, yy, 8f) && (best == null || t.x < best.x)) best = t;
+        }
+        return best;
+    }
+
+    /** Fires at a target, or at the best target ahead (an enemy first, then the answer), or straight ahead. */
+    boolean shoot(PopTarget aim) {
+        if (!helicopter) return false;
+        PopTarget t = aim != null ? aim : PopShooter.pick(targets, worldX(), worldX() + viewW - 6f, rules);
+        PopShooter.Shot s = gun.fire(worldX() + 10f, y + 2f, t);
+        if (s == null) return false;
+        fireFlash = 0.15f;
+        sound(Game.S_WHOOSH);
+        return true;
+    }
+
+    private void announce() {
+        PopTargetRules.Item a = rules.answer();
+        say(a.lang, a.speak);
+        promptT = 0f;
+    }
+
+    /** A target was reached (a shot, or flown through): the rules judge it. A wrong one only wobbles. */
+    private void hitTarget(PopTarget t) {
+        if (t.enemy()) {
+            popTarget(t);
+            addCoins(2);
+            return;
+        }
+        PopTargetRules.Verdict v = rules.judge(t.item);
+        if (v == PopTargetRules.Verdict.WRONG) {
+            t.wobble();
+            tryMsg = "TENTE OUTRA";
+            tryMsgT = 1.2f;
+            sound(Game.S_BOING);
+            return;
+        }
+        targetHits++;
+        popTarget(t);
+        addCoins(2);
+        say(t.item.lang, t.item.speak);
+        if (v == PopTargetRules.Verdict.ROUND_COMPLETE) {
+            roundsDone++;
+            roundMsgT = 2.2f;
+            addCoins(3);
+            talk(0, Lines.get("stage.flight.well_done_call", "call", game.who().call));
+            announce();
+        }
+        retarget();
+    }
+
+    private void popTarget(PopTarget t) {
+        t.popped = true;
+        t.pop = 0f;
+        gun.burst(t.x, t.y, fx, t.enemy() ? 10 : 18);
+        Pop p = new Pop();
+        p.x = t.x;
+        p.y = t.y;
+        p.star = true;
+        pops.add(p);
+        sound(Game.S_UNLOCK);
+    }
+
+    /** After a new prompt: when the answer is nowhere ahead, the nearest hidden target (still off screen) becomes it. */
+    private void retarget() {
+        PopTargetRules.Item a = rules.answer();
+        PopTarget spare = null;
+        for (PopTarget t : targets) {
+            if (t.popped || t.enemy() || t.x < worldX()) continue;
+            if (rules.isAnswer(t.item)) return;
+            if (t.x > worldX() + viewW + 4f && (spare == null || t.x < spare.x)) spare = t;
+        }
+        if (spare != null) spare.item = a;
+    }
+
+    private void shootingTick(float dt) {
+        fireFlash = Math.max(0f, fireFlash - dt);
+        hitFlash = Math.max(0f, hitFlash - dt);
+        tryMsgT = Math.max(0f, tryMsgT - dt);
+        roundMsgT = Math.max(0f, roundMsgT - dt);
+        boolean live = phase == CRUISE || phase == CLIMB || phase == LANDING;
+        float calm = gun.sinceShot > CALM_AFTER ? 0.4f : 1f;
+        for (PopTarget t : targets) t.move(dt, calm);
+        for (int i = targets.size() - 1; i >= 0; i--) {
+            PopTarget t = targets.get(i);
+            if (t.x < dist - 60f || (t.popped && t.pop > 0.5f)) targets.remove(i);
+        }
+        gun.step(dt, targets, (t, shot) -> hitTarget(t));
+        if (phase == CRUISE) {
+            if (!announced) {
+                announced = true;
+                announce();
+            }
+            promptT += dt;
+            if (promptT > 14f && tryMsgT <= 0f) announce();
+            if (gun.sinceShot > AUTO_FIRE_AFTER && gun.ready()) shoot(null);
+            for (PopTarget t : targets) {
+                float sx = t.x - dist;
+                if (t.enemy() && sx < viewW) t.shootCool = Math.max(0f, t.shootCool - dt);
+                if (t.enemy() && !t.popped && !soft() && gun.sinceShot <= CALM_AFTER && t.shootCool <= 0f && sx > PX + 50f && sx < viewW - 10f) {
+                    gun.throwFoam(sx, t.y, PX, y);
+                    t.shootCool = PopShooter.enemyCooldown(lives.restarts());
+                }
+            }
+        }
+        int foam = gun.stepFoam(dt, PX, y, 9f, helicopter ? 6f : 5f);
+        if (foam > 0 && live) heartHit();
     }
 
     /** Gravity in pixels per second squared. */
@@ -320,6 +480,7 @@ final class FlightStage extends Stage {
     }
 
     int zoneAt(float wx) {
+        if (helicopter) return CITY; // the helicopter always flies over a city: its gates are buildings, cranes and bridges
         return zoneKind[zoneIndexAt(wx)];
     }
 
@@ -377,6 +538,10 @@ final class FlightStage extends Stage {
         blink = Math.max(0f, blink - dt);
         invincible = Math.max(0f, invincible - dt);
         wobble = Math.max(0f, wobble - dt);
+        if (helicopter) {
+            lives.tick(dt);
+            shootingTick(dt);
+        }
         labelT = Math.max(0f, labelT - dt);
         landMsgT = Math.max(0f, landMsgT - dt);
         stormCool -= dt;
@@ -430,8 +595,8 @@ final class FlightStage extends Stage {
                 if (phaseT >= (helicopter ? 1.4f : 2.4f)) {
                     setPhase(CLIMB);
                     sound(Game.S_WHOOSH);
-                    talk(0, "SEGURA FIRME, " + game.who().call + "!");
-                    if (game.trio()) talk(2, "UHUUU!");
+                    talk(0, Lines.get("stage.flight.hold_on_tight_call", "call", game.who().call));
+                    if (game.trio()) talk(2, Lines.get("stage.flight.whooo"));
                 }
                 break;
             case PREPARE:
@@ -502,8 +667,10 @@ final class FlightStage extends Stage {
         }
         if (y > YMAX) {
             y = YMAX;
-            if (helicopter && !soft()) {
-                crash();
+            if (helicopter) {
+                if (!soft()) heartHit();
+                if (phase == CRASH) return;
+                vy = -22f;
                 return;
             }
             vy = -22f;
@@ -525,6 +692,7 @@ final class FlightStage extends Stage {
     // ---- helicopter crash and restart ----
 
     private void crash() {
+        if (phase == CRASH) return;
         crashes++;
         crashX = worldX();
         crashY = y;
@@ -534,11 +702,11 @@ final class FlightStage extends Stage {
         setPhase(CRASH);
         sound(Game.S_CRASH);
         if (crashes == WIDEN_AFTER) {
-            talk(0, "VAMOS DE NOVO, A PASSAGEM FICOU MAIS LARGA!");
+            talk(0, Lines.get("stage.flight.lets_try_again_the_gap"));
         } else if (crashes == SOFT_AFTER) {
-            talk(0, "A TORRE VAI AJUDAR, " + game.who().call + "!");
+            talk(0, Lines.get("stage.flight.the_tower_will_help_call", "call", game.who().call));
         } else {
-            talk(0, crashes % 2 == 1 ? "PUF! NINGUÉM SE MACHUCOU!" : "UI! VAMOS DE NOVO!");
+            talk(0, crashes % 2 == 1 ?  Lines.get("stage.flight.poof_nobody_got_hurt")  :  Lines.get("stage.flight.oops_lets_try_again"));
         }
     }
 
@@ -577,6 +745,13 @@ final class FlightStage extends Stage {
         objs.clear();
         slots.clear();
         pops.clear();
+        targets.clear();
+        gun.clear();
+        lives.refill();
+        rules.restart();
+        trnd.setSeed(seed ^ 0x7A12F3L);
+        announced = false;
+        tryMsgT = roundMsgT = hitFlash = 0f;
         nextSlot = START_X + 40f;
         zoneIdx = -1;
         stormCool = 0f;
@@ -604,7 +779,7 @@ final class FlightStage extends Stage {
         if (first) {
             tower("PISTA", "RUNWAY", "PISTA");
         } else {
-            talk(0, "TORRE: DE NOVO, VOCÊ CONSEGUE!");
+            talk(0, Lines.get("stage.flight.tower_again_you_can_do"));
         }
     }
 
@@ -659,7 +834,7 @@ final class FlightStage extends Stage {
                 addCoins(gain);
                 landMsg = goodLanding ? "POUSO PERFEITO!" : "POUSOU!";
                 landMsgT = 2f;
-                talk(0, "TORRE: FREIA! SEGURA A TELA!");
+                talk(0, Lines.get("stage.flight.tower_brake_hold_the_screen"));
             }
         } else if (wx >= runwayX + RUNWAY_LEN - 60f || (wx >= runwayX + 70f && y < pathY(wx) - 34f)) {
             goAroundNow("ALTO", "ARREMETE!");
@@ -682,7 +857,7 @@ final class FlightStage extends Stage {
         setPhase(AROUND);
         vy = -30f;
         sound(Game.S_WHOOSH);
-        talk(0, "TORRE: " + line);
+        talk(0, Lines.get("stage.flight.tower_line", "line", line));
     }
 
     private void goAround(float dt) {
@@ -737,11 +912,12 @@ final class FlightStage extends Stage {
 
     private void touchdown() {
         landed = true;
-        talk(1, "POUSAMOS!");
-        if (game.trio()) talk(2, "OBA!");
+        talk(1, Lines.get("stage.flight.we_landed"));
+        if (game.trio()) talk(2, Lines.get("stage.flight.yay"));
     }
 
     private void zones() {
+        if (helicopter) return; // one place (the city): the chapters (day, sunset, night) are only a look
         float wx = worldX();
         int idx = zoneIndexAt(wx);
         if (idx != zoneIdx && wx >= Math.max(zoneStart[idx], 230f) && phase >= CLIMB && phase <= CRUISE) {
@@ -753,7 +929,7 @@ final class FlightStage extends Stage {
             say("es", ES[k]);
             if (k == BEACH && !beachTold) {
                 beachTold = true;
-                talk(1, "OLHA A PRAIA!");
+                talk(1, Lines.get("stage.flight.look_at_the_beach"));
             }
         }
     }
@@ -769,6 +945,7 @@ final class FlightStage extends Stage {
     private void collide() {
         float ax = worldX();
         float ahw = 9f, ahh = helicopter ? 6f : 5f;
+        if (helicopter) collideTargets(ax, ahw, ahh);
         for (Obj o : objs) {
             if (o.taken || o.kind >= K_COW) continue;
             if (o.solid()) {
@@ -790,7 +967,7 @@ final class FlightStage extends Stage {
                     nearMisses++;
                     if (time - lastNear > 7f && blink <= 0f) {
                         lastNear = time;
-                        talk(1, "UFA!");
+                        talk(1, Lines.get("stage.flight.phew"));
                     }
                 }
             } else if (o.kind == K_RING) {
@@ -804,6 +981,21 @@ final class FlightStage extends Stage {
         }
     }
 
+    private void collideTargets(float ax, float ahw, float ahh) {
+        for (PopTarget t : targets) {
+            if (t.popped || t.touchCool > 0f) continue;
+            if (Math.abs(t.x - ax) < ahw + t.hw * 0.8f && Math.abs(t.y - y) < ahh + t.hh * 0.8f) {
+                t.touchCool = 0.9f;
+                if (t.enemy()) {
+                    popTarget(t);
+                    heartHit();
+                } else {
+                    hitTarget(t);
+                }
+            }
+        }
+    }
+
     private void take(Obj o) {
         o.taken = true;
         Pop p = new Pop();
@@ -813,13 +1005,17 @@ final class FlightStage extends Stage {
         if (o.kind == K_RING) {
             addCoins(2);
             p.star = true;
-            if (ringsGot == 1) talk(1, "UHUU, UM ANEL!");
+            if (ringsGot == 1) talk(1, Lines.get("stage.flight.whoo_a_ring"));
         } else if (o.kind == K_COIN) {
             coinsGot++;
             addCoins(1);
         } else if (o.kind == K_FRUIT) {
             addFruit();
             addCoins(1);
+        } else if (o.kind == K_HEART) {
+            p.star = true;
+            if (lives.heal()) sound(Game.S_UNLOCK);
+            else addCoins(2);
         } else {
             invincible = 2f;
             p.star = true;
@@ -827,11 +1023,40 @@ final class FlightStage extends Stage {
         }
     }
 
+    /**
+     * The helicopter is hit (an obstacle, an enemy drone, a foam ball or the ground): one heart goes, a 1.5 s blink, no coins
+     * lost. The last heart is a crash. When the tower helps (after 5 crashes) a hit only blinks. One system for every hit.
+     */
+    private void heartHit() {
+        if (blink > 0f || invincible > 0f || phase == CRASH) return;
+        if (soft()) {
+            hits++;
+            blink = LivesRules.BLINK;
+            wobble = 1.5f;
+            hitFlash = 0.4f;
+            sound(Game.S_BUMP);
+            return;
+        }
+        LivesRules.Result r = lives.hit();
+        if (r == LivesRules.Result.IGNORED) return;
+        hits++;
+        hitFlash = 0.4f;
+        if (r == LivesRules.Result.EMPTY) {
+            crash();
+            return;
+        }
+        blink = lives.blinkLeft();
+        wobble = 1.5f;
+        sound(Game.S_BUMP);
+        vy = Math.min(vy, -14f);
+        puff();
+        if (lives.hearts() == 1) talk(0, Lines.get("stage.flight.careful_call", "call", game.who().call));
+    }
+
     private void hurt() {
         if (blink > 0f || invincible > 0f) return;
-        if (helicopter && !soft()) {
-            hits++;
-            crash();
+        if (helicopter) {
+            heartHit();
             return;
         }
         hits++;
@@ -903,11 +1128,52 @@ final class FlightStage extends Stage {
         objs.add(t);
         for (int i = -1; i <= 1; i++) objs.add(Obj.make(K_COIN, s.gx + i * 24f, s.cy, 4f, 4f));
         if (rnd.nextInt(4) == 0) {
-            Obj fr = Obj.make(K_FRUIT, s.x0 + 130f, clamp(s.cy + (rnd.nextFloat() - 0.5f) * 20f, YMIN + 8f, YMAX - 8f), 6f, 6f);
+            Obj fr = Obj.make(K_FRUIT, fruitX(s), clamp(s.cy + (rnd.nextFloat() - 0.5f) * 20f, YMIN + 8f, YMAX - 8f), 6f, 6f);
             fr.variant = rnd.nextInt(4);
             objs.add(fr);
         }
         decor(s, zoneAt((s.x0 + s.x1) / 2f));
+        spawnTargets(s, d);
+    }
+
+    /** Targets float in the free air after the gate: 3 columns from x0 + 88 to x1 + 20 (the next gate starts at x1 + 42). */
+    private float colX(Slot s, int i) {
+        return s.x0 + 88f + i * (s.x1 + 20f - s.x0 - 88f) / 2f;
+    }
+
+    private float fruitX(Slot s) {
+        return (colX(s, 0) + colX(s, 1)) / 2f;
+    }
+
+    /**
+     * One group per gate: the current answer and two others (or an enemy drone in place of one), and sometimes a heart.
+     * The random draws never depend on the game state, so the layout repeats after a restart.
+     */
+    private void spawnTargets(Slot s, float d) {
+        float rEnemy = trnd.nextFloat(), rHeart = trnd.nextFloat();
+        int enemyCol = trnd.nextInt(3);
+        boolean mirror = trnd.nextBoolean();
+        int kindBase = trnd.nextInt(3);
+        float[] rows = mirror ? new float[]{-16f, 14f, -2f} : new float[]{14f, -16f, 2f};
+        boolean enemy = d > 0.2f && !soft() && rEnemy < Math.max(0f, 0.32f - 0.07f * crashes);
+        List<PopTargetRules.Item> items = rules.choices(enemy ? 2 : 3);
+        int ni = 0;
+        for (int i = 0; i < 3; i++) {
+            float y = clamp(s.cy + rows[i], YMIN + 22f, YMAX - 22f);
+            if (enemy && i == enemyCol) {
+                PopTarget e = new PopTarget(PopTarget.ENEMY, null, colX(s, i), y);
+                e.shootCool = 2.5f;
+                e.ph = i * 1.3f;
+                targets.add(e);
+            } else {
+                PopTarget t = new PopTarget((kindBase + i) % 3, items.get(ni++), colX(s, i), y);
+                t.ph = i * 1.9f + s.x0;
+                targets.add(t);
+            }
+        }
+        if (rHeart < 0.11f && slots.size() > 2) {
+            objs.add(Obj.make(K_HEART, (colX(s, 1) + colX(s, 2)) / 2f, clamp(s.cy, YMIN + 14f, YMAX - 14f), 7f, 7f));
+        }
     }
 
     private void groundObstacles(Slot s, int zone, float d) {

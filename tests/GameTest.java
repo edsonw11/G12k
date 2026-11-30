@@ -58,15 +58,14 @@ public final class GameTest {
     static void titleTapStartsTheGame() {
         Game g = new Game();
         check(g.mode == Game.Mode.TITLE, "starts on the title screen");
-        g.bonuses.on = false; // the wake up screen between the title and the picker has its own tests
         g.onDown(100, 100);
-        check(g.mode == Game.Mode.PICK, "a tap anywhere on the title opens the picker");
+        check(g.mode == Game.Mode.PICK && g.bonuses.history.isEmpty(), "a tap anywhere on the title opens the picker (no bonus before it)");
         float[] r = g.pickRect(3);
         g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
         check(g.mode == Game.Mode.PICK, "the picker ignores taps in the first moment");
         for (int i = 0; i < 30; i++) g.update(DT);
         g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
-        check(g.mode == Game.Mode.PLAY && g.companion == Game.C_VOVO_B, "a tap on a card starts the game with that companion");
+        check(g.mode == Game.Mode.MAP && g.companion == Game.C_VOVO_B && g.map != null, "a tap on a card opens the map with that companion");
     }
 
     static void muteDoesNotStartTheGame() {
@@ -313,7 +312,7 @@ public final class GameTest {
         check(d.finished && d.result == Drive.R_SCHOOL, "jeep: reaches the school (" + (int) t + " s)");
         check(d.hits <= 1, "jeep: the bot dodges the rocks (hits=" + d.hits + ")");
         g.update(DT);
-        check(g.phase == Game.Phase.ENDING && g.cameByJeep, "jeep: the ending shows the jeep at school");
+        check(g.arrived && g.cameByJeep && g.cameByTruck, "jeep: they arrive at the school stop by jeep (the ESCOLA node shows it)");
         Game idle = started();
         Drive di = new Drive(idle, Drive.JEEP);
         driveCourse(idle, di, false);
@@ -654,7 +653,7 @@ public final class GameTest {
             if (g.pranks.shirtTime > 0) shirts = true;
             if (g.pranks.neighborTime > 0) neighbor = true;
         }
-        check(g.mode == Game.Mode.END, "Pedro: the cousins reach the school (" + frames / 60 + " s)");
+        check(g.arrived, "Pedro: the cousins reach the school (" + frames / 60 + " s)");
         check(g.pranks.count >= 2 && g.pranks.count <= 12,
                 "Pedro: a few staged pranks and the pigeons (pranks=" + g.pranks.count + " car=" + g.cameByTruck + ")");
         check(neighbor, "Pedro: a prank scene appears (PranksTest has the details)");
@@ -684,7 +683,7 @@ public final class GameTest {
                 if (k == 1 && l != null && l.who == 2) biaTalks = true;
                 if (k == 1 && g.bumpTime > 0 && g.bumpKind == Game.PUDDLE && before != Game.PUDDLE) puddleBumps++;
             }
-            check(g.mode == Game.Mode.END, (k == 0 ? "Pedro" : "the trio") + ": an idle child still reaches the school");
+            check(g.arrived, (k == 0 ? "Pedro" : "the trio") + ": an idle child still reaches the school");
             mess[k] = g.pranks.count;
         }
         check(mess[1] >= 1 && mess[0] >= 1, "idle children still see staged pranks, skipped or not (" + mess[1] + " vs " + mess[0] + ")");
@@ -797,16 +796,23 @@ public final class GameTest {
     static void replayButtonRestarts() {
         Game g = started();
         run(g, true);
-        check(g.mode == Game.Mode.END, "the end screen shows after the school");
+        int run = g.chapter.indexOf(NodeKind.RUN);
+        check(g.mode == Game.Mode.MAP && g.map.flagged(run) && g.map.flagNode == run, "after the school the map shows, the flag goes up on the run");
+        int coins = g.coins;
+        check(MapBot.enter(g, run) && g.mode == Game.Mode.MAP, "a finished run can be played again from the map");
+        for (int i = 0; i < 60 && g.mode != Game.Mode.PLAY; i++) g.update(DT);
+        check(g.mode == Game.Mode.PLAY && g.phase == Game.Phase.RUN && g.fruits == 0 && g.x == Game.START_X && !g.truckUnlocked
+                && g.coins == coins, "the replay starts from the house, the coins stay");
+        g.mode = Game.Mode.END;
         float[] b = g.buttonRect();
-        g.onDown(b[0] + 5, b[1] + 5);
-        check(g.mode == Game.Mode.END, "the replay button ignores taps in the first second (celebration)");
-        for (int i = 0; i < 70; i++) g.update(DT);
-        g.onDown(10, 10);
-        check(g.mode == Game.Mode.END, "a tap outside the replay button does nothing");
+        g.endPanelTime = 0;
         g.onDown(b[0] + b[2] / 2, b[1] + b[3] / 2);
-        check(g.mode == Game.Mode.PLAY && g.phase == Game.Phase.RUN && g.coins == 0 && g.fruits == 0
-                && g.x == Game.START_X && !g.truckUnlocked, "JOGAR NOVAMENTE restarts from the house");
+        check(g.mode == Game.Mode.END, "the phase complete button ignores taps in the first second (celebration)");
+        g.endPanelTime = 2;
+        g.onDown(10, 10);
+        check(g.mode == Game.Mode.END, "a tap outside the button does nothing");
+        g.onDown(b[0] + b[2] / 2, b[1] + b[3] / 2);
+        check(g.mode == Game.Mode.MAP && g.chapterNo == 2 && g.map.chapter == 2 && g.map.next() == 0, "PRÓXIMA FASE opens the next map");
     }
 
     static void layoutFitsEveryScreenWidth() {
@@ -841,15 +847,18 @@ public final class GameTest {
         return started(who, false);
     }
 
+    /** The picker, the map, then the run node played as one continuous run from the house to the school. */
     static Game started(int who, boolean skate) {
         Game g = new Game();
         g.bonuses.on = false; // the journey tests skip the bonus screens (they have their own tests)
+        g.strict = true; // and nothing may start out of nowhere
         g.onDown(100, 100);
         for (int i = 0; i < 30; i++) g.update(DT);
         float[] r = g.pickRect(who);
         g.stagesOn = false; // and the special stages (StageJourneyTest plays them)
         g.varyTracks = false; // the same roads every time
         g.onDown(r[0] + r[2] / 2, r[1] + r[3] / 2);
+        g.playWholeRun();
         if (!skate) g.skate.clear(); // no pickup
         return g;
     }
@@ -884,7 +893,7 @@ public final class GameTest {
             r.minCoins = Math.min(r.minCoins, g.coins);
         }
         if (last != null) r.vehicleHits += last.hits;
-        r.finished = g.mode == Game.Mode.END;
+        r.finished = g.arrived;
         return r;
     }
 

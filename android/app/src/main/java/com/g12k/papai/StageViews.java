@@ -9,7 +9,8 @@ final class StageViews {
             farm = new FarmRideStageView(),
             city = new CityRideStageView(),
             boat = new BoatStageView(), dive = new DiveStageView(),
-            space = new SpaceStageView(), moon = new MoonStageView();
+            space = new SpaceStageView(), moon = new MoonStageView(),
+            traffic = new TrafficLightStageView();
 
     StageView of(Stage s) {
         if (s instanceof FlightStage) return flight;
@@ -25,6 +26,7 @@ final class StageViews {
         if (s instanceof DiveStage) return dive;
         if (s instanceof SpaceStage) return space;
         if (s instanceof MoonStage) return moon;
+        if (s instanceof TrafficLightStage) return traffic;
         return null;
     }
 }

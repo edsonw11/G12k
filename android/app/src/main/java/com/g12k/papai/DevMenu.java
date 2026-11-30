@@ -4,12 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The validation menu of the -dev build: every bonus screen with how often it shows, each phase with its screens in
- * order, and every special stage. Tapping an item plays it and comes back here. No Android classes.
+ * The validation menu of the -dev build: every bonus screen with how often it shows, each phase with its map nodes in
+ * order (JOGAR: its map with no flag, MAPA: its map with the flags), and every special stage. Tapping an item plays it and
+ * comes back here (the maps go on from there like in the game). No Android classes.
  */
 final class DevMenu {
     static final String[] TABS = {"BÔNUS", "FASE 1", "FASE 2", "FASE 3", "FASE 4", "FASE 5", "TELAS"};
-    static final int INFO = 0, BONUS = 1, STAGE = 2, CHAPTER = 3, DRIVE = 4, SKATE = 5;
+    static final int INFO = 0, BONUS = 1, STAGE = 2, CHAPTER = 3, DRIVE = 4, SKATE = 5, MAP = 6, SECRET = 7;
     static final float TOP = 30, ROW = 15;
 
     static final class Item {
@@ -35,7 +36,8 @@ final class DevMenu {
         int rows = (count + 1) / 2;
         int col = i / rows, row = i % rows;
         float w = (viewW - 12) / 2f;
-        return new float[]{4 + col * (w + 4), TOP + row * ROW, w, ROW - 2};
+        float step = Math.min(ROW, (Game.H - TOP - 2f) / rows); // a long page shrinks its rows so the last one stays on the screen
+        return new float[]{4 + col * (w + 4), TOP + row * step, w, step - 2};
     }
 
     List<Item> items(Game g) {
@@ -53,6 +55,8 @@ final class DevMenu {
         } else if (page <= Chapter.COUNT) {
             Chapter c = Chapter.of(page);
             out.add(new Item(CHAPTER, page, "JOGAR A FASE " + page + ": " + c.name));
+            out.add(new Item(MAP, page, "MAPA DA FASE " + page));
+            out.add(new Item(SECRET, page, "MAPA COM PORTA SECRETA"));
             out.add(new Item(INFO, 0, "CLIMA: " + Weather.namePt(c.weather)));
             int n = 1;
             for (String step : c.plan()) out.add(new Item(INFO, 0, (n++) + ". " + step));
@@ -90,6 +94,8 @@ final class DevMenu {
             else if (it.type == STAGE) g.devPlayStage(it.kind);
             else if (it.type == DRIVE) g.devPlayDrive(it.kind);
             else if (it.type == SKATE) g.devPlaySkate();
+            else if (it.type == MAP) g.devOpenMap(it.kind);
+            else if (it.type == SECRET) g.devOpenSecretMap(it.kind);
             else g.devPlayChapter(it.kind);
             return true;
         }

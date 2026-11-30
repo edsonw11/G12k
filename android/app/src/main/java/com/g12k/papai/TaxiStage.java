@@ -380,8 +380,8 @@ final class TaxiStage extends Stage {
     void tick(float dt) {
         if (!started) {
             started = true;
-            talk(1, "SOU O MOTORISTA!");
-            talk(0, "SEGURA FIRME, " + game.who().call + "!");
+            talk(1, Lines.get("stage.taxi.i_am_the_driver"));
+            talk(0, Lines.get("stage.taxi.hold_on_tight_call", "call", game.who().call));
         }
         if (!hold) idle += dt;
         auto = idle >= AUTO_AFTER;
@@ -421,7 +421,7 @@ final class TaxiStage extends Stage {
         float target = targetX();
         if (hasTarget() && !backing && carX > target + zoneR() + 30f) {
             backing = true;
-            talk(1, "OPA, PASSEI!");
+            talk(1, Lines.get("stage.taxi.whoa_i_made_it"));
         }
         if (backing) {
             if (speed > 0) speed = Math.max(0f, speed - 60f * dt);
@@ -518,7 +518,7 @@ final class TaxiStage extends Stage {
         sound(Game.S_DOORBELL);
         bubble = line[rides];
         bubbleT = 3.2f;
-        talk(0, "VAMOS LÁ, " + game.who().call + "!");
+        talk(0, Lines.get("stage.taxi.lets_go_call", "call", game.who().call));
     }
 
     private void dropOff() {
@@ -544,7 +544,7 @@ final class TaxiStage extends Stage {
         riding = false;
         rides++;
         if (rides >= RIDES) {
-            talk(1, "AGORA EU VOLTO A PÉ!");
+            talk(1, Lines.get("stage.taxi.now_i_walk_back"));
             finish();
         }
     }

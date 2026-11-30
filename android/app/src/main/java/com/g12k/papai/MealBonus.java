@@ -40,7 +40,7 @@ final class MealBonus extends Bonus {
         {9, 10, 11, 12}};
     /** The desserts of the second round: every person asks for a different one. */
     static final int[] DESSERTS = {13, 14, 15, 16};
-    static final String[] MEAL_TITLE = {"CAFÉ DA MANHÃ", "ALMOÇO", "JANTAR"};
+    static final String[] MEAL_TITLE_KEY = {"bonus.meal.title_breakfast", "bonus.meal.title_lunch", "bonus.meal.title_dinner"};
     /** The family that joins the table at dinner, in the order they sit down (the companion never sits twice). */
     private static final int[] FAMILY = {Game.C_MAMAE, Game.C_PAPAI, Game.C_VOVO_A, Game.C_TIA};
 
@@ -172,7 +172,7 @@ final class MealBonus extends Bonus {
 
     @Override
     String title() {
-        return MEAL_TITLE[meal];
+        return Lines.get(MEAL_TITLE_KEY[meal]);
     }
 
     /** The food this person asks for in this round. */
@@ -286,7 +286,7 @@ final class MealBonus extends Bonus {
         shake[i] = 0.5f;
         noT[d] = 0.9f;
         sound(Game.S_BOING);
-        say("pt", fed[d] ? "JÁ COMI" : "EU QUERO " + NAME[wantOf(d)]);
+        say("pt", fed[d] ? Lines.get("bonus.meal.full") : Lines.get("bonus.meal.want", "food", NAME[wantOf(d)]));
     }
 
     @Override

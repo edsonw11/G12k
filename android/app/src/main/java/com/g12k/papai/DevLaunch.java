@@ -2,10 +2,11 @@ package com.g12k.papai;
 
 /**
  * Opens one screen straight from a launch extra in the -dev build, so an automated check can visit every screen in 16 and 32 bits
- * without tapping through the menus. Specs: "title", "pick", "bonus:N", "stage:N", "drive:N", "skate". No Android classes.
+ * without tapping through the menus. Specs: "title", "pick", "map" (the phase saved) or "map:N",
+ * "bonus:N", "stage:N", "drive:N", "skate" or "secret:N" (the map of phase N with its secret doors showing). No Android classes.
  */
 final class DevLaunch {
-    static final int NONE = -1, TITLE = 0, PICK = 1, BONUS = 2, STAGE = 3, DRIVE = 4, SKATE = 5;
+    static final int NONE = -1, TITLE = 0, PICK = 1, BONUS = 2, STAGE = 3, DRIVE = 4, SKATE = 5, MAP = 6, SECRET = 7;
 
     private DevLaunch() {
     }
@@ -29,6 +30,8 @@ final class DevLaunch {
             case "stage": return new int[]{STAGE, kind};
             case "drive": return new int[]{DRIVE, kind};
             case "skate": return new int[]{SKATE, 0};
+            case "map": return new int[]{MAP, kind};
+            case "secret": return new int[]{SECRET, kind};
             default: return new int[]{NONE, 0};
         }
     }
@@ -43,6 +46,8 @@ final class DevLaunch {
             case STAGE: g.devPlayStage(s[1]); return true;
             case DRIVE: g.devPlayDrive(s[1]); return true;
             case SKATE: g.devPlaySkate(); return true;
+            case MAP: g.devOpenMap(s[1] > 0 ? s[1] : g.chapterNo); return true;
+            case SECRET: g.devOpenSecretMap(s[1] > 0 ? s[1] : g.chapterNo); return true;
             default: return false;
         }
     }

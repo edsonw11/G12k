@@ -13,3 +13,8 @@ Notes from general knowledge of popular mobile titles (Flappy Bird, Helicopter G
 9. Braking is one clear action (hold the screen), and a good stop earns a reward, so the ending feels like skill.
 10. Rings, coins and birds give a reason to move up and down between the start and the landing, so the player is already warm for the approach.
 11. Naming things at the moment they appear (tower voice: POUSO, PISTA, NUVEM, then English and Spanish) teaches words without a lesson.
+12. Shooting at soft cartoon targets (balloons, cloud monsters, robot drones) is the fun part of a helicopter: a big FIRE button for the right thumb, unlimited ammo and a 0.4 s cooldown mean the child never waits and never runs out.
+13. A tap on a target aims at it and the shot homes in a little, so a 5 year old hits what she points at; a straight line (star missile) and an arc (water balloon) both read clearly.
+14. Learning rides on the fun: the banner asks for a letter or a word (ACERTE A LETRA A, PEGUE A PALAVRA CAT), a wrong target only wobbles (TENTE OUTRA), a right one bursts into confetti and the voice says it.
+15. Three hearts replace the instant crash: a hit costs one heart and a 1.5 s blink, the third heart is the cartoon spin and a friendly restart (TENTE DE NOVO) with the hearts refilling; rare heart pickups heal one.
+16. Idle mercy: after 6 s without a shot the assist fires at the answer, targets float calmer, and enemy drones throw slower after every restart (none once the tower helps), so the stage always finishes.

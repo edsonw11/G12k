@@ -1,6 +1,6 @@
 # Writing a bonus screen
 
-A bonus screen is a short mini game between phases of the journey (never in the middle of a run). The player is a 4 to 5 year old boy who **cannot read**.
+A bonus screen is a short mini game, one node of the chapter map (never in the middle of a run). The player is a 4 to 5 year old boy who **cannot read**.
 Every bonus is 3 new files and nothing else:
 
 | File | What |
@@ -14,17 +14,39 @@ Every bonus is 3 new files and nothing else:
 
 ## Where it shows
 
-`BonusFlow.java` decides when, following the day, never in the middle of a phase:
+Every bonus is a node of the chapter map (see docs/MAP_FLOW.md): the child walks the marker to the node and taps ENTRAR.
+A screen never starts by itself in the middle of anything (`BonusFlow` plays the node, `Game.guardScreen` checks it):
 
-- `Bonuses.WAKE` (ACORDAR): the story opening before the picker, and every morning after DORMIR.
-- `Bonuses.SCHOOL` (letters, English, Spanish, math, numbers, memory, car puzzle): one right after arriving at the school
-  ("NA ESCOLA!"), then `LUNCH`.
-- `Bonuses.ROUTINE` (teeth, shower, hair, dress, bed, pets, breakfast): one at the start of phases 2 to 5 (breakfast in
+- `Bonuses.WAKE` (ACORDAR): the first node of every phase ("NO DIA SEGUINTE..." from phase 2 on).
+- `Bonuses.ROUTINE` (teeth, shower, hair, dress, bed, pets, breakfast): the MANHÃ node of phases 2 to 5 (breakfast in
   phase 2, then the others in turn, never the one of the last morning).
-- `Bonuses.SLEEP` (DORMIR, "BOA NOITE!"): between phases, and the finale after `DINNER` at the end of the last phase.
+- `Bonuses.SCHOOL` (letters, English, Spanish, math, numbers, memory, car puzzle, pop it): the AULA node, after ESCOLA ("NA ESCOLA!").
+- `Bonuses.SECRET` (the pop it screen first, then the learning screens): a secret door of the map (see below), card "PORTA SECRETA!".
+- `Bonuses.LUNCH`: the ALMOÇO node.
+- `Bonuses.SLEEP` (DORMIR, "BOA NOITE!"): the NOITE node; in the last phase `DINNER` comes first.
 
 `WAKE`, `SLEEP`, `LUNCH` and `DINNER` are in no random pool. Add your kind to the pool that fits it; the kinds never shown
 come first, so every kind shows over two full games. The dev menu (BÔNUS page) opens each kind directly.
+
+## ESTOURA A LETRA / ESTOURA A PALAVRA (`Bonuses.POP`)
+
+Balloons, cloud monsters and robots with a letter or a word float up from the bottom (`PopField`, lanes, the answer is always
+on screen, never the same item twice). The banner names one ("ESTOURE A LETRA A", "ESTOURE A PALAVRA APPLE"); a tap fires the
+confetti cannon (`PopShooter`) at the nearest target, which homes in so a small child always hits what he points at. A right
+pop bursts into confetti and the voice says it; a wrong one only wobbles ("TENTE OUTRA") and the prompt stays. 3 right pops make
+a round, 2 rounds make the screen (rules from `PopTargetRules`: letters in phases 1 and 2, English words in 3, Spanish in 4, both
+in 5). Idle child: after 4 s a hint hand and a glowing answer, after 6 s slower targets, and the prompt is repeated aloud; like
+every bonus it waits for the child (the tests turn on `help()`). Files: `PopBonus` (rules), `PopField` (the floating targets),
+`PopBonusView`, `PopBonusTest`, `PopFieldTest`; art from `TargetArt`, no new sprite. Dev: `bonus:18`.
+
+## The secret door
+
+A run node (RUA, RUA 2) whose word was completed (`SecretKeys`) makes a small wooden door with a "?" pop out on the map, in the
+free band between the two rows of pads (`MapLayout.secretX`, `MapArt.secretDoor`). It is optional and never locks the path.
+With the marker standing on its node, a tap on the door plays one random screen of `Bonuses.SECRET` (`BonusFlow.secret`), then
+the door wears a gold star and gives `SecretPad.COINS`; it can be played again (coins, no new star). `Game.guardScreen` lets a
+door open only its own pool (`SecretPad.announces`). Saved with the map flags (`secret_doors_n`, `secret_words_n`).
+Dev: `secret:N` opens the map of phase N with its doors showing; the dev menu phase pages have MAPA COM PORTA SECRETA.
 
 ## Not in the flow (kept for the bonus module)
 
@@ -87,3 +109,17 @@ o2=$(mktemp -d); javac -nowarn -cp ~/Android/Sdk/platforms/android-36/android.ja
 ```
 
 Both must pass. Do not run `scripts/test.sh`, gradle or the emulator.
+
+## Lines and translations
+
+What the people of the game say (speech bubbles, the companion reactions, the card sentences between screens, bonus titles) lives in `android/app/src/main/assets/lines/lines_pt.properties`, `lines_en.properties` and `lines_es.properties` (UTF-8, `key=TEXT`). Portuguese is the game language and the fallback; a key missing in en or es shows the Portuguese text, a key missing everywhere shows the key (never a crash).
+
+To add a line:
+
+1. Pick a key by theme: `companion.dad.spring`, `bonus.meal.title_lunch`, `flow.night.title`, `stage.boat.look_at_the_sea_call`. Allowed first words are in `LinesFilesTest.KEY` (`companion`, `bonus`, `flow`, `game`, `prank`, `run`, `skate`, `stage`).
+2. Add the same key to all three files with the text. Upper case, only characters of the pixel font (see `FontOrder`, plus the accented capitals; no `%`, `(`, `)`, `/`, `=`). Placeholders are written `{call}` and must be the same in the three files.
+3. Use it in Java with the key written as a plain literal (the test scans for it): `Lines.get("flow.night.title")`, or with values `Lines.get("stage.taxi.lets_go_call", "call", game.who().call)` (pairs of placeholder name and value). In a stage, `talk(0, Lines.get("..."))`.
+4. Never build a key by joining strings: `LinesFilesTest` checks that every key used in Java exists in the files and that every key of the files is used.
+5. Do not leave the sentence in Java: the same test fails when a literal equal to a moved line comes back.
+
+Pure code reads lines through `Lines` (default: the project files, so plain JVM tests work); `MainActivity` installs the catalog that reads the app assets (`AssetLineSource`, the only Android class of this feature). `CharacterTalk` speaks the text already stored in `Speech.Line`, so a line is translated once, where it is said. The teaching words (`Words`, the three-language word arrays) and the dev menu labels stay in Java.

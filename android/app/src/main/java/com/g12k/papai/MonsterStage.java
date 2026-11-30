@@ -148,14 +148,14 @@ final class MonsterStage extends Stage {
         if (p.kind == 0) {
             powerT = 8f;
             say("en", "SUPER SPLASH");
-            talk(0, "SPLASH GIGANTE!");
+            talk(0, Lines.get("stage.monsters.giant_splash"));
         } else {
             suckT = 1.1f;
             suckX = p.x;
             suckY = p.y;
             sound(Game.S_DASH);
             for (Monster m : monsters) if (m.state == 0 && Math.hypot(m.x - p.x, m.y - p.y) < SUCK_R) m.state = 2;
-            talk(1, "SLURP!");
+            talk(1, Lines.get("stage.monsters.slurp"));
         }
         Splash s = new Splash();
         s.x = p.x; s.y = p.y; s.r = 12; s.t = 0;
@@ -242,9 +242,9 @@ final class MonsterStage extends Stage {
         } else {
             unlockedColors = COLORS;
         }
-        if (wave == 0) talk(0, "OLHA, MONSTRINHOS NO PARQUE!");
-        else if (wave == 3) talk(1, "MAIS MONSTROS!");
-        else if (wave == WAVES - 1) talk(0, "A ULTIMA ONDA!");
+        if (wave == 0) talk(0, Lines.get("stage.monsters.look_little_monsters_in_the"));
+        else if (wave == 3) talk(1, Lines.get("stage.monsters.more_monsters"));
+        else if (wave == WAVES - 1) talk(0, Lines.get("stage.monsters.the_last_wave"));
     }
 
     private void spawnOne() {
@@ -281,7 +281,7 @@ final class MonsterStage extends Stage {
         addCoins(1);
         if (wave == WAVES - 1) {
             endTimer = 2.4f;
-            talk(0, "LIMPAMOS O PARQUE!");
+            talk(0, Lines.get("stage.monsters.we_cleaned_the_park"));
         } else {
             pause = 2.4f;
         }

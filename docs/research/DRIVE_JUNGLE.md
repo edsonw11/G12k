@@ -12,3 +12,8 @@
 10. Gentle jungle mechanics: logs to hop, mud that slows, a river ford that splashes, fruit to catch, bananas that are only funny.
 11. Always keep one free lane and one free decision: a child can idle and still arrive, an adult can chase every bonus.
 12. Rewards stack by risk: coins in the safe lane, fruit and boosts in the lanes with hazards.
+13. A safari must slow down for the animal: a name card on a fast road is read but the animal is never seen, so the jeep eases down and crawls first.
+14. Order matters for learning: see the animal for about 1.5 s, then the name card (at least 3 s) and the voice, so the word lands on something the child already looked at.
+15. The card goes to the side of the screen away from the animal, so the picture and the name never fight for the same pixels.
+16. A photo button (camera pulsing, flash, a few coins, an album counter like FOTOS 3 DE 8) turns watching into a collection goal; it is optional, an idle child still moves on after the card.
+17. On the motorbike every character needs a vehicle: the boy rides his own small bike (the one you steer) and the companion a bigger one beside him, both with helmets.

@@ -160,7 +160,9 @@ final class BottleStageView implements StageView {
 
     private void pops(Canvas c, Pix px, BottleStage s) {
         for (BottleStage.Pop p : s.pops) {
-            if (p.kind == 0) {
+            if (p.kind == 3) {
+                px.sprite(c, px.coin, p.x - 4, p.y - 4, 1);
+            } else if (p.kind == 0) {
                 px.text(c, p.text, p.x, p.y, 1, 0xFFFFD23F);
             } else if (p.kind == 1) {
                 px.sparkle(c, p.x, p.y, p.t);
@@ -172,8 +174,12 @@ final class BottleStageView implements StageView {
     }
 
     private void hints(Canvas c, Pix px, BottleStage s, int w) {
-        if (s.phase == BottleStage.PLAY) jumpButton(c, px, s);
-        if (s.atLadder() || (s.phase == BottleStage.PLAY && s.climbing && s.feet > s.ladderBottom(s.floor) - 3)) {
+        if (s.phase == BottleStage.PLAY) {
+            jumpButton(c, px, s);
+            float[] d = s.downButton();
+            BottleStageArt.downButton(c, px, d[0], d[1], d[2], s.time, s.canDrop(), s.canDrop() && s.toyClose());
+        }
+        if (s.atLadder() || (s.phase == BottleStage.PLAY && s.climbing && s.floor < BottleStage.TOP && s.feet > s.ladderBottom(s.floor) - 3)) {
             float[] b = s.upButton();
             BottleArt.upButton(c, px, b[0], b[1], b[2], s.time);
             if (s.showHint()) px.hand(c, b[0] + 2, b[1] + 4 + (float) Math.sin(s.time * 8) * 2);

@@ -108,6 +108,27 @@ final class Drive {
     static final String[] ANIMAL_ES = {"MONO", "TUCÁN", "ELEFANTE", "JAGUAR", "JIRAFA", "CEBRA", "COCODRILO", "LEÓN"};
     static final String[] ANIMAL_PT = {"MACACO", "TUCANO", "ELEFANTE", "ONÇA", "GIRAFA", "ZEBRA", "CROCODILO", "LEÃO"};
     static final float CARD_TIME = 3.4f;     // the name card (Portuguese, English, Spanish) stays this long
+    static final float CARD_MIN = 3f;        // and never less than this (the card is the lesson)
+
+    // the safari: each animal is watched, named, photographed and only then the jeep goes on
+    static final int SF_NONE = 0, SF_WATCH = 1, SF_CARD = 2, SF_WAVE = 3;
+    static final int SAFARI_START = 32;          // segments ahead where the jeep starts to ease down (more when it is fast)
+    static final int SAFARI_HOLD = 6;            // segments between the jeep and the animal when it waits
+    static final int SAFARI_NEAR = 16;           // the animal is "close" from here: the crawl starts and the card may show
+    static final float SAFARI_EASE = 1700f;      // speed while the animal is still far
+    static final float SAFARI_CRAWL = 700f;      // speed once it is close
+    static final float SAFARI_WATCH = 1.5f;      // seconds the animal is on screen before its name shows
+    static final float SAFARI_PATIENCE = 7f;     // the card shows anyway after this many seconds (never stuck)
+    static final float WAVE_TIME = 1.4f;         // the animal waves or makes its sound this long
+    static final int PHOTO_COINS = 3;
+    static final int MIN_ANIMAL_GAP = 70;        // segments between two animal stops: two cards never meet
+    static final float PHOTO_R = 22f, PHOTO_HIT = 34f, PHOTO_Y = 140f; // the camera button (bottom left), tap area a bit bigger
+    static final float VIEW_FACTOR = 0.72f;      // the walkers stop at this share of their start offset: beside the road, in full view
+
+    // the motorbike has two riders: the boy rides his own small bike (the one you steer), dad rides a bigger one beside him
+    static final String[] MOTO_RIDERS = {"BOY", "DAD"};
+    static final int MOTO_CONTROLLED = 0;
+    static final String[] MOTO_SPRITES = {"moto_boy_0", "moto_boy_1", "moto_dad_0", "moto_dad_1"};
 
     /** The sprites (drawable names) that draw an animal: real animals, never a stand in. */
     static String[] animalSprites(int type) {
@@ -127,9 +148,8 @@ final class Drive {
     static boolean yields(int type) {
         return type == A_ELEPHANT || type == A_GIRAFFE || type == A_LION;
     }
-    static final int ANIMAL_TRIGGER = 55;   // segments ahead where an animal wakes up and says its name
+    static final int ANIMAL_TRIGGER = 75;   // segments ahead where an animal wakes up (the safari starts later)
     static final float BANANA_FALL = 0.5f;   // seconds a thrown banana needs to land
-    static final float ELEPHANT_ROAD = 1.8f; // an elephant this close to the middle (road widths) makes the jeep creep
 
     // time of day and weather of a section of the road
     static final int E_MORNING = 0, E_NOON = 1, E_SUNSET = 2, E_NIGHT = 3, E_SNOW = 4, E_RAIN = 5, E_FOG = 6;
@@ -189,8 +209,12 @@ final class Drive {
         Item it;
         int type, seg, state;       // state: 0 sleeping far ahead, 1 awake (crossing), 2 crossed
         float dir, speed, limit;    // crossing direction, road widths per second, where it stops on the far side
-        boolean leader;             // the leader of a family says the name
-        boolean slowed;
+        boolean leader;             // the leader of a family is the one the safari stops for
+        int group;                  // the family: leader and the ones with it
+        float startX, viewX;        // where it came from and where it stands to be seen (road widths from the middle)
+        boolean retreat;            // after the safari it trots back where it came from
+        boolean photographed, done; // the photo was taken (once per animal), the safari of this animal is over
+        float wave;                 // seconds left of waving or making its sound
     }
 
     static final class Traffic {
@@ -222,9 +246,16 @@ final class Drive {
     final List<Integer> motoSegs = new ArrayList<>();
     final List<String> namesSaid = new ArrayList<>(); // English names announced so far (jeep)
     int bridgeStart = -1, bridgeEnd = -1, fordStart = -1, fordEnd = -1, elephantSlowdowns, animalYields;
+    // the safari
+    Critter safari;                // the animal being watched now
+    int safariPhase;               // SF_*
+    float watchTime;               // seconds the animal has been on screen in this safari
+    float safariFocus;             // 0..1: how much the camera favours the animal (the renderer draws it bigger)
+    float flashTime;               // the camera flash
+    int photos, photoTotal, safarisDone, groupCount;
     final List<int[]> mudStretches = new ArrayList<>();
     String[] card;                 // the animal name card: Portuguese, English, Spanish
-    float cardTime;
+    float cardTime, cardShown;      // seconds left of the card, seconds it has been showing
     int bananas, bananasThrown, holes, oils, laneChanges, goalsDone, goal = GOAL_FIRST;
     float slideTime, slideDir, mudSplash;
     private int lastLook = -1;
@@ -991,8 +1022,17 @@ final class Drive {
         c.speed = speed;
         c.limit = Math.abs(offset) + 0.2f;
         c.leader = leader;
+        if (leader) groupCount++;
+        c.group = groupCount;
+        c.startX = offset;
+        c.viewX = speed > 0 ? offset * VIEW_FACTOR : offset;
         critters.add(c);
         return c;
+    }
+
+    private static boolean nearAny(int a, int[] spots, int gap) {
+        for (int sp : spots) if (Math.abs(a - sp) < gap) return true;
+        return false;
     }
 
     private boolean jungleFree(int a) {
@@ -1004,7 +1044,7 @@ final class Drive {
 
     /** Wild animals that cross or rest beside the road, a crocodile under the bridge, the glowing mushrooms of the cave. */
     private void placeJungleLife() {
-        Integer[] order = {A_ELEPHANT, A_TOUCAN, A_JAGUAR, A_ZEBRA, A_MONKEY, A_LION, A_GIRAFFE, A_ELEPHANT, A_TOUCAN};
+        Integer[] order = {A_ELEPHANT, A_TOUCAN, A_JAGUAR, A_ZEBRA, A_LION, A_GIRAFFE}; // each species once: the safari stops for every one
         for (int i = order.length - 1; i > 0; i--) { // the order changes every trip
             int j = rnd.nextInt(i + 1);
             Integer t = order[i];
@@ -1012,11 +1052,14 @@ final class Drive {
             order[j] = t;
         }
         int n = order.length + 1;
+        int[] crocs = {bridgeStart + 6, fordStart + 3};
+        int prev = -MIN_ANIMAL_GAP;
         for (int k = 0; k < n; k++) {
             int type = k == 0 ? A_MONKEY : order[k - 1];
-            int a = (int) ((0.07f + 0.85f * k / n) * stopSeg);
-            while (!jungleFree(a) && a < stopSeg - 50) a += 6;
+            int a = Math.max((int) ((0.07f + 0.85f * k / n) * stopSeg), prev + MIN_ANIMAL_GAP);
+            while ((!jungleFree(a) || nearAny(a, crocs, MIN_ANIMAL_GAP)) && a < stopSeg - 50) a += 4;
             if (a >= stopSeg - 50) continue;
+            prev = a;
             float dir = rnd.nextBoolean() ? 1 : -1;
             float x0 = -dir * 2.1f;
             switch (type) {
@@ -1048,7 +1091,8 @@ final class Drive {
             }
         }
         critter(bridgeStart + 6, A_CROC, rnd.nextBoolean() ? -1.9f : 1.9f, 0, 0, true); // in the river, under the bridge
-        critter(fordStart + 3, A_CROC, rnd.nextBoolean() ? -1.8f : 1.8f, 0, 0, true); // and another one at the ford
+        critter(fordStart + 3, A_CROC, rnd.nextBoolean() ? -1.8f : 1.8f, 0, 0, true).leader = false; // and another one at the ford (scenery: no stop)
+        for (Critter k : critters) if (k.leader) photoTotal++;
         for (Zone z : zones) { // the cave: glowing mushrooms along both walls
             if (!z.tunnel) continue;
             for (int i = z.start + 1; i < z.end; i += 2) {
@@ -1149,6 +1193,7 @@ final class Drive {
         boostTime -= dt;
         bannerTime -= dt;
         cardTime -= dt;
+        flashTime -= dt;
         if (bannerTime <= 0 && !pendingBanners.isEmpty()) {
             banner = pendingBanners.remove(0);
             bannerTime = 1.6f;
@@ -1172,7 +1217,8 @@ final class Drive {
             float brake = dist <= 0 ? 0 : (float) Math.sqrt(2 * 4200 * dist);
             target = Math.min(target, brake);
         }
-        if (kind == JEEP) target = Math.min(target, elephantLimit(pz));
+        float safariLimit = kind == JEEP ? safariLimit(pz) : Float.MAX_VALUE;
+        target = Math.min(target, safariLimit);
         Seg ground = segs.get(segIndex(pz));
         if (kind == JEEP && jumpY <= 0 && (ground.mud || ground.ford)) { // mud and the ford: slower, and the wheels throw it up
             target *= ground.mud ? 0.68f : 0.78f;
@@ -1183,7 +1229,7 @@ final class Drive {
             }
         }
         if (speed < target) speed = Math.min(target, speed + ACCEL * (moto ? 1.7f : 1f) * dt);
-        else speed = Math.max(target, speed - 9000 * dt);
+        else speed = Math.max(target, speed - (safariLimit < Float.MAX_VALUE ? safariDecel(pz) : 9000) * dt);
         z += speed * dt;
         if (stopAt >= 0 && z + PLAYER_Z > stopAt) z = stopAt - PLAYER_Z;
         pz = z + PLAYER_Z;
@@ -1258,42 +1304,137 @@ final class Drive {
         }
     }
 
-    /** The jeep slows down (and waits) for elephants walking across the road: never a bump, always a pause. */
-    private float elephantLimit(float pz) {
-        float limit = Float.MAX_VALUE;
-        for (Critter c : critters) {
-            if (!yields(c.type) || c.state != 1) continue;
-            float dist = c.seg * SEG - pz;
-            if (dist < -SEG || dist > 20 * SEG || Math.abs(c.it.offset) > ELEPHANT_ROAD) continue;
-            if (!c.slowed) {
-                c.slowed = true;
-                for (Critter o : critters) if (o.type == c.type && o.seg == c.seg) o.slowed = true;
-                if (c.type == A_ELEPHANT) elephantSlowdowns++;
-                animalYields++;
-            }
-            float room = dist - 5 * SEG;
-            limit = Math.min(limit, room <= 0 ? 0 : (float) Math.sqrt(2 * 3000 * room));
-        }
-        return limit;
+    // ------------------------------------------------------------------ the safari
+
+    /** The speed the jeep may have for the animal being watched: it eases down, crawls, and waits at the hold spot. */
+    private float safariLimit(float pz) {
+        if (safari == null || safariPhase == SF_WAVE) return Float.MAX_VALUE;
+        float dist = safari.seg * SEG - pz;
+        float room = dist - SAFARI_HOLD * SEG;
+        float cap = dist > SAFARI_NEAR * SEG ? SAFARI_EASE : SAFARI_CRAWL;
+        float brake = room <= 0 ? 0 : (float) Math.sqrt(2 * 2600 * room);
+        return Math.min(cap, brake);
     }
 
-    /** Wakes the animals ahead (they say their names), walks the crossing ones and swings the monkeys. */
+    /** How hard the jeep brakes for the animal: gently, but enough to be at the hold spot even when it was fast (the moto). */
+    private float safariDecel(float pz) {
+        float room = safari.seg * SEG - pz - SAFARI_HOLD * SEG;
+        float need = room <= 1 ? 40000 : speed * speed / (2 * room) * 1.15f;
+        return Math.max(3600, Math.min(40000, need));
+    }
+
+    /** Wakes the animals ahead, walks them to their viewing spot beside the road, and runs the safari of the nearest one. */
     private void updateCritters(float dt, float pz) {
         float pseg = pz / SEG;
         for (Critter c : critters) {
             if (c.state == 0 && pseg >= c.seg - ANIMAL_TRIGGER && pseg < c.seg + 4) {
                 c.state = c.speed > 0 ? 1 : 2;
-                if (c.leader) announce(c.type);
                 if (c.type == A_MONKEY && c.leader) throwBananas(pseg);
             }
+            c.wave -= dt;
             if (c.state != 1) continue;
-            c.it.offset += c.dir * c.speed * dt;
-            float far = c.dir * c.limit * 1.15f;
-            if ((c.dir > 0 && c.it.offset >= far) || (c.dir < 0 && c.it.offset <= far)) { // crossed: it stays at the edge
-                c.it.offset = far;
+            float target = c.retreat ? c.startX * 1.25f : c.viewX;
+            float step = c.speed * (c.retreat ? 1.4f : 1f) * dt, gap = target - c.it.offset;
+            if (Math.abs(gap) <= step) { // it stands there (or is gone back into the bush)
+                c.it.offset = target;
                 c.state = 2;
+            } else {
+                c.it.offset += Math.signum(gap) * step;
             }
         }
+        updateSafari(dt, pz);
+    }
+
+    private void updateSafari(float dt, float pz) {
+        float pseg = pz / SEG;
+        safariFocus += ((safari != null && safariPhase != SF_WAVE ? 1f : 0f) - safariFocus) * Math.min(1f, dt * 4f);
+        if (safari == null) {
+            float start = SAFARI_START + speed * 0.45f / SEG; // a fast jeep (the moto) starts to ease down earlier
+            for (Critter c : critters) {
+                if (!c.leader || c.done || c.state == 0) continue;
+                float dist = c.seg - pseg;
+                if (dist <= SAFARI_HOLD) { // passed by (never happens on a normal drive)
+                    c.done = true;
+                } else if (dist <= start) {
+                    safari = c;
+                    safariPhase = SF_WATCH;
+                    watchTime = 0;
+                    if (c.type == A_ELEPHANT) elephantSlowdowns++;
+                    animalYields++;
+                    break;
+                }
+            }
+            return;
+        }
+        float dist = safari.seg - pseg;
+        if (safariPhase == SF_WATCH) {
+            watchTime += dt;
+            boolean close = dist <= SAFARI_NEAR && speed <= SAFARI_CRAWL * 1.6f;
+            if (watchTime >= SAFARI_WATCH && (close || watchTime >= SAFARI_PATIENCE)) {
+                announce(safari.type);
+                safariPhase = SF_CARD;
+            }
+        } else if (safariPhase == SF_CARD) {
+            cardShown += dt;
+            if (cardTime <= 0 && cardShown >= CARD_MIN) { // the lesson is over: the animal waves, the jeep goes on
+                safariPhase = SF_WAVE;
+                setGroup(safari, g -> {
+                    g.wave = Math.max(g.wave, WAVE_TIME);
+                    g.retreat = true;
+                    if (g.speed > 0) g.state = 1;
+                });
+                if (!safari.photographed) animalSound(safari.type);
+            }
+        } else {
+            if (safari.wave <= 0) {
+                safari.done = true;
+                safarisDone++;
+                safari = null;
+                safariPhase = SF_NONE;
+            }
+        }
+    }
+
+    private void setGroup(Critter lead, java.util.function.Consumer<Critter> what) {
+        for (Critter k : critters) if (k.group == lead.group) what.accept(k);
+    }
+
+    private void animalSound(int type) {
+        switch (type) {
+            case A_MONKEY: game.sounds.add(Game.S_LAUGH); break;
+            case A_ELEPHANT: game.sounds.add(Game.S_HONK); break;
+            case A_JAGUAR: case A_LION: game.sounds.add(Game.S_MEOW); break;
+            default: game.sounds.add(Game.S_BOING); break;
+        }
+    }
+
+    /** True while the camera button shows: the animal is on screen and its photo was not taken yet. */
+    boolean photoOpen() {
+        if (safari == null || safari.photographed || finished) return false;
+        return safariPhase == SF_CARD || (safariPhase == SF_WATCH && safari.seg - (z + PLAYER_Z) / SEG <= SAFARI_NEAR);
+    }
+
+    /** The photo of the animal being watched: a flash, coins, one more picture in the album. Once per animal. */
+    boolean takePhoto() {
+        if (!photoOpen()) return false;
+        setGroup(safari, g -> {
+            g.photographed = true;
+            g.wave = Math.max(g.wave, WAVE_TIME);
+        });
+        photos++;
+        flashTime = 0.45f;
+        game.coins += PHOTO_COINS;
+        coinsHere += PHOTO_COINS;
+        game.sounds.add(Game.S_UNLOCK);
+        animalSound(safari.type);
+        banner("FOTO!");
+        sparkles(8);
+        return true;
+    }
+
+    /** Where the camera button is (screen units). */
+    float photoX() {
+        return 30 + game.safeL;
     }
 
     /** The monkey throws three bananas that land on the road a little ahead: harmless, only funny (and a coin). */
@@ -1315,10 +1456,11 @@ final class Drive {
         game.voice.add(new String[]{"es", ANIMAL_ES[type]});
         card = new String[]{ANIMAL_PT[type], ANIMAL_EN[type], ANIMAL_ES[type]};
         cardTime = CARD_TIME;
+        cardShown = 0;
         sparkles(3);
     }
 
-    /** How many animals walked or flew across the road already. */
+    /** How many walking or flying animals came to the roadside to be seen already. */
     int crossed() {
         int c = 0;
         for (Critter k : critters) if (k.speed > 0 && k.state == 2) c++;
@@ -1827,7 +1969,9 @@ final class Drive {
 
     /** A tap on the round button (screen units). Returns true when the button took the tap; otherwise steer as usual. */
     boolean tapAt(float px, float py) {
-        if (finished || !bulb) return false;
+        if (finished) return false;
+        if (photoOpen() && Math.hypot(px - photoX(), py - PHOTO_Y) <= PHOTO_HIT) return takePhoto();
+        if (!bulb) return false;
         if (Math.abs(px - game.viewW / 2f) > BULB_HIT || Math.abs(py - BULB_Y) > BULB_HIT) return false;
         bulb = false;
         setLights(2);

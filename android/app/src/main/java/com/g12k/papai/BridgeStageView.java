@@ -5,7 +5,7 @@ import android.graphics.Canvas;
 
 /** Draws the rope bridge over the river: sky, far beach, river, planks, ropes, creatures, the pair and the HUD. */
 final class BridgeStageView implements StageView {
-    static final float DECK = 106, WATER = 140;
+    static final float DECK = 106, WATER = BridgeStage.WATER_Y;
     private static final int[] SKY = {0xFF8FD8FF, 0xFFA6E0FF, 0xFFBDE9FF, 0xFFD3F1FF};
     private static final int[] FISH_COLORS = {0xFFFF9F43, 0xFF5CC8F0, 0xFFE05AA8};
 
@@ -13,7 +13,7 @@ final class BridgeStageView implements StageView {
     public void draw(Canvas c, Pix px, Stage stage) {
         BridgeStage s = (BridgeStage) stage;
         int w = s.viewW;
-        float cam = Math.round(s.x - w * 0.36f);
+        float cam = s.cam();
         background(c, px, s, w, cam);
         river(c, px, s, w, cam);
         fishes(c, px, s, cam);
@@ -74,7 +74,15 @@ final class BridgeStageView implements StageView {
             float vy = f.vy - GRAV() * f.t;
             float fx = f.x0 + f.vx * f.t - cam;
             BridgeArt.fish(c, px, fx, WATER - hgt, (int) f.dir, vy, FISH_COLORS[((int) Math.abs(f.x0) / 7) % 3]);
+            if (BridgeTaps.fishTappable(f)) glint(c, px, fx, WATER - hgt, s.time);
         }
+    }
+
+    /** A soft pulsing ring that says: tap me. */
+    private static void glint(Canvas c, Pix px, float x, float y, float t) {
+        float r = 11 + 2 * (float) Math.abs(Math.sin(t * 6));
+        px.circle(c, x, y, r, 0x33FFE680);
+        px.circle(c, x, y - r + 2, 1.6f, 0xFFFFF3A0);
     }
 
     private static float GRAV() {
@@ -143,7 +151,10 @@ final class BridgeStageView implements StageView {
     }
 
     private void sky(Canvas c, Pix px, BridgeStage s, float cam) {
-        for (BridgeStage.Gull g : s.gulls) BridgeArt.gull(c, px, g.x - cam, g.y, s.time + g.speed);
+        for (BridgeStage.Gull g : s.gulls) {
+            BridgeArt.gull(c, px, g.x - cam, g.y, s.time + g.speed);
+            if (!g.tapped) glint(c, px, g.x - cam, g.y, s.time);
+        }
         for (BridgeStage.Feather f : s.feathers) BridgeArt.feather(c, px, f.x - cam, deckY(s, f.x) - f.h, f.t);
         for (BridgeStage.Coin k : s.coins) {
             if (k.taken) continue;

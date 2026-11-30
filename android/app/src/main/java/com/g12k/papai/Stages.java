@@ -4,6 +4,7 @@ package com.g12k.papai;
 final class Stages {
     static final int FLIGHT = 0, HELICOPTER = 1, TAXI = 2, BOTTLE = 3, BOSS = 5,
             FINE = 6, FINE_FUSCA = 7, FARM_RIDE = 8, CITY_RIDE = 9, BRIDGE = 10, MONSTERS = 11, BOAT = 12, DIVE = 13, SPACE = 14, MOON = 15;
+    static final int TRAFFIC = 16; // the crossing at the school gate (TrafficLightStage)
     /** The adventures on foot a phase picks from (the flight comes with the airport, the boss and the fine have their place). */
     static final int[] ON_FOOT = {BOTTLE, TAXI, FARM_RIDE, CITY_RIDE, BRIDGE, MONSTERS, BOAT, DIVE, SPACE, MOON};
 
@@ -28,12 +29,13 @@ final class Stages {
             case DIVE: return "MERGULHO";
             case SPACE: return "NAVE ESPACIAL";
             case MOON: return "NA LUA";
+            case TRAFFIC: return "O SEMÁFORO";
             default: return "?";
         }
     }
 
     /** Every stage, for the validation menu. */
-    static final int[] ALL = {FLIGHT, HELICOPTER, TAXI, BOTTLE, FARM_RIDE, CITY_RIDE, BRIDGE, BOAT, DIVE, MONSTERS, SPACE, MOON,
+    static final int[] ALL = {FLIGHT, HELICOPTER, TAXI, BOTTLE, FARM_RIDE, CITY_RIDE, BRIDGE, BOAT, DIVE, MONSTERS, SPACE, MOON, TRAFFIC,
             FINE, FINE_FUSCA, BOSS};
 
     static Stage create(int kind, Game g, long seed) {
@@ -53,6 +55,7 @@ final class Stages {
             case DIVE: return new DiveStage(g, seed);
             case SPACE: return new SpaceStage(g, seed);
             case MOON: return new MoonStage(g, seed);
+            case TRAFFIC: return new TrafficLightStage(g, seed);
             default: return null;
         }
     }

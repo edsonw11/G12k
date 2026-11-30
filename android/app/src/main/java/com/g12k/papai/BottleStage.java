@@ -10,9 +10,11 @@ import java.util.List;
  * tilted planks, drop to the plank below at the low end (sometimes down a ladder) and leave in the toy box at the bottom.
  *
  * Controls: hold the left or right quarter to walk; a big round JUMP button sits in the bottom right corner (it turns into a
- * climb button at a ladder, where a big UP button also shows); any quick tap that is not a walk hold jumps too. Holding a direction at a ladder bottom climbs it by itself. Jumping over a toy gives a coin, a pillow
- * power up bonks toys away for a few seconds. A hit costs 1 coin, makes the companion dizzy and blink; never back to the
- * start. When the child is idle the companion walks and climbs alone (dodging badly).
+ * climb button at a ladder, where a big UP button also shows); any quick tap that is not a walk hold jumps too. Holding a direction at a ladder bottom climbs it by itself. A big round DOWN button sits in the bottom left corner
+ * (a swipe down works too): the companion drops through the plank to the one below, to dodge toys or step back down.
+ * Jumping over a toy gives a coin, a pillow power up bonks toys away for a few seconds. A hit costs coins (BottlePenalty),
+ * the coins fly off, the companion stumbles one plank down (only for the first hits) and blinks; never back to the start
+ * and never a game over. When the child is idle the companion walks and climbs alone (dodging badly).
  */
 final class BottleStage extends Stage {
     // the planks
@@ -31,6 +33,7 @@ final class BottleStage extends Stage {
     static final float JUMP_BUFFER = 0.15f, TAP_TIME = 0.25f, NEAR_TOY = 46;
     static final float BODY_H = 26, BODY_HALF = 4, HIT_SLACK = 0, FEET_SLACK = 7, LADDER_REACH = 7;
     static final float BLINK = 1.5f, DIZZY = 0.5f, PILLOW = 6f, PILLOW_REACH = 18;
+    static final float SWIPE = 22, DROP_HOP = -70;
     static final float IDLE_HELP = 6f, HELP_SPEED = 0.65f, HELP_JUMP_CHANCE = 0.75f, JUMP_LEAD = 0.23f;
 
     // toys
@@ -60,10 +63,10 @@ final class BottleStage extends Stage {
         }
     }
 
-    /** Floating feedback: 0 "+1" text, 1 POF! with stars, 2 hearts. */
+    /** Floating feedback: 0 "+1" text, 1 POF! with stars, 2 hearts, 3 a lost coin flying off. */
     static final class Pop {
         int kind;
-        float x, y, t;
+        float x, y, t, vx, vy;
         String text;
     }
 
@@ -88,7 +91,8 @@ final class BottleStage extends Stage {
     int hold;
     boolean touching;
     float idle, touchTime, jumpBuffer, squashTime;
-    boolean fromButton;
+    boolean fromButton, swiped;
+    float downStartY;
     boolean spawnOn = true;
 
     // pusher
@@ -179,6 +183,21 @@ final class BottleStage extends Stage {
         return new float[]{viewW - 20, 150, 17};
     }
 
+    /** Center and radius of the big round DOWN button in the bottom left corner. */
+    float[] downButton() {
+        return new float[]{20, 150, 17};
+    }
+
+    boolean onDownButton(float tx, float ty) {
+        float[] b = downButton();
+        return Math.hypot(tx - b[0], ty - b[1]) < b[2] + 4;
+    }
+
+    /** True when going down is possible now: on a plank above the ground, standing, walking or in a jump (not climbing, not dizzy). */
+    boolean canDrop() {
+        return phase == PLAY && floor > 0 && !climbing && dizzy <= 0;
+    }
+
     boolean onButton(float tx, float ty) {
         float[] b = jumpButton();
         return Math.hypot(tx - b[0], ty - b[1]) < b[2] + 4;
@@ -215,7 +234,15 @@ final class BottleStage extends Stage {
         idle = 0;
         touchTime = 0;
         fromButton = false;
+        swiped = false;
+        downStartY = ty;
         if (phase != PLAY) return;
+        if (onDownButton(tx, ty)) {
+            fromButton = true;
+            hold = 0;
+            drop();
+            return;
+        }
         if (onButton(tx, ty)) {
             fromButton = true;
             hold = 0;
@@ -240,6 +267,12 @@ final class BottleStage extends Stage {
         if (!touching) return;
         idle = 0;
         hold = zone(tx);
+        if (!swiped && phase == PLAY && ty - downStartY > SWIPE) {
+            swiped = true;
+            fromButton = true;
+            hold = 0;
+            drop();
+        }
     }
 
     @Override
@@ -267,6 +300,18 @@ final class BottleStage extends Stage {
         air = true;
         vy = JUMP_V;
         sound(Game.S_JUMP);
+    }
+
+    /** DOWN: falls through the plank to the one below at the same spot (a ladder can be skipped), landing with a squash. */
+    void drop() {
+        if (!canDrop()) return;
+        floor--;
+        x = Math.max(x0[floor] + 6, Math.min(x1[floor] - 6, x));
+        if (floor == 0) x = Math.min(x, boyX - 10);
+        air = true;
+        vy = Math.max(0, vy);
+        jumpBuffer = 0;
+        sound(Game.S_WHOOSH);
     }
 
     void startClimb() {
@@ -325,13 +370,13 @@ final class BottleStage extends Stage {
 
     private void intro() {
         if (talkStep == 0 && time > 0.2f) {
-            talk(1, "TÔ COM FOME!");
+            talk(1, Lines.get("stage.bottle.i_am_hungry"));
             talkStep = 1;
         } else if (talkStep == 1 && time > 1.2f) {
-            talk(0, "JÁ VOU, " + game.who().call + "!");
+            talk(0, Lines.get("stage.bottle.i_am_coming_call", "call", game.who().call));
             talkStep = 2;
         } else if (talkStep == 2 && time > 2.4f) {
-            if (game.companion == Game.C_TRIO) talk(2, "VAI, PEDRO!");
+            if (game.companion == Game.C_TRIO) talk(2, Lines.get("stage.bottle.go_pedro"));
             talkStep = 3;
         }
     }
@@ -356,7 +401,7 @@ final class BottleStage extends Stage {
             cheerTimer -= dt;
             if (cheerTimer <= 0) {
                 cheerTimer = 14 + rnd.nextFloat() * 6;
-                if (game.speech.isEmpty()) talk(2, rnd.nextBoolean() ? "VAI, PEDRO!" : "FORÇA, PEDRO!");
+                if (game.speech.isEmpty()) talk(2, rnd.nextBoolean() ?  Lines.get("stage.bottle.go_pedro")  :  Lines.get("stage.bottle.come_on_pedro"));
             }
         }
         if (floor == TOP && !climbing && x <= goalX) grab();
@@ -548,7 +593,7 @@ final class BottleStage extends Stage {
                 pop(1, r.x, cy - 4, null);
                 sound(Game.S_COIN);
                 if (ufaCooldown <= 0 && game.speech.isEmpty()) {
-                    talk(0, "UFA!");
+                    talk(0, Lines.get("stage.bottle.phew"));
                     ufaCooldown = 8;
                 }
             }
@@ -558,14 +603,45 @@ final class BottleStage extends Stage {
     void hit() {
         hits++;
         sound(Game.S_BUMP);
-        addCoins(-1);
+        int lost = BottlePenalty.coinsLost(game.coins);
+        addCoins(-lost);
+        for (int i = 0; i < lost; i++) flyOff(i, lost);
+        if (lost > 0) pop(0, x, feet - BODY_H - 12, "-" + lost);
         blink = BLINK;
         dizzy = DIZZY;
         jumpBuffer = 0;
         air = false;
         vy = 0;
-        if (!climbing) feet = floorY(floor, x);
+        if (climbing) {
+            // knocked off the ladder: back to its bottom, one stair lost
+            climbing = false;
+            feet = floorY(floor, x);
+        } else if (BottlePenalty.fallsBack(floor, hits)) {
+            drop0();
+            vy = DROP_HOP;
+        } else {
+            feet = floorY(floor, x);
+        }
         pop(1, x, feet - BODY_H - 4, null);
+    }
+
+    /** Stumble down one plank without the DOWN rules (a hit works while dizzy). */
+    private void drop0() {
+        floor--;
+        x = Math.max(x0[floor] + 6, Math.min(x1[floor] - 6, x));
+        if (floor == 0) x = Math.min(x, boyX - 10);
+        air = true;
+    }
+
+    /** One lost coin flies off in its own direction. */
+    private void flyOff(int i, int n) {
+        Pop p = new Pop();
+        p.kind = 3;
+        p.x = x;
+        p.y = feet - BODY_H;
+        p.vx = (i - (n - 1) / 2f) * 40 + (i == 0 && n == 1 ? 25 : 0);
+        p.vy = -70 - 15 * i;
+        pops.add(p);
     }
 
     void bonk(Roller r) {
@@ -620,7 +696,13 @@ final class BottleStage extends Stage {
     private void updatePops(float dt) {
         for (Pop p : pops) {
             p.t += dt;
-            p.y -= (p.kind == 2 ? 18 : 10) * dt;
+            if (p.kind == 3) {
+                p.vy += 260 * dt;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+            } else {
+                p.y -= (p.kind == 2 ? 18 : 10) * dt;
+            }
         }
         pops.removeIf(p -> p.t > 1f);
     }
@@ -639,7 +721,7 @@ final class BottleStage extends Stage {
         addCoins(3);
         say("en", "MILK");
         say("es", "LECHE");
-        talk(0, "PEGUEI!");
+        talk(0, Lines.get("stage.bottle.got_it"));
         for (Roller r : things) pop(1, r.x, r.cy(), null);
         things.clear();
         pillows.clear();
@@ -690,15 +772,15 @@ final class BottleStage extends Stage {
             boyHasBottle = true;
             bottleHeld = false;
             sound(Game.S_FRUIT);
-            talk(1, "GLUB GLUB!");
+            talk(1, Lines.get("stage.bottle.glub_glub"));
         }
         if (boyHasBottle && t < 3f && ((int) (t * 6)) != ((int) ((t - dt) * 6))) {
             pop(2, boyX + (rnd.nextFloat() - 0.5f) * 16, BASE_Y[0] - 26, null);
         }
         if (!cheered && t > 2f) {
             cheered = true;
-            talk(1, "OBRIGADO, " + game.who().name + "!");
-            if (game.companion == Game.C_TRIO) talk(2, "EBAAA!");
+            talk(1, Lines.get("stage.bottle.thank_you_name", "name", game.who().name));
+            if (game.companion == Game.C_TRIO) talk(2, Lines.get("stage.bottle.whooo"));
         }
         if (t > 3.8f) finish();
     }

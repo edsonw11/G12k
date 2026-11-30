@@ -326,9 +326,9 @@ final class FarmRideStage extends Stage {
         if (byHonk) {
             addCoins(2);
             pops.add(new Pop("+2", g.x - 30f, 96f, 0xFFFFE04A));
-            talk(0, "O FAZENDEIRO ABRIU!");
+            talk(0, Lines.get("stage.farm.the_farmer_opened_up"));
         } else {
-            talk(0, "O FAZENDEIRO NOS VIU!");
+            talk(0, Lines.get("stage.farm.the_farmer_saw_us"));
         }
     }
 
@@ -352,10 +352,10 @@ final class FarmRideStage extends Stage {
     void tick(float dt) {
         if (!started) {
             started = true;
-            talk(0, "VAMOS PASSEAR NA FAZENDA!");
+            talk(0, Lines.get("stage.farm.lets_ride_around_the_farm"));
         }
         if (time > 1.2f && !said[vehicleKind()]) queueKind(vehicleKind());
-        if (time > 4.5f && time - dt <= 4.5f) talk(1, "UHUU! QUE LEGAL!");
+        if (time > 4.5f && time - dt <= 4.5f) talk(1, Lines.get("stage.farm.whooo_how_cool"));
         if (!hold) idle += dt;
         auto = idle >= AUTO_AFTER;
         wobbleT = Math.max(0, wobbleT - dt);
@@ -392,7 +392,7 @@ final class FarmRideStage extends Stage {
         chickensAndAnimals(dt);
         if (carX >= endX) {
             carX = endX;
-            talk(0, "CHEGAMOS NA FAZENDA!");
+            talk(0, Lines.get("stage.farm.we_arrived_at_the_farm"));
             finish();
         }
     }
@@ -461,7 +461,7 @@ final class FarmRideStage extends Stage {
                 o.cleared = true;
                 if (h > 3f && !nearMissTold) {
                     nearMissTold = true;
-                    talk(1, "PULEI!");
+                    talk(1, Lines.get("stage.farm.i_jumped"));
                 }
                 if (h > 3f) pops.add(new Pop("PULOU!", o.x, 100f, 0xFFFFFFFF));
             }
@@ -486,7 +486,7 @@ final class FarmRideStage extends Stage {
         pops.add(new Pop("-" + o.cost, o.x, 100f, 0xFFFF6A5A));
         if (!hitTold) {
             hitTold = true;
-            talk(0, o.type == OB_MUD ? "CUIDADO COM A LAMA!" : "OPA! TOQUE NA ESQUERDA PARA PULAR!");
+            talk(0, o.type == OB_MUD ?  Lines.get("stage.farm.watch_out_for_the_mud")  :  Lines.get("stage.farm.whoa_tap_the_left_side"));
         }
     }
 

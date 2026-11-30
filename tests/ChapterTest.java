@@ -30,10 +30,10 @@ public class ChapterTest {
         Game g = new Game();
         g.chapterNo = 4;
         g.nextChapter();
-        check(g.chapterNo == 5 && g.chapter.boss, "the end button goes to the next phase");
+        check(g.chapterNo == 5 && g.chapter.boss && g.mode == Game.Mode.MAP && g.map.chapter == 5, "the end button opens the map of the next phase");
         check(!g.hasNextChapter(), "the last phase has no next one");
         g.nextChapter();
-        check(g.chapterNo == 1, "after the last phase it starts again from the first");
+        check(g.chapterNo == 1 && g.map.next() == 0, "after the last phase it starts again from the first map, no flags");
         if (failed > 0) {
             System.out.println("FAILED: " + failed);
             System.exit(1);

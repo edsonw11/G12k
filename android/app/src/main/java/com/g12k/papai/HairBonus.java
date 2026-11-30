@@ -58,7 +58,7 @@ final class HairBonus extends Bonus {
 
     @Override
     String title() {
-        return "PENTEAR O CABELO";
+        return Lines.get("bonus.hair.title");
     }
 
     /** A tuft on the top of the head at angle theta (0 is the crown, negative is the left). */
@@ -131,7 +131,7 @@ final class HairBonus extends Bonus {
         giggle = 1f;
         sound(Game.S_COIN);
         sound(Game.S_TWEET);
-        say("pt", "QUE LINDO!");
+        say("pt", Lines.get("bonus.hair.pretty"));
         progressed();
     }
 

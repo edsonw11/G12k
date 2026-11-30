@@ -16,6 +16,11 @@ public final class BottleStageTest {
         theIdleCompanionJumpsToys(k);
         pleaseJumpHintShows(k);
         aHitCostsOneCoinAndBlinks(k);
+        downMoveRules(k);
+        penaltyAmountsNeverNegative(k);
+        everyToyCanBeDodgedByJumpOrDrop(k);
+        toysComeOnBothLevels(k);
+        aClumsyChildStillFinishes(k);
         staysOnScreenAndOnTheFloors(k);
         toysRollDownAndLeave(k);
         pillowBonksToys(k);
@@ -247,13 +252,191 @@ public final class BottleStageTest {
         b.x = s.x + 34;
         int coins = s.game.coins;
         run(s, 1.2f);
-        k.check(s.hits == 1 && s.game.coins == coins - 1, "a hit costs 1 coin and the second toy during the blink does not (" + s.hits + " hits)");
-        k.check(s.blink > 0 && s.floor == 1, "a hit gives a blink and never sends the companion back");
+        k.check(s.hits == 1 && s.game.coins == coins - BottlePenalty.COIN_LOSS, "a hit costs " + BottlePenalty.COIN_LOSS + " coins and the second toy during the blink does not (" + s.hits + " hits)");
+        k.check(s.blink > 0 && s.floor == 0, "a hit gives a blink and one plank down, never back to the start");
         Game g = StageKit.game(320);
         g.coins = 0;
         BottleStage z = new BottleStage(g, 4);
         z.hit();
         k.check(g.coins == 0, "a hit with no coins keeps zero");
+    }
+
+    static void downMoveRules(StageKit k) {
+        BottleStage g = quiet(320, 30);
+        k.check(!g.canDrop(), "on the ground there is nothing below to drop to");
+        BottleStage s = quiet(320, 31);
+        s.floor = 3;
+        s.x = 100;
+        s.feet = s.floorY(3, s.x);
+        float[] d = s.downButton();
+        k.check(d[0] - d[2] >= 0 && d[1] + d[2] <= 180 && d[0] < s.viewW / 4f, "the DOWN button sits in the bottom left corner");
+        s.onDown(d[0], d[1]);
+        k.check(s.floor == 2 && s.air && s.hold == 0, "the DOWN button drops one plank");
+        s.onUp(d[0], d[1]);
+        run(s, 1);
+        k.check(!s.air && s.floor == 2 && Math.abs(s.feet - s.floorY(2, s.x)) < 0.01f, "the drop lands on the plank below");
+        // a swipe down anywhere drops too, once per touch, and does not jump on release
+        s.onDown(160, 60);
+        s.onMove(160, 100);
+        k.check(s.floor == 1 && s.air, "a swipe down drops one plank");
+        run(s, 1);
+        s.onMove(160, 140);
+        k.check(s.floor == 1, "one touch drops only once");
+        s.onUp(160, 140);
+        k.check(!s.air, "the swipe release does not jump");
+        // no drop while climbing, dizzy or in the air
+        BottleStage c = quiet(320, 32);
+        c.floor = 1;
+        c.x = c.ladderX[1] + 2;
+        c.feet = c.floorY(1, c.x);
+        c.startClimb();
+        c.drop();
+        k.check(c.floor == 1 && c.climbing, "no drop while climbing");
+        BottleStage a = quiet(320, 33);
+        a.floor = 2;
+        a.feet = a.floorY(2, a.x);
+        a.jump();
+        a.drop();
+        k.check(a.floor == 1 && a.air && a.vy >= 0, "a drop in mid jump falls through, never rising");
+        run(a, 1);
+        a.dizzy = 0.3f;
+        a.drop();
+        k.check(a.floor == 1, "no drop while dizzy");
+        // it works on every plank and always stays on screen and on the floors
+        for (int f = 1; f < BottleStage.FLOORS; f++) {
+            for (int w : new int[]{240, 420}) {
+                BottleStage q = new BottleStage(StageKit.game(w), 34 + f);
+                q.spawnOn = false;
+                q.floor = f;
+                q.x = q.x0[f] + 7;
+                q.feet = q.floorY(f, q.x);
+                q.drop();
+                run(q, 1);
+                k.check(q.floor == f - 1 && q.x >= q.x0[f - 1] && q.x <= q.x1[f - 1] && !q.air, "drop from plank " + f + " (w" + w + ")");
+            }
+        }
+    }
+
+    static void penaltyAmountsNeverNegative(StageKit k) {
+        k.check(BottlePenalty.coinsLost(10) == BottlePenalty.COIN_LOSS && BottlePenalty.coinsLost(1) == 1 && BottlePenalty.coinsLost(0) == 0, "the coin loss is small and never more than held");
+        k.check(BottlePenalty.coinsLost(-5) == 0, "a negative balance loses nothing");
+        k.check(!BottlePenalty.fallsBack(0, 1) && BottlePenalty.fallsBack(2, 1) && !BottlePenalty.fallsBack(2, BottlePenalty.FALLS_ALLOWED + 1), "falls back only with a plank below and only for the first hits");
+        BottleStage s = quiet(320, 40);
+        s.floor = 3;
+        s.x = 100;
+        s.feet = s.floorY(3, s.x);
+        s.game.coins = 5;
+        s.hit();
+        k.check(s.game.coins == 5 - BottlePenalty.COIN_LOSS && s.floor == 2 && s.air && s.dizzy > 0 && s.blink > 0, "a hit: coins lost, one plank down, dizzy and blink");
+        int flying = 0;
+        for (BottleStage.Pop p : s.pops) if (p.kind == 3) flying++;
+        k.check(flying == BottlePenalty.COIN_LOSS, "each lost coin flies off");
+        run(s, 0.5f);
+        boolean moved = false;
+        for (BottleStage.Pop p : s.pops) if (p.kind == 3 && Math.abs(p.vx) > 0 && p.t > 0) moved = true;
+        k.check(moved, "the lost coins move");
+        // zero coins: nothing lost, nothing flies, still falls back
+        BottleStage z = quiet(320, 41);
+        z.game.coins = 0;
+        z.floor = 2;
+        z.x = 100;
+        z.feet = z.floorY(2, z.x);
+        z.hit();
+        boolean any = false;
+        for (BottleStage.Pop p : z.pops) if (p.kind == 3) any = true;
+        k.check(z.game.coins == 0 && !any && z.floor == 1, "with no coins nothing flies off and the coins stay at zero");
+        // many hits: never negative, never below the ground, never a game over
+        BottleStage m = quiet(320, 42);
+        m.game.coins = 3;
+        m.floor = 4;
+        m.x = 100;
+        m.feet = m.floorY(4, m.x);
+        boolean ok = true;
+        for (int i = 0; i < 12; i++) {
+            m.blink = 0;
+            m.hit();
+            run(m, 0.2f);
+            ok &= m.game.coins >= 0 && m.floor >= 0 && m.floor <= 4;
+        }
+        k.check(ok && m.phase == BottleStage.PLAY && !m.finished(), "any number of hits keeps coins and floor in range and never ends the stage");
+        k.check(m.floor >= 1, "later hits no longer push the companion down (kind): plank " + m.floor);
+        // hit on a ladder: back to the bottom of it
+        BottleStage l = quiet(320, 43);
+        l.floor = 1;
+        l.x = l.ladderX[1];
+        l.feet = l.floorY(1, l.x);
+        l.startClimb();
+        run(l, 0.5f);
+        l.hit();
+        k.check(!l.climbing && l.floor == 1 && Math.abs(l.feet - l.floorY(1, l.x)) < 0.01f, "a hit on a ladder drops the companion to its bottom");
+    }
+
+    /** A toy comes at the companion: it either jumps (works) or drops (works): both dodge every kind without a hit. */
+    static void everyToyCanBeDodgedByJumpOrDrop(StageKit k) {
+        for (int kind = 0; kind < BottleStage.KINDS; kind++) {
+            for (int mode = 0; mode < 2; mode++) {
+                for (int w : new int[]{240, 420}) {
+                    BottleStage s = quiet(w, 50 + kind);
+                    s.floor = 2;
+                    s.x = s.x0[2] + (s.x1[2] - s.x0[2]) / 2;
+                    s.feet = s.floorY(2, s.x);
+                    BottleStage.Roller r = s.spawn(kind);
+                    r.floor = 2;
+                    r.dir = BottleStage.DIR[2];
+                    r.x = s.x - r.dir * 70;
+                    r.lastLadderCheck = 1;
+                    r.y = s.floorY(2, r.x) - r.r();
+                    boolean acted = false;
+                    for (float t = 0; t < 4 && s.hits == 0; t += DT) {
+                        float closing = r.speed * 0.23f;
+                        if (!acted && Math.abs(r.x - s.x) < (mode == 0 ? closing : 30)) {
+                            if (mode == 0) s.jump();
+                            else s.drop();
+                            acted = true;
+                        }
+                        s.update(DT);
+                    }
+                    k.check(acted && s.hits == 0, (mode == 0 ? "jumping" : "dropping") + " dodges toy kind " + kind + " (w" + w + ")");
+                }
+            }
+        }
+    }
+
+    /** Toys roll on the ground floor and on the planks: up and down both matter. */
+    static void toysComeOnBothLevels(StageKit k) {
+        BottleStage s = new BottleStage(StageKit.game(320), 60);
+        boolean[] seen = new boolean[BottleStage.FLOORS];
+        for (float t = 0; t < 120; t += DT) {
+            s.update(DT);
+            s.hits = 0;
+            for (BottleStage.Roller r : s.things) if (r.state == 0) seen[r.floor] = true;
+        }
+        boolean all = true;
+        for (boolean b : seen) all &= b;
+        k.check(all, "toys roll on the ground and on every plank");
+    }
+
+    /** A child who only mashes jump and drop at random, never walks properly: the stage still finishes. */
+    static void aClumsyChildStillFinishes(StageKit k) {
+        for (int w : new int[]{240, 420}) {
+            BottleStage s = new BottleStage(StageKit.game(w), 70);
+            java.util.Random rnd = new java.util.Random(5);
+            float done = -1;
+            for (float t = 0; t < Stage.MAX_IDLE + 5; t += DT) {
+                if (t < 30 && rnd.nextFloat() < 0.02f) {
+                    if (rnd.nextBoolean()) s.onDown(10 + rnd.nextInt(s.viewW - 20), 80);
+                    else s.drop();
+                    s.onUp(0, 0);
+                }
+                s.update(DT);
+                k.check(s.game.coins >= 0 && s.floor >= 0 && s.floor < BottleStage.FLOORS, "clumsy play stays in range");
+                if (s.finished()) {
+                    done = t;
+                    break;
+                }
+            }
+            k.check(done > 0 && s.boyHasBottle, "a clumsy child still finishes (w" + w + ", " + (int) done + " s, " + s.hits + " hits)");
+        }
     }
 
     static void staysOnScreenAndOnTheFloors(StageKit k) {

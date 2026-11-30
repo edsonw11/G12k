@@ -23,17 +23,18 @@ public final class FlightStageTest {
     private static void botStep(FlightStage s, float[] cool) {
         cool[0] -= DT;
         if (s.phase == FlightStage.ROLLOUT) {
-            if (!s.touching) s.onDown(100, 100);
+            if (!s.touching) s.onDown(3, 100);
             return;
         }
-        if (s.touching) s.onUp(100, 100);
+        if (s.touching) s.onUp(3, 100);
+        if (s.helicopter && s.flying()) s.onDown(s.fireX() + 10f, FlightStage.FIRE_Y + 10f); // the right thumb fires, the left one steers
         boolean fly = s.flying() || s.phase == FlightStage.LANDING && !s.helicopter;
         boolean landing = s.phase == FlightStage.LANDING;
         boolean want = landing ? s.vy > 12 && s.y > s.guideY() - 3
                 : s.y > s.guideY() + 2 && s.vy > -8;
         if (fly && cool[0] <= 0 && want) {
-            s.onDown(100, 100);
-            s.onUp(100, 100);
+            s.onDown(3, 100);
+            s.onUp(3, 100);
             cool[0] = landing ? 0.3f : 0.25f;
         }
     }
@@ -78,6 +79,17 @@ public final class FlightStageTest {
         k.contract("plane", (g, s) -> new FlightStage(g, s, false));
         k.contract("helicopter", (g, s) -> new FlightStage(g, s, true));
 
+        // two thumbs: the firing thumb lifting must not stop the steering thumb (bug: the helicopter stopped flapping)
+        FlightStage two = cruise(5, true, 20);
+        two.onDown(3, 100);
+        k.check(two.touching, "helicopter: the steering thumb is down");
+        two.onDown(two.fireX() + 10f, FlightStage.FIRE_Y + 10f);
+        k.check(two.touching, "helicopter: firing with the other thumb keeps the steering thumb down");
+        two.onUp(two.fireX() + 10f, FlightStage.FIRE_Y + 10f);
+        k.check(two.touching, "helicopter: lifting the firing thumb does not stop the steering");
+        two.onUp(3, 100);
+        k.check(!two.touching, "helicopter: lifting the steering thumb stops the flapping");
+
         for (boolean heli : new boolean[]{false, true}) {
             String n = heli ? "helicopter" : "plane";
             FlightStage s = cruise(5, heli, 20);
@@ -97,9 +109,9 @@ public final class FlightStageTest {
             FlightStage fl = cruise(5, heli, 20);
             run(fl, 0.5f);
             float yBefore = fl.y;
-            fl.onDown(100, 100);
+            fl.onDown(3, 100);
             k.check(fl.vy < -30, n + " a tap gives an upward kick (" + fl.vy + ")");
-            fl.onUp(100, 100);
+            fl.onUp(3, 100);
             float top = fl.y;
             for (int i = 0; i < 60; i++) {
                 fl.update(DT);
@@ -113,20 +125,20 @@ public final class FlightStageTest {
             // holding a finger flaps again and again, never leaves the band, a bump costs 1 coin at most
             FlightStage hold = cruise(6, heli, 20);
             run(hold, 7f);
-            hold.onDown(100, 100);
+            hold.onDown(3, 100);
             boolean inBand = true;
             for (float t = 0; t < 8; t += DT) {
                 hold.update(DT);
                 if (hold.y < FlightStage.YMIN - 0.01f || hold.y > FlightStage.YMAX + 0.01f) inBand = false;
             }
             k.check(hold.flaps >= 6 && inBand, n + " holding flaps again and stays in the band (" + hold.flaps + ")");
-            hold.onUp(100, 100);
+            hold.onUp(3, 100);
             // spamming taps drives it to the ceiling: bumps only
             FlightStage ceil = cruise(6, heli, 20);
             run(ceil, 7f);
             int cc = ceil.game.coins;
             for (float t = 0; t < 6; t += DT) {
-                if (((int) (t * 60)) % 12 == 0) ceil.onDown(100, 100);
+                if (((int) (t * 60)) % 12 == 0) ceil.onDown(3, 100);
                 ceil.update(DT);
             }
             k.check(ceil.y <= FlightStage.YMIN + 8f && !ceil.finished(), n + " the ceiling stops it (" + ceil.y + ")");
@@ -139,8 +151,8 @@ public final class FlightStageTest {
 
             // after 4 s without taps the auto pilot flaps by itself
             FlightStage ap = cruise(9, heli, 20);
-            ap.onDown(100, 100);
-            ap.onUp(100, 100);
+            ap.onDown(3, 100);
+            ap.onUp(3, 100);
             int f0 = ap.flaps;
             run(ap, FlightStage.AUTO_AFTER - 0.5f);
             k.check(!ap.auto, n + " no auto pilot before 4 s");
@@ -240,6 +252,7 @@ public final class FlightStageTest {
         k.check(land, "POUSAMOS! at the landing");
 
         helicopterRules(k);
+        shootingRules(k);
         landingRules(k);
         ringsAndTower(k);
 
@@ -273,7 +286,7 @@ public final class FlightStageTest {
         FlightStage s = new FlightStage(g, 4, true);
         for (int i = 0; i < 60 * 12 && s.crashes == 0; i++) s.update(DT);
         k.check(s.crashes == 1 && s.phase == FlightStage.CRASH, "no tap: the helicopter falls and crashes");
-        k.check(g.sounds.contains(Game.S_CRASH) && g.coins == 20, "a crash is a cartoon: crash sound, no coins lost");
+        k.check(g.sounds.contains(Game.S_CRASH) && g.coins >= 20, "a crash is a cartoon: crash sound, no coins lost");
         for (int i = 0; i < 60 && s.puffs.isEmpty(); i++) s.update(DT);
         k.check(!s.puffs.isEmpty(), "a smoke puff shows at the crash");
         float farthest = s.dist;
@@ -295,8 +308,23 @@ public final class FlightStageTest {
         h.objs.clear();
         h.objs.add(FlightStage.Obj.make(FlightStage.K_BUILDING, h.worldX(), h.y, 12, 12));
         h.update(DT);
-        k.check(h.phase == FlightStage.CRASH, "hitting a building crashes the helicopter");
-        k.check(h.game.coins >= 0, "coins stay valid");
+        int hc = h.game.coins;
+        k.check(h.phase == FlightStage.CLIMB || h.phase == FlightStage.CRUISE, "one building hit does not crash the helicopter");
+        k.check(h.lives.hearts() == 2 && h.game.coins == hc && h.blink > 1.4f, "a hit costs 1 heart, no coins, and blinks 1.5 s");
+        h.objs.add(FlightStage.Obj.make(FlightStage.K_BUILDING, h.worldX(), h.y, 12, 12));
+        run(h, 0.5f);
+        k.check(h.lives.hearts() == 2, "no second hit while blinking");
+        for (int i = 0; i < 2; i++) {
+            run(h, 1.6f);
+            h.objs.clear();
+            h.objs.add(FlightStage.Obj.make(FlightStage.K_BUILDING, h.worldX(), h.y, 12, 12));
+            h.update(DT);
+        }
+        k.check(h.phase == FlightStage.CRASH && h.crashes == 1 && h.lives.empty(), "the third heart lost crashes the helicopter");
+        k.check(h.game.coins == hc, "coins already collected stay");
+        for (int i = 0; i < 60 * 4 && h.phase != FlightStage.PREPARE; i++) h.update(DT);
+        k.check(h.phase == FlightStage.PREPARE && h.lives.hearts() == 3 && h.lives.refilling(), "the restart refills the 3 hearts with an animation");
+        k.check(h.rules.hits() == 0 && h.targets.isEmpty() && h.gun.shots.isEmpty(), "the restart resets the learning round and the shots");
 
         // the same course after a restart, with gates narrowing over time
         FlightStage a = new FlightStage(StageKit.game(320), 7, true);
@@ -341,6 +369,181 @@ public final class FlightStageTest {
         for (int i = 0; i < 60 * 8 && r.phase != FlightStage.CLIMB; i++) r.update(DT);
         for (int i = 0; i < 30; i++) r.update(DT);
         k.check(!r.slots.isEmpty() && r.slots.get(0).gx == x0 && Math.abs(r.slots.get(0).cy - cy0) < 0.01f, "the course layout repeats after a restart");
+    }
+
+    private static void tap(FlightStage s, float x, float y) {
+        s.onDown(x, y);
+        s.onUp(x, y);
+    }
+
+    /** Puts one labelled target of the given kind just ahead of the helicopter on the screen. */
+    private static PopTarget place(FlightStage s, PopTargetRules.Item item, float dx, float dy) {
+        PopTarget t = new PopTarget(PopTarget.BALLOON, item, s.worldX() + dx, dy);
+        t.ax = t.ay = 0f;
+        s.targets.add(t);
+        return t;
+    }
+
+    private static PopTargetRules.Item wrongItem(FlightStage s) {
+        for (PopTargetRules.Item it : s.rules.choices(3)) if (!s.rules.isAnswer(it)) return it;
+        return null;
+    }
+
+    private static void shootingRules(StageKit k) {
+        FlightStage plane = new FlightStage(StageKit.game(320), 3, false);
+        k.check(plane.rules == null && !plane.shoot(null), "the plane does not shoot");
+
+        // the FIRE button: right side, in thumb reach, under the sound button, on every width
+        for (int w : new int[]{240, 320, 420}) {
+            FlightStage f = new FlightStage(StageKit.game(w), 3, true);
+            boolean right = f.fireX() > w * 0.6f && f.fireX() + FlightStage.FIRE_W < w && FlightStage.FIRE_Y > 30f && FlightStage.FIRE_Y + FlightStage.FIRE_H < FlightStage.GY;
+            k.check(right && f.inFire(f.fireX() + 5, FlightStage.FIRE_Y + 5) && !f.inFire(10, 100), "the FIRE button is big, on the right and inside the screen (w" + w + ")");
+            k.check(FlightStage.FIRE_W >= 36f && FlightStage.FIRE_H >= 30f, "the FIRE button is big enough for a thumb");
+        }
+
+        // a tap on FIRE shoots, does not flap, and the cooldown is 0.4 s
+        FlightStage s = cruise(5, true, 20);
+        s.targets.clear();
+        int flaps = s.flaps;
+        s.onDown(s.fireX() + 10f, FlightStage.FIRE_Y + 10f);
+        k.check(s.gun.shots.size() == 1 && s.flaps == flaps && !s.touching && s.game.sounds.contains(Game.S_WHOOSH), "FIRE shoots and does not flap");
+        s.onDown(s.fireX() + 10f, FlightStage.FIRE_Y + 10f);
+        k.check(s.gun.fired == 1, "a second tap within the cooldown does not shoot");
+        run(s, 0.45f);
+        s.onDown(s.fireX() + 10f, FlightStage.FIRE_Y + 10f);
+        k.check(s.gun.fired == 2, "after 0.4 s it shoots again (unlimited ammo)");
+        // one thumb holds the steering while the other fires
+        FlightStage two = cruise(5, true, 20);
+        two.targets.clear();
+        two.onDown(3, 100);
+        int f0 = two.flaps;
+        two.onDown(two.fireX() + 10f, FlightStage.FIRE_Y + 10f);
+        run(two, 1.5f);
+        k.check(two.touching && two.flaps > f0 + 1 && two.gun.fired == 1, "steering by holding still works while the other thumb fires");
+
+        // a right target: pops, +2 coins, voice says the word, the round moves on
+        FlightStage r = cruise(6, true, 20);
+        r.targets.clear();
+        r.game.voice.clear();
+        PopTargetRules.Item answer = r.rules.answer();
+        PopTarget right = place(r, answer, 90f, 70f);
+        int c0 = r.game.coins;
+        tap(r, right.x - r.dist, right.y);
+        run(r, 0.7f);
+        k.check(right.popped && r.rules.hits() == 1 && r.targetHits == 1, "a tap on the right target shoots and pops it");
+        k.check(r.game.coins == c0 + 2 && r.game.sounds.contains(Game.S_COIN), "a right hit gives coins");
+        boolean said = false;
+        for (String[] v : r.game.voice) said |= v[1].equals(answer.speak) && v[0].equals(answer.lang);
+        k.check(said, "the voice says the word or letter (" + answer.speak + ")");
+        k.check(!r.gun.bits.isEmpty() || !r.pops.isEmpty(), "confetti and stars");
+
+        // a wrong target only wobbles
+        FlightStage wr = cruise(6, true, 20);
+        wr.targets.clear();
+        PopTarget bad = place(wr, wrongItem(wr), 90f, 70f);
+        int wc = wr.game.coins, wh = wr.hits, wHearts = wr.lives.hearts();
+        tap(wr, bad.x - wr.dist, bad.y);
+        run(wr, 1.0f);
+        k.check(!bad.popped && wr.rules.hits() == 0 && wr.game.coins == wc && wr.hits == wh && wr.lives.hearts() == wHearts, "a wrong target is harmless: no coins, no hearts, no hits");
+        k.check(wr.tryMsg.equals("TENTE OUTRA"), "the wrong target says TENTE OUTRA");
+        FlightStage wb = cruise(6, true, 20);
+        wb.targets.clear();
+        PopTarget bad2 = place(wb, wrongItem(wb), 90f, 70f);
+        tap(wb, bad2.x - wb.dist, bad2.y);
+        for (int i = 0; i < 60 && bad2.wobble <= 0f; i++) wb.update(DT);
+        k.check(bad2.wobble > 0f, "a wrong target wobbles");
+
+        // catch: flying through the right word pops it, through a wrong one only wobbles
+        FlightStage ca = cruise(6, true, 20);
+        ca.targets.clear();
+        PopTarget cr = place(ca, ca.rules.answer(), 4f, ca.y);
+        PopTarget cw = place(ca, wrongItem(ca), 4f, ca.y);
+        ca.update(DT);
+        k.check(cr.popped && !cw.popped && cw.wobble > 0f && ca.lives.hearts() == 3, "flying through the right word catches it, a wrong one only wobbles");
+
+        // three right hits finish a round
+        FlightStage rd = cruise(7, true, 20);
+        rd.targets.clear();
+        for (int i = 0; i < 3; i++) {
+            rd.targets.clear();
+            PopTarget t = place(rd, rd.rules.answer(), 5f, rd.y);
+            rd.update(DT);
+            k.check(t.popped, "round hit " + (i + 1));
+        }
+        k.check(rd.roundsDone == 1 && rd.rules.hits() == 0 && rd.roundMsgT > 0f, "3 right hits complete a round");
+
+        // an idle child: auto fire, calmer targets, the round still moves
+        FlightStage id = cruise(8, true, 20);
+        id.onUp(3, 100);
+        run(id, FlightStage.AUTO_FIRE_AFTER + 2f);
+        k.check(id.gun.fired >= 1, "auto fire helps when the child never shoots (" + id.gun.fired + ")");
+        k.check(FlightStage.CALM_AFTER < FlightStage.AUTO_FIRE_AFTER, "targets calm down before the auto fire starts");
+
+        // enemy drones: a foam ball costs a heart, never coins; slower after a restart
+        FlightStage en = cruise(9, true, 20);
+        en.targets.clear();
+        en.gun.throwFoam(FlightStage.PX, en.y, FlightStage.PX, en.y);
+        int ec = en.game.coins;
+        run(en, 0.2f);
+        k.check(en.lives.hearts() == 2 && en.game.coins == ec && en.blink > 1.2f, "an enemy foam ball costs 1 heart, no coins, and blinks");
+        en.gun.throwFoam(FlightStage.PX + 5, en.y, FlightStage.PX, en.y);
+        run(en, 0.3f);
+        k.check(en.lives.hearts() == 2, "no second heart lost while blinking");
+        FlightStage ed = cruise(9, true, 20);
+        ed.targets.clear();
+        PopTarget drone = new PopTarget(PopTarget.ENEMY, null, ed.worldX() + 4f, ed.y);
+        drone.ax = drone.ay = 0f;
+        ed.targets.add(drone);
+        ed.update(DT);
+        k.check(drone.popped && ed.lives.hearts() == 2, "flying into an enemy drone costs a heart and the drone pops");
+        k.check(PopShooter.enemyCooldown(5) > PopShooter.enemyCooldown(0) * 2f, "enemies are much slower after restarts");
+
+        // hearts: pickup heals one, never above 3, coins when full
+        FlightStage hp = cruise(10, true, 20);
+        hp.objs.clear();
+        hp.objs.add(FlightStage.Obj.make(FlightStage.K_HEART, hp.worldX(), hp.y, 7, 7));
+        int hc = hp.game.coins;
+        hp.update(DT);
+        k.check(hp.lives.hearts() == 3 && hp.game.coins == hc + 2, "a heart pickup at 3 hearts gives coins, never 4 hearts");
+        FlightStage hq = cruise(10, true, 20);
+        hq.objs.clear();
+        hq.objs.add(FlightStage.Obj.make(FlightStage.K_BUILDING, hq.worldX(), hq.y, 12, 12));
+        hq.update(DT);
+        hq.objs.clear();
+        hq.objs.add(FlightStage.Obj.make(FlightStage.K_HEART, hq.worldX(), hq.y, 7, 7));
+        hq.update(DT);
+        k.check(hq.lives.hearts() == 3, "a heart pickup heals one lost heart");
+        int withHeart = 0, totalHearts = 0;
+        for (long seed = 1; seed <= 10; seed++) {
+            FlightStage f = new FlightStage(StageKit.game(320), seed, true);
+            java.util.Set<FlightStage.Obj> seen = new java.util.HashSet<>();
+            for (float t = 0; t < 80f; t += DT) {
+                f.update(DT);
+                for (FlightStage.Obj o : f.objs) if (o.kind == FlightStage.K_HEART) seen.add(o);
+            }
+            totalHearts += seen.size();
+            if (!seen.isEmpty()) withHeart++;
+        }
+        k.check(withHeart >= 3 && totalHearts <= 10 * 3, "heart pickups are rare but they exist (" + totalHearts + " in 10 courses)");
+
+        // the layout of targets is the same after a restart
+        FlightStage lay = new FlightStage(StageKit.game(320), 4, true);
+        for (int i = 0; i < 60 * 10 && lay.targets.isEmpty(); i++) lay.update(DT);
+        float firstX = lay.targets.get(0).bx, firstY = lay.targets.get(0).by;
+        for (int i = 0; i < 60 * 25 && lay.crashes == 0; i++) lay.update(DT);
+        for (int i = 0; i < 60 * 8 && lay.targets.isEmpty(); i++) lay.update(DT);
+        for (int i = 0; i < 60 * 8 && lay.phase != FlightStage.CRUISE; i++) lay.update(DT);
+        for (int i = 0; i < 60 * 10 && lay.targets.isEmpty(); i++) lay.update(DT);
+        k.check(!lay.targets.isEmpty() && lay.targets.get(0).bx == firstX && Math.abs(lay.targets.get(0).by - firstY) < 0.01f, "the first target group is in the same place after a restart");
+
+        // learning chapters: letters first, English words later, Spanish words in chapter 4
+        for (int ch = 1; ch <= 5; ch++) {
+            Game g = StageKit.game(320);
+            g.chapterNo = ch;
+            FlightStage c = new FlightStage(g, 2, true);
+            String lang = PopTargetRules.langFor(ch, 0);
+            k.check(c.rules.answer().lang.equals(lang), "chapter " + ch + " uses " + lang);
+        }
     }
 
     private static void landingRules(StageKit k) {
@@ -406,7 +609,7 @@ public final class FlightStageTest {
         place(rr, rr.runwayX + 60f, FlightStage.GY - 8f, 5f);
         rr.update(DT);
         int cb = rr.game.coins;
-        rr.onDown(100, 100);
+        rr.onDown(3, 100);
         for (int i = 0; i < 60 * 10 && !rr.finished(); i++) rr.update(DT);
         k.check(rr.finished() && rr.game.coins >= cb + 2 && rr.brakeUsed, "a good stop with the brake gives a bonus and ends the stage");
         // a late touchdown with no brake runs off the end softly, still ends
@@ -432,7 +635,7 @@ public final class FlightStageTest {
         place(r, r.runwayX + 50f, FlightStage.GY - 8f, 5f);
         r.update(DT);
         float start = r.worldX();
-        if (brake) r.onDown(100, 100);
+        if (brake) r.onDown(3, 100);
         for (int i = 0; i < 60 * 30 && r.f > 0f; i++) r.update(DT);
         return r.worldX() - start;
     }

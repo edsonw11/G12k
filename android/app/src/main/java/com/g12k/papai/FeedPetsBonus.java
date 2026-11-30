@@ -56,7 +56,7 @@ final class FeedPetsBonus extends Bonus {
 
     @Override
     String title() {
-        return "DAR COMIDA PARA O CACHORRO";
+        return Lines.get("bonus.pets.title");
     }
 
     /** Where the bag rests: in his right hand. */

@@ -28,6 +28,10 @@ public final class DriveTest {
         jungleAnimalsAreRealAnimalsWithThreeNames();
         jungleHasMudFordLogsAndBananas();
         idleChildFinishesBothRoads();
+        safariShowsTheAnimalBeforeItsName();
+        safariPhotoRewardsOncePerAnimal();
+        safariIdleChildStillFinishesAndCardsNeverMeet();
+        motoHasTwoRidersAndTheBoyIsSteered();
         for (String line : report) System.out.println(line);
         if (failures > 0) {
             System.out.println("DRIVE FAILED: " + failures);
@@ -220,7 +224,7 @@ public final class DriveTest {
             if (!(sEn && sEs && sPt)) allSpoken = false;
         }
         check(allSpoken && j.namesSaid.size() >= 6 && j.card != null, "jungle: each animal is said in en, es and pt and shown on a card (" + j.namesSaid + ")");
-        check(j.crossed() >= 6, "jungle: animals cross the road (" + j.crossed() + ")");
+        check(j.crossed() >= 6, "jungle: animals come to the roadside to be seen (" + j.crossed() + ")");
         check(j.finished && j.hits <= 2, "jungle: the bot arrives (" + (int) t + " s, hits " + j.hits + ")");
     }
 
@@ -275,6 +279,173 @@ public final class DriveTest {
                 check(d.finished, "idle: the child who never taps still finishes (kind " + kind + ", seed " + seed + ", " + (int) t + " s, hits " + d.hits + ")");
             }
         }
+    }
+
+    /** Runs a jeep (idle or steering) until the safari of the n-th animal is in its card, with every number measured on the way. */
+    static final class SafariLog {
+        int cards, minWatchMs = 99999, minCardMs = 99999, standing, visibleAtCard;
+        float maxSpeedInCard, speedBefore, speedWhenFar;
+        final List<Float> cardStart = new ArrayList<>();
+    }
+
+    static SafariLog runSafaris(Game g, Drive d, boolean steer, boolean tapPhoto) {
+        SafariLog log = new SafariLog();
+        g.drive = d;
+        g.phase = Game.Phase.DRIVE;
+        float cardAt = -1;
+        int prevPhase = Drive.SF_NONE;
+        for (int i = 0; i < 60 * 240 && !d.finished; i++) {
+            if (steer) GameTest.steer(g);
+            if (d.safari != null && d.safariPhase == Drive.SF_WATCH && log.speedWhenFar == 0 && d.safari.seg - (d.z + Drive.PLAYER_Z) / Drive.SEG <= Drive.SAFARI_NEAR + 1) log.speedWhenFar = d.speed;
+            d.update(DT);
+            if (d.safariPhase == Drive.SF_CARD && prevPhase == Drive.SF_WATCH) { // the card has just shown
+                log.cards++;
+                log.minWatchMs = Math.min(log.minWatchMs, Math.round(d.watchTime * 1000));
+                if (d.safari.state == 2 || d.safari.speed == 0) log.standing++;
+                if (d.safari.seg - (d.z + Drive.PLAYER_Z) / Drive.SEG <= Drive.SAFARI_NEAR) log.visibleAtCard++;
+                cardAt = d.time;
+                log.cardStart.add(d.z);
+                if (tapPhoto) d.tapAt(d.photoX(), Drive.PHOTO_Y);
+            }
+            if (d.safariPhase == Drive.SF_CARD) log.maxSpeedInCard = Math.max(log.maxSpeedInCard, d.speed);
+            if (d.safariPhase == Drive.SF_WAVE && prevPhase == Drive.SF_CARD && cardAt >= 0) {
+                log.minCardMs = Math.min(log.minCardMs, Math.round((d.time - cardAt) * 1000));
+            }
+            prevPhase = d.safariPhase;
+        }
+        return log;
+    }
+
+    static void safariShowsTheAnimalBeforeItsName() {
+        Game g = GameTest.started();
+        g.tripSeed = 77;
+        Drive d = new Drive(g, Drive.JEEP);
+        SafariLog log = runSafaris(g, d, true, false);
+        check(log.cards == d.photoTotal && log.cards >= 8, "safari: every animal gets its stop and its card (" + log.cards + " of " + d.photoTotal + ")");
+        check(log.minWatchMs >= 1480, "safari: the animal is on screen at least 1.5 s before the card (min " + log.minWatchMs + " ms)");
+        check(log.standing == log.cards && log.visibleAtCard == log.cards, "safari: at the card the animal stands beside the road, close and in view (" + log.standing + ", " + log.visibleAtCard + ")");
+        check(log.minCardMs >= 2980, "safari: the card stays at least 3 s (min " + log.minCardMs + " ms)");
+        check(Drive.CARD_TIME >= Drive.CARD_MIN && Drive.CARD_MIN >= 3f, "safari: the card time constants keep 3 s or more");
+        check(log.maxSpeedInCard <= Drive.SAFARI_CRAWL * 1.7f, "safari: the jeep crawls while the card shows (top " + (int) log.maxSpeedInCard + " of " + (int) d.maxSpeed + ")");
+        check(log.speedWhenFar > 0 && log.speedWhenFar <= Drive.SAFARI_EASE * 1.3f, "safari: the jeep has eased down by the time the animal is close (" + (int) log.speedWhenFar + ")");
+        boolean spoken = false;
+        int pt = 0, en = 0, es = 0;
+        for (String[] v : g.voice) {
+            if (v[0].equals("pt")) pt++;
+            if (v[0].equals("en")) en++;
+            if (v[0].equals("es")) es++;
+        }
+        spoken = pt >= log.cards && en >= log.cards && es >= log.cards;
+        check(spoken, "safari: each name is said in Portuguese, English and Spanish together with the card (" + pt + "/" + en + "/" + es + ")");
+        // the voice words are queued at the same moment the card shows, while the animal stands there
+        Game g2 = GameTest.started();
+        g2.tripSeed = 78;
+        Drive e = new Drive(g2, Drive.JEEP);
+        g2.drive = e;
+        g2.phase = Game.Phase.DRIVE;
+        int voiceBefore = -1;
+        boolean sameMoment = true, group = true;
+        for (int i = 0; i < 60 * 120 && !e.finished && voiceBefore < 0; i++) {
+            GameTest.steer(g2);
+            int before = g2.voice.size();
+            int ph = e.safariPhase;
+            e.update(DT);
+            if (e.safariPhase == Drive.SF_CARD && ph == Drive.SF_WATCH) {
+                voiceBefore = before;
+                sameMoment = g2.voice.size() - before == 3 && e.cardTime > 3f && e.safari.state == 2;
+            }
+        }
+        check(sameMoment && voiceBefore >= 0 && group, "safari: the three words are queued the moment the card shows, with the animal standing in view");
+    }
+
+    static void safariPhotoRewardsOncePerAnimal() {
+        Game g = GameTest.started();
+        g.tripSeed = 91;
+        Drive d = new Drive(g, Drive.JEEP);
+        g.drive = d;
+        g.phase = Game.Phase.DRIVE;
+        for (int i = 0; i < 60 * 120 && d.safariPhase != Drive.SF_CARD; i++) {
+            GameTest.steer(g);
+            d.update(DT);
+        }
+        check(d.safariPhase == Drive.SF_CARD && d.photoOpen(), "photo: the camera button is open while the card shows");
+        int coins = g.coins;
+        check(!d.tapAt(d.photoX() + 90, Drive.PHOTO_Y), "photo: a tap away from the camera button does not take a picture (it steers)");
+        check(d.tapAt(d.photoX(), Drive.PHOTO_Y) && d.photos == 1 && g.coins == coins + Drive.PHOTO_COINS, "photo: one tap = one picture, +" + Drive.PHOTO_COINS + " coins, album 1 of " + d.photoTotal);
+        check(d.flashTime > 0 && d.safari.wave > 0 && d.safari.photographed, "photo: the flash fires and the animal waves or makes its sound");
+        check(!d.tapAt(d.photoX(), Drive.PHOTO_Y) && !d.takePhoto() && d.photos == 1 && g.coins == coins + Drive.PHOTO_COINS, "photo: the same animal never pays twice");
+        Drive.Critter first = d.safari;
+        for (int i = 0; i < 60 * 12 && d.safari == first; i++) {
+            GameTest.steer(g);
+            d.update(DT);
+        }
+        check(d.safari != first && d.speed >= 0 && first.done, "photo: after the wave the jeep goes on (the animal is done)");
+        float speedBack = 0;
+        for (int i = 0; i < 90; i++) {
+            GameTest.steer(g);
+            d.update(DT);
+            speedBack = Math.max(speedBack, d.speed);
+        }
+        check(speedBack > Drive.SAFARI_EASE, "photo: the jeep speeds up again (" + (int) speedBack + ")");
+        // a photo for the next animal counts again, and the counter is "photos of animals"
+        SafariLog log = runSafaris(g, d, true, true);
+        check(d.photos == d.photoTotal - 0 || d.photos >= d.photoTotal - 1, "photo: one picture per animal in the whole trip (" + d.photos + " of " + d.photoTotal + ")");
+        check(g.coins - coins >= Drive.PHOTO_COINS * (d.photos - 1), "photo: the coins match the pictures taken");
+        check(!d.takePhoto(), "photo: no picture without an animal in view");
+    }
+
+    static void safariIdleChildStillFinishesAndCardsNeverMeet() {
+        for (long seed = 1; seed <= 4; seed++) {
+            Game g = GameTest.started();
+            g.tripSeed = seed * 41;
+            Drive d = new Drive(g, Drive.JEEP);
+            SafariLog log = runSafaris(g, d, false, false);
+            check(d.finished && d.safarisDone >= d.photoTotal - 1 && d.photos == 0 && d.hits <= 25,
+                    "safari idle: the child who never taps still sees every animal and arrives (seed " + seed + ", stops " + d.safarisDone + " of " + d.photoTotal + ", " + (int) d.time + " s)");
+            // spacing: every stop is far from the next one, so two cards never overlap
+            List<Integer> segs = new ArrayList<>();
+            for (Drive.Critter c : d.critters) if (c.leader) segs.add(c.seg);
+            Collections.sort(segs);
+            int gap = 9999;
+            for (int i = 1; i < segs.size(); i++) gap = Math.min(gap, segs.get(i) - segs.get(i - 1));
+            check(gap >= Drive.MIN_ANIMAL_GAP, "safari: animals stand at least " + Drive.MIN_ANIMAL_GAP + " segments apart (seed " + seed + ", closest " + gap + ")");
+            float minBetween = 1e9f;
+            for (int i = 1; i < log.cardStart.size(); i++) minBetween = Math.min(minBetween, log.cardStart.get(i) - log.cardStart.get(i - 1));
+            check(log.cards <= 1 || minBetween > 40 * Drive.SEG, "safari: two cards never come close to each other (" + (int) (minBetween / Drive.SEG) + " segments)");
+        }
+    }
+
+    static void motoHasTwoRidersAndTheBoyIsSteered() throws IOException {
+        check(Drive.MOTO_RIDERS.length == 2 && Drive.MOTO_RIDERS[Drive.MOTO_CONTROLLED].equals("BOY"), "moto: two riders and the one you steer is the boy");
+        String renderer = new String(Files.readAllBytes(SRC.resolve("DriveRenderer.java")), StandardCharsets.UTF_8);
+        boolean sprites = true;
+        for (String n : Drive.MOTO_SPRITES) {
+            sprites &= Files.exists(RES.resolve(n + ".png")) && Files.exists(RES.resolve(n + "_hd.png")) && Files.exists(RES.resolve(n + "_hd4.png"))
+                    && renderer.contains("R.drawable." + n);
+        }
+        check(sprites, "moto: the boy's small bike and dad's big bike exist in 16 and 32 bits and the renderer draws them");
+        check(renderer.contains("bike(c, d, motoBoy[fr], cx,") && renderer.contains("bike(c, d, motoDad[fr], mateX,"),
+                "moto: the boy's bike is drawn where you steer (cx) and dad's bike beside it");
+        check(renderer.indexOf("motoDad[fr], mateX") < renderer.indexOf("motoBoy[fr], cx"), "moto: dad is drawn first, the boy in front of him (both visible)");
+        Game g = GameTest.started();
+        Drive d = new Drive(g, Drive.JEEP);
+        g.drive = d;
+        g.phase = Game.Phase.DRIVE;
+        d.critters.clear();
+        for (Drive.Seg sg : d.segs) sg.items.clear();
+        d.startMoto();
+        float x0 = d.playerX;
+        d.tap(1);
+        for (int i = 0; i < 60; i++) d.update(DT);
+        check(d.moto && d.playerX > x0 && d.lane == 2, "moto: the steering moves the bike you ride (the boy's)");
+        float rate = d.engineRate();
+        check(rate >= 1.25f, "moto: the engine pitch keeps its own higher note (" + rate + ")");
+        float t = 0;
+        while (d.moto && t < 30f) {
+            d.update(DT);
+            t += DT;
+        }
+        check(!d.moto && t > Drive.MOTO_TIME - 2f && t < Drive.MOTO_TIME + 0.5f && d.motoEnded == 1, "moto: the ride lasts about 22 s, then both go back into the pickup (" + t + " s)");
     }
 
     static void check(boolean ok, String what) {

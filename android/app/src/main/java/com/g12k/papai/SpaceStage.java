@@ -214,13 +214,13 @@ final class SpaceStage extends Stage {
             say("pt", "TRÊS, DOIS, UM!");
             say("en", "THREE, TWO, ONE!");
             say("es", "TRES, DOS, UNO!");
-            talk(0, "VAMOS PARA O ESPAÇO, " + game.who().call + "!");
+            talk(0, Lines.get("stage.space.lets_go_to_space_call", "call", game.who().call));
         }
         if (phaseT >= COUNT_T) {
             go(P_LIFT);
             sound(Game.S_GO);
             word("ROCKET", "COHETE");
-            talk(1, "DECOLAR!");
+            talk(1, Lines.get("stage.space.lift_off"));
         }
     }
 
@@ -274,7 +274,7 @@ final class SpaceStage extends Stage {
         shots.clear();
         sound(Game.S_HOORAY);
         word("GALAXY", "GALAXIA");
-        talk(0, "UAU! OUTRA GALÁXIA!");
+        talk(0, Lines.get("stage.space.wow_another_galaxy"));
     }
 
     private void tickGalaxy(float dt) {
@@ -285,11 +285,11 @@ final class SpaceStage extends Stage {
         if (!alienWord && phaseT > 2.6f) {
             alienWord = true;
             word("ALIEN", "EXTRATERRESTRE");
-            talk(1, "OLÁ, AMIGOS!");
+            talk(1, Lines.get("stage.space.hello_friends"));
         }
         if (phaseT >= GALAXY_T) {
             go(P_TURN);
-            talk(0, "VAMOS VOLTAR PARA CASA!");
+            talk(0, Lines.get("stage.space.lets_go_back_home"));
             sound(Game.S_WHOOSH);
         }
     }
@@ -329,7 +329,7 @@ final class SpaceStage extends Stage {
             stars.clear();
             powers.clear();
             sound(Game.S_WHOOSH);
-            talk(0, "SEGURA FIRME!");
+            talk(0, Lines.get("stage.space.hold_on_tight"));
         }
     }
 
@@ -366,13 +366,13 @@ final class SpaceStage extends Stage {
             shipY = LANDED_Y;
             sound(Game.S_BOING);
             for (int i = 0; i < 8; i++) puff(2, shipX + (i - 3.5f) * 6, 148);
-            talk(0, "CHEGAMOS EM CASA!");
+            talk(0, Lines.get("stage.space.we_are_home"));
         }
     }
 
     private void tickWave(float dt) {
         if (phaseT >= WAVE_T) {
-            talk(1, "QUE VIAGEM LEGAL!");
+            talk(1, Lines.get("stage.space.what_a_cool_trip"));
             finish();
         }
     }
@@ -922,7 +922,7 @@ final class SpaceStage extends Stage {
         }
         if (starsGot == GOAL_STARS) {
             floatText(shipX, shipY - 18, "META!", 0xFF7CF0A0);
-            talk(0, "JUNTAMOS TODAS AS ESTRELAS!");
+            talk(0, Lines.get("stage.space.we_collected_all_the_stars"));
         }
     }
 

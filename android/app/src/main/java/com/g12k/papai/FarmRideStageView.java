@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 
 /** Draws the farm ride: parallax hills and fields, a fenced dirt road, the vehicle with the family, farm animals and the HUD. */
 final class FarmRideStageView implements StageView {
+    private static final SceneTheme.Mood MOOD = new SceneTheme.Mood();
     static final float BASE = 152f, ROAD_TOP = 141f, ROAD_BOTTOM = 166f, MEADOW_Y = 138f;
 
     @Override
@@ -13,7 +14,7 @@ final class FarmRideStageView implements StageView {
         int w = f.viewW;
         float cam = f.carX - f.screenX();
         sky(c, px, f, w, cam);
-        hills(c, px, w, cam);
+        hills(c, px, f, w, cam);
         fields(c, px, f, w, cam);
         meadow(c, px, f, w, cam);
         road(c, px, w, cam);
@@ -37,7 +38,7 @@ final class FarmRideStageView implements StageView {
         px.rect(c, 0, 40, w, 36, 0xFF92D6F6);
         px.rect(c, 0, 76, w, 40, 0xFFB8E6F8);
         px.circle(c, w - 58, 46, 10, 0xFFFFE27A);
-        float cc = cam * 0.08f;
+        float cc = cam * 0.08f + f.time * 3f;
         for (int i = (int) Math.floor(cc / 120f) - 1; i < (cc + w) / 120f + 1; i++) {
             float x = i * 120f + FarmRideArt.hash(i) % 60 - cc;
             float y = 34 + FarmRideArt.hash(i + 99) % 30;
@@ -54,17 +55,20 @@ final class FarmRideStageView implements StageView {
         }
     }
 
-    private void hills(Canvas c, Pix px, int w, float cam) {
+    private void hills(Canvas c, Pix px, FarmRideStage f, int w, float cam) {
         float far = cam * 0.15f;
         for (int i = (int) Math.floor(far / 110f) - 1; i < (far + w) / 110f + 2; i++) {
             float h = 20 + FarmRideArt.hash(i) % 16;
             px.oval(c, i * 110f - far, 108, 78, h, 0xFF9CD08A);
         }
+        // far farm life on the far hills: windmills, silos, barns, cows, tree lines (no city buildings)
+        ScenicArt.layer(c, px, SceneTheme.FARM, SceneTheme.LAYER_FAR, w, cam, 0.15f, 170f, 100f, 0.5f, f.time, MOOD, true);
         float mid = cam * 0.3f;
         for (int i = (int) Math.floor(mid / 90f) - 1; i < (mid + w) / 90f + 2; i++) {
             float h = 12 + FarmRideArt.hash(i + 40) % 14;
             px.oval(c, i * 90f - mid + 20, 116, 64, h, 0xFF72BE5A);
         }
+        ScenicArt.layer(c, px, SceneTheme.FARM, SceneTheme.LAYER_MID, w, cam, 0.4f, 150f, 113f, 0.75f, f.time, MOOD, true);
     }
 
     private void fields(Canvas c, Pix px, FarmRideStage f, int w, float cam) {

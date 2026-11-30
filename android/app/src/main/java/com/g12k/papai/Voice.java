@@ -3,7 +3,9 @@ package com.g12k.papai;
 import android.content.Context;
 import android.speech.tts.TextToSpeech;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -19,65 +21,85 @@ final class Voice {
 
     private TextToSpeech tts;
     private boolean ready;
-    private final Map<String, android.speech.tts.Voice> best = new HashMap<>();
+    /** For each language, the best group of engine voices (deterministic order): a character takes one by its slot. */
+    private final Map<String, List<android.speech.tts.Voice>> best = new HashMap<>();
     private String lastText = "";
     private long lastAt;
     private int waiting;
 
     Voice(Context ctx) {
-        tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
-            ready = status == TextToSpeech.SUCCESS;
-            if (ready) pickVoices();
-        });
+        try {
+            tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
+                ready = status == TextToSpeech.SUCCESS;
+                if (ready) pickVoices();
+            });
+        } catch (RuntimeException e) {
+            tts = null; // no engine on this phone: the game is silent but never blocked
+        }
     }
 
     private static Locale locale(String lang) {
         return "en".equals(lang) ? Locale.US : "es".equals(lang) ? Locale.forLanguageTag("es-ES") : Locale.forLanguageTag("pt-BR");
     }
 
-    /** The clearest offline voice of each language (the phone default is often a low quality one). */
+    /** The clearest offline voices of each language (the phone default is often a low quality one). */
     private void pickVoices() {
-        Set<android.speech.tts.Voice> all;
         try {
-            all = tts.getVoices();
-        } catch (RuntimeException e) {
-            return;
-        }
-        if (all == null) return;
-        for (String lang : new String[]{"en", "es", "pt"}) {
-            Locale want = locale(lang);
-            android.speech.tts.Voice pick = null;
-            for (android.speech.tts.Voice v : all) {
-                if (v.getLocale() == null || !v.getLocale().getLanguage().equals(want.getLanguage())) continue;
-                if (v.isNetworkConnectionRequired()) continue;
-                if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
-                boolean sameCountry = want.getCountry().equals(v.getLocale().getCountry());
-                if (pick == null || score(v, sameCountry) > score(pick, want.getCountry().equals(pick.getLocale().getCountry()))) pick = v;
+            Set<android.speech.tts.Voice> set = tts.getVoices();
+            if (set == null) return;
+            List<android.speech.tts.Voice> all = new ArrayList<>(set);
+            List<VoicePicker.Option> options = new ArrayList<>();
+            for (int i = 0; i < all.size(); i++) {
+                android.speech.tts.Voice v = all.get(i);
+                Locale l = v.getLocale();
+                if (l == null) continue;
+                boolean missing = v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED);
+                options.add(new VoicePicker.Option(i, v.getName(), l.getLanguage(), l.getCountry(), v.getQuality(),
+                        v.getLatency(), v.isNetworkConnectionRequired(), missing));
             }
-            if (pick != null) best.put(lang, pick);
+            for (String lang : new String[]{"en", "es", "pt"}) {
+                Locale want = locale(lang);
+                List<android.speech.tts.Voice> group = new ArrayList<>();
+                for (int id : VoicePicker.shortlist(options, want.getLanguage(), want.getCountry())) group.add(all.get(id));
+                if (!group.isEmpty()) best.put(lang, group);
+            }
+        } catch (RuntimeException e) {
+            best.clear(); // a broken engine: the plain language voice is used
         }
     }
 
-    private static int score(android.speech.tts.Voice v, boolean sameCountry) {
-        return v.getQuality() + (sameCountry ? 1000 : 0) - v.getLatency();
+    /** lang is "en", "es" or "pt". Narration: the neutral voice. */
+    void say(String lang, String text, boolean muted) {
+        say(lang, text, muted, VoiceProfile.NARRATOR);
     }
 
-    /** lang is "en", "es" or "pt". */
-    void say(String lang, String text, boolean muted) {
+    /** Says the text with the voice color of a person. Never throws: a missing or broken engine is just silence. */
+    void say(String lang, String text, boolean muted, VoiceProfile who) {
         if (!ready || muted || tts == null || text == null || text.isEmpty()) return;
         long now = System.currentTimeMillis();
         if (text.equals(lastText) && now - lastAt < 1500) return; // the same word twice in a row is noise
         lastText = text;
         lastAt = now;
-        android.speech.tts.Voice v = best.get(lang);
-        int ok = v != null ? tts.setVoice(v) : tts.setLanguage(locale(lang));
-        if (v == null && (ok == TextToSpeech.LANG_MISSING_DATA || ok == TextToSpeech.LANG_NOT_SUPPORTED)) return;
-        tts.setSpeechRate(0.9f); // a bit slower for a small child
-        tts.setPitch(1.08f); // a little brighter and friendlier
-        if (!tts.isSpeaking()) waiting = 0;
-        int mode = waiting >= MAX_QUEUE ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
-        waiting = mode == TextToSpeech.QUEUE_FLUSH ? 1 : waiting + 1;
-        tts.speak(text.toLowerCase(locale(lang)), mode, null, "w" + now);
+        try {
+            VoiceProfile p = who == null ? VoiceProfile.NARRATOR : who;
+            List<android.speech.tts.Voice> group = best.get(lang);
+            int ok = TextToSpeech.SUCCESS;
+            if (group != null && !group.isEmpty()) {
+                ok = tts.setVoice(group.get(Math.floorMod(p.slot, group.size())));
+            }
+            if (group == null || group.isEmpty() || ok != TextToSpeech.SUCCESS) {
+                ok = tts.setLanguage(locale(lang));
+                if (ok == TextToSpeech.LANG_MISSING_DATA || ok == TextToSpeech.LANG_NOT_SUPPORTED) return;
+            }
+            tts.setSpeechRate(p.rate);
+            tts.setPitch(p.pitch);
+            if (!tts.isSpeaking()) waiting = 0;
+            int mode = waiting >= MAX_QUEUE ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+            waiting = mode == TextToSpeech.QUEUE_FLUSH ? 1 : waiting + 1;
+            tts.speak(text.toLowerCase(locale(lang)), mode, null, "w" + now);
+        } catch (RuntimeException e) {
+            // the engine died: the game goes on without voice
+        }
     }
 
     void release() {

@@ -108,8 +108,8 @@ final class BossStage extends Stage {
         super(game, seed);
         px = viewW * 0.3f;
         bx = viewW * 0.62f;
-        talk(0, "VAMOS, " + game.who().call + "! JOGA A FRUTA!");
-        if (game.trio()) talk(2, "BORA, GENTE!");
+        talk(0, Lines.get("stage.boss.come_on_call_throw_the", "call", game.who().call));
+        if (game.trio()) talk(2, Lines.get("stage.boss.lets_go_guys"));
     }
 
     @Override
@@ -235,7 +235,7 @@ final class BossStage extends Stage {
         laughTimer = 7f + rnd.nextFloat() * 5f;
         laugh = Math.max(laugh, 1f);
         sound(Game.S_LAUGH);
-        bossSays("HA HA HA!", null, 1.2f);
+        bossSays(Lines.get("stage.boss.laugh"), null, 1.2f);
     }
 
     private void tip(String s) {
@@ -285,7 +285,7 @@ final class BossStage extends Stage {
             if (throwCd > 0) return false;
             if (ammo <= 0) {
                 sound(Game.S_BEEP);
-                tip("ESPERA UM POUQUINHO!");
+                tip(Lines.get("stage.boss.tip_wait"));
                 return false;
             }
             ammo--;
@@ -616,7 +616,7 @@ final class BossStage extends Stage {
         addCoins(-HIT_COST);
         sound(Game.S_BUMP);
         laugh = 1f;
-        if (hits == 1 || hits % 4 == 0) tip("CUIDADO COM O CÍRCULO!");
+        if (hits == 1 || hits % 4 == 0) tip(Lines.get("stage.boss.tip_circle"));
     }
 
     private void helper(float dt) {
@@ -667,10 +667,10 @@ final class BossStage extends Stage {
             if (phase < 2) {
                 setState(ST_TAUNT);
                 sound(Game.S_BOING);
-                if (phase == 0) bossSays("HUM! TOMA ISSO!", null, TAUNT - 0.2f);
+                if (phase == 0) bossSays(Lines.get("stage.boss.taunt"), null, TAUNT - 0.2f);
                 else {
-                    bossSays("AGORA EU FIQUEI", "BRAVO!", TAUNT - 0.2f);
-                    talk(0, "ELE TÁ BRAVO! CUIDADO!");
+                    bossSays(Lines.get("stage.boss.angry_1"), Lines.get("stage.boss.angry_2"), TAUNT - 0.2f);
+                    talk(0, Lines.get("stage.boss.he_is_angry_watch_out"));
                 }
             } else {
                 startDefeat();
@@ -689,7 +689,7 @@ final class BossStage extends Stage {
         attacks.clear();
         hurt = 9f;
         sound(Game.S_CRASH);
-        bossSays("NÃÃÃO! MINHA MÁQUINA!", null, 1.6f);
+        bossSays(Lines.get("stage.boss.defeat"), null, 1.6f);
     }
 
     private void updateDefeat(float dt) {
@@ -713,7 +713,7 @@ final class BossStage extends Stage {
                 umbrella = true;
                 umbX = bx;
                 umbY = by;
-                bossSays("GRRR! EU VOLTO!", null, 2.6f);
+                bossSays(Lines.get("stage.boss.retreat"), null, 2.6f);
             }
             umbX += 22 * dt;
             umbY -= 14 * dt;
@@ -724,12 +724,12 @@ final class BossStage extends Stage {
                 for (int i = 0; i < 8; i++) {
                     puff(2, viewW / 2f, 120, (i - 3.5f) * 14, -30 - rnd.nextFloat() * 20, 4, 1.1f, CONFETTI[i % CONFETTI.length]);
                 }
-                talk(0, "CONSEGUIMOS!");
+                talk(0, Lines.get("stage.boss.we_did_it"));
             }
             if (t > 4.4f && !ended) {
                 ended = true;
-                talk(1, "AGORA PRA ESCOLA!");
-                if (game.trio()) talk(2, "UHUUL! GANHAMOS!");
+                talk(1, Lines.get("stage.boss.now_to_school"));
+                if (game.trio()) talk(2, Lines.get("stage.boss.yaaay_we_won"));
             }
         }
         if (t >= DEFEAT_END) finish();

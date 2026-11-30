@@ -99,6 +99,133 @@ def moto(frame):
     return _outline(_pad(img))
 
 
+# ------------------------------------------------------------------ the two riders: the boy on his own small bike, dad on a bigger one
+# Both are written against a "pen" with PIL-like calls (rectangle, polygon, ellipse, line, point), so the 16 bit sprite and its
+# hand tuned 32 bit twin (hd_art.moto_hd) are drawn from the very same shapes: the twin is the same bike, smoothed and shaded.
+
+TEAL, TEAL_D, TEAL_L = (22, 190, 186, 255), (12, 130, 134, 255), (120, 240, 232, 255)
+PACK, PACK_D = (230, 60, 56, 255), (170, 34, 40, 255)
+JEANS = (52, 86, 160, 255)
+SNEAKER = (250, 250, 250, 255)
+MOTO_BOY_SIZE = (28, 34)   # the canvas before the 1 pixel padding and outline
+MOTO_DAD_SIZE = (40, 48)
+
+
+def draw_moto_boy(d, frame):
+    """The boy's own kid motorbike from behind: a small bright teal bike, one pipe, a blue helmet with a star,
+    a green jacket, jeans, white sneakers and the red school backpack on his back."""
+    d.rectangle([11, 29, 16, 33], fill=TIRE)  # rear tire, the tread moves with the frame
+    for y in range(30 + frame, 33, 2):
+        d.line([(11, y), (16, y)], fill=GRAY_D)
+    d.polygon([(8, 22), (19, 22), (21, 30), (6, 30)], fill=TEAL)  # the little body
+    d.rectangle([8, 22, 19, 23], fill=TEAL_L)
+    d.polygon([(6, 30), (8, 22), (9, 22), (8, 30)], fill=TEAL_D)
+    d.polygon([(21, 30), (19, 22), (18, 22), (19, 30)], fill=TEAL_D)
+    d.rectangle([12, 24, 14, 29], fill=WHITE)  # racing stripe
+    d.rectangle([12, 28, 14, 29], fill=RED)  # tail light
+    d.rectangle([16, 27, 18, 32], fill=GRAY_L)  # the pipe
+    d.rectangle([16, 31, 18, 32], fill=GRAY_D)
+    d.rectangle([6, 22, 8, 28], fill=JEANS)  # legs
+    d.rectangle([19, 22, 21, 28], fill=JEANS)
+    d.rectangle([4, 28, 8, 30], fill=SNEAKER)  # white sneakers resting on the footpegs
+    d.rectangle([19, 28, 23, 30], fill=SNEAKER)
+    d.rectangle([4, 30, 8, 30], fill=GRAY_L)
+    d.rectangle([19, 30, 23, 30], fill=GRAY_L)
+    d.rectangle([1, 20, 7, 21], fill=GRAY_D)  # handlebar
+    d.rectangle([20, 20, 26, 21], fill=GRAY_D)
+    d.rectangle([4, 12, 7, 19], fill=GREEN)  # arms
+    d.rectangle([20, 12, 23, 19], fill=GREEN)
+    d.rectangle([2, 18, 5, 20], fill=SKIN)  # hands on the grips
+    d.rectangle([22, 18, 25, 20], fill=SKIN)
+    d.polygon([(8, 10), (19, 10), (21, 23), (6, 23)], fill=GREEN)  # the jacket
+    d.rectangle([8, 19, 19, 23], fill=GREEN_D)
+    d.rectangle([8, 11, 19, 21], fill=PACK)  # the school backpack
+    d.rectangle([8, 19, 19, 21], fill=PACK_D)
+    d.rectangle([10, 15, 17, 18], fill=YELLOW)  # its pocket
+    d.rectangle([10, 15, 17, 15], fill=YELLOW_D)
+    d.rectangle([13, 16, 14, 18], fill=YELLOW_D)
+    d.rectangle([12, 10, 15, 11], fill=GRAY_D)  # carry handle
+    d.rectangle([7, 11, 8, 20], fill=PACK_D)  # straps over the shoulders
+    d.rectangle([19, 11, 20, 20], fill=PACK_D)
+    d.ellipse([8, 0, 19, 11], fill=BLUE)  # helmet
+    d.ellipse([10, 1, 15, 5], fill=BLUE_L)
+    d.rectangle([8, 8, 19, 10], fill=BLUE_D)
+    for xy in ((13, 3), (13, 4), (13, 5), (12, 4), (14, 4)):  # a yellow star
+        d.point(xy, fill=YELLOW)
+    if hasattr(d, "gloss"):
+        d.gloss([10, 1, 14, 4])
+
+
+def draw_moto_dad(d, frame):
+    """Dad's big sporty bike from behind: orange fairing, twin silver exhausts, a wide tire, dad in a blue jacket and a red helmet."""
+    d.rectangle([16, 36, 23, 47], fill=TIRE)
+    for y in range(37 + frame, 47, 3):
+        d.line([(16, y), (23, y)], fill=GRAY_D)
+    d.line([(19, 36), (19, 47)], fill=GRAY_D)
+    for x0 in (9, 27):  # twin exhausts
+        d.rectangle([x0, 33, x0 + 3, 42], fill=GRAY_L)
+        d.rectangle([x0, 33, x0 + 1, 42], fill=WHITE)
+        d.rectangle([x0 + 2, 33, x0 + 3, 42], fill=GRAY)
+        d.rectangle([x0, 41, x0 + 3, 42], fill=GRAY_D)
+    d.polygon([(13, 38), (27, 38), (31, 28), (29, 22), (11, 22), (9, 28)], fill=ORANGE)
+    d.polygon([(11, 22), (29, 22), (27, 25), (13, 25)], fill=ORANGE_L)
+    d.polygon([(9, 28), (13, 38), (15, 38), (12, 28)], fill=ORANGE_D)
+    d.polygon([(31, 28), (27, 38), (25, 38), (28, 28)], fill=ORANGE_D)
+    d.rectangle([18, 28, 21, 37], fill=WHITE)  # racing stripe
+    d.rectangle([17, 36, 22, 38], fill=RED)  # glowing tail light
+    d.point((18, 37), fill=(255, 220, 200, 255))
+    d.rectangle([12, 22, 14, 30], fill=JEANS)  # legs along the tank
+    d.rectangle([25, 22, 27, 30], fill=JEANS)
+    d.rectangle([9, 14, 12, 21], fill=BLUE_D)  # arms
+    d.rectangle([27, 14, 30, 21], fill=BLUE_D)
+    d.rectangle([7, 13, 10, 15], fill=GRAY_D)  # handlebar ends and mirrors
+    d.rectangle([29, 13, 32, 15], fill=GRAY_D)
+    d.rectangle([5, 10, 8, 12], fill=GRAY_L)
+    d.rectangle([31, 10, 34, 12], fill=GRAY_L)
+    d.polygon([(12, 12), (28, 12), (30, 28), (10, 28)], fill=BLUE)  # jacket down to the seat
+    d.rectangle([12, 12, 27, 14], fill=BLUE_L)
+    d.rectangle([18, 15, 21, 27], fill=BLUE_D)
+    d.rectangle([10, 24, 29, 28], fill=BLUE_D)
+    d.ellipse([13, 0, 27, 13], fill=RED)  # helmet
+    d.ellipse([15, 1, 22, 6], fill=(255, 110, 100, 255))
+    d.rectangle([13, 9, 27, 11], fill=RED_D)
+    d.rectangle([19, 1, 20, 11], fill=WHITE)
+    if hasattr(d, "gloss"):
+        d.gloss([15, 1, 21, 5])
+
+
+class _PilPen:
+    def __init__(self, d):
+        self.d = d
+
+    def rectangle(self, box, fill):
+        self.d.rectangle(box, fill=fill)
+
+    def polygon(self, pts, fill):
+        self.d.polygon(pts, fill=fill)
+
+    def ellipse(self, box, fill):
+        self.d.ellipse(box, fill=fill)
+
+    def line(self, pts, fill):
+        self.d.line(pts, fill=fill)
+
+    def point(self, xy, fill):
+        self.d.point(xy, fill=fill)
+
+
+def moto_boy(frame):
+    img, d = _canvas(*MOTO_BOY_SIZE)
+    draw_moto_boy(_PilPen(d), frame)
+    return _outline(_pad(img))
+
+
+def moto_dad(frame):
+    img, d = _canvas(*MOTO_DAD_SIZE)
+    draw_moto_dad(_PilPen(d), frame)
+    return _outline(_pad(img))
+
+
 # ------------------------------------------------------------------ the new obstacles
 
 def barrier():
@@ -368,6 +495,9 @@ def build(sprite, pal):
     out = {}
     out["moto_0"] = moto(0)
     out["moto_1"] = moto(1)
+    for frame in range(2):
+        out[f"moto_boy_{frame}"] = moto_boy(frame)
+        out[f"moto_dad_{frame}"] = moto_dad(frame)
     out["rw_barrier"] = barrier()
     out["rw_flag_0"] = flagman(0)
     out["rw_flag_1"] = flagman(1)

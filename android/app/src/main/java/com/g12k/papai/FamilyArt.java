@@ -32,8 +32,8 @@ final class FamilyArt {
         int glasses = GLASS_NONE;
         boolean moustache, bow, flower, openMouth, sandals;
         float hem = 17;           // where the skirt ends, in units above the feet
-        boolean tank, socks, book, beads, boots, tiara, waistHair, stars;
-        int band, wrist, cape, glassTint;
+        boolean tank, socks, book, beads, boots, crown, waistHair, blooms;
+        int band, wrist, cape, glassTint, scarf, leggings;
     }
 
     private static final Style[] STYLES = new Style[Game.COMPANIONS];
@@ -91,12 +91,12 @@ final class FamilyArt {
         s.shoe = 0xFF3C3C42; s.sole = 0xFFFFFFFF; s.openMouth = true; s.socks = true;
         STYLES[Game.C_PEDRO] = s;
 
-        s = new Style(); // bia, the heroine: long black hair, gold tiara with a star, red top, gold belt, starry blue skirt, red boots, small cape
-        s.hairStyle = H_LONG; s.hair = 0xFF2A2030; s.hairSh = 0xFF1A141E; s.hairHi = 0xFF4A3E56; s.brow = 0xFF1A141E;
-        s.top = 0xFFE22834; s.topSh = 0xFFAA1C28; s.trim = 0xFFFAD028; s.detail = D_BELT; s.sleeve = 0.3f; s.torsoW = 25; s.head = 21;
-        s.bottomKind = B_SKIRT; s.bottom = 0xFF3464D6; s.bottomSh = 0xFF2448A8; s.hem = 27; s.stars = true;
-        s.shoe = 0xFFD2283C; s.sole = 0xFFFAD028; s.boots = true; s.openMouth = true;
-        s.tiara = true; s.wrist = 0xFFFAD028; s.cape = 0xFF961630;
+        s = new Style(); // bia, the explorer ballerina: dark brown hair, flower crown, teal top, coral sash and scarf, lilac flower skirt, purple leggings, tan boots, short purple cape
+        s.hairStyle = H_LONG; s.hair = 0xFF3A2418; s.hairSh = 0xFF24140E; s.hairHi = 0xFF5C3C2A; s.brow = 0xFF24140E;
+        s.top = 0xFF18A0A0; s.topSh = 0xFF107878; s.trim = 0xFFF07864; s.detail = D_BELT; s.sleeve = 0.3f; s.torsoW = 25; s.head = 21;
+        s.bottomKind = B_SKIRT; s.bottom = 0xFF7846BE; s.bottomSh = 0xFF5A3496; s.hem = 27; s.blooms = true; s.leggings = 0xFF4A2C86;
+        s.shoe = 0xFFA06838; s.sole = 0xFF6E4628; s.boots = true; s.openMouth = true;
+        s.crown = true; s.scarf = 0xFFF07864; s.cape = 0xFF542C8C;
         STYLES[Game.C_BIA] = s;
         STYLES[Game.C_TRIO] = STYLES[Game.C_BIA];
     }
@@ -199,7 +199,7 @@ final class FamilyArt {
         float u = h / 100f;
         float r = st.head * u, headY = feetY - h + r;
         float hipY = feetY - 25 * u;
-        boolean skinLegs = st.bottomKind != B_PANTS;
+        boolean skinLegs = st.bottomKind != B_PANTS && st.leggings == 0;
         if (st.cape != 0) cape(c, px, st, cx, feetY - 65 * u, feetY, u, time);
         if (st.waistHair) waistHair(c, px, st, cx, headY, r, feetY - 33 * u, time);
         // legs and feet
@@ -213,7 +213,7 @@ final class FamilyArt {
                     BoyArt.limb(c, px, hx, hipY, hx + (fx - hx) * k, hipY + (fy - 3 * u - hipY) * k, 10.5f * u, st.bottom);
                 }
             } else {
-                BoyArt.limb(c, px, hx, hipY, fx, fy - 3 * u, 9.5f * u, st.bottom);
+                BoyArt.limb(c, px, hx, hipY, fx, fy - 3 * u, 9.5f * u, st.leggings != 0 ? st.leggings : st.bottom);
             }
             shoe(c, px, st, s, fx, fy, u);
         }
@@ -224,7 +224,7 @@ final class FamilyArt {
             px.poly(c, Pix.OUTLINE, cx - 14.5f * u, sy - 1, cx + 14.5f * u, sy - 1, cx + 14.5f * u + flare, hem + 1, cx - 14.5f * u - flare, hem + 1);
             px.poly(c, st.bottom, cx - 13.5f * u, sy, cx + 13.5f * u, sy, cx + 13.5f * u + flare, hem, cx - 13.5f * u - flare, hem);
             px.poly(c, st.bottomSh, cx + 4 * u, sy, cx + 13.5f * u, sy, cx + 13.5f * u + flare, hem, cx + 8 * u, hem);
-            if (st.stars) for (int k = -1; k <= 1; k++) star(c, px, cx + k * 9 * u, sy + 4.5f * u, 2.3f * u, 0xFFFFFFFF);
+            if (st.blooms) for (int k = -1; k <= 1; k++) flower(c, px, cx + k * 9 * u, sy + 5 * u, 9 * u, 0xFFFFFFFF, 0xFFF06EA8);
             if (st.detail == D_DOTS) { // the tie dye dress goes on below the waist
                 int[] dots = {0xFF965AC8, 0xFFFAD24A, 0xFF3CAA78, 0xFFFA5A8C};
                 for (int k = 0; k < 7; k++) {
@@ -242,6 +242,7 @@ final class FamilyArt {
         px.circle(c, cx, ty, 6 * u, BoyArt.SKIN);
         torso(c, px, st, cx - tw / 2, ty, tw, th, u);
         if (st.beads) beads(c, px, cx, ty, u);
+        if (st.scarf != 0) scarf(c, px, st.scarf, cx, ty, u);
         // arms
         for (int s = -1; s <= 1; s += 2) {
             float sx = cx + s * (st.torsoW / 2f + 0.5f) * u, syy = feetY - 60 * u;
@@ -277,7 +278,7 @@ final class FamilyArt {
             return;
         }
         if (st.socks) px.roundBox(c, fx - 4.2f * u + s * 1.5f * u, fy - 8 * u, 8.4f * u, 8 * u, 2 * u, 0xFFF6F6F6);
-        if (st.boots) { // red boots with a gold cuff
+        if (st.boots) { // explorer boots with a darker cuff
             px.roundBox(c, fx - 5 * u + s * 1.5f * u, fy - 9 * u, 10 * u, 13 * u, 3 * u, st.shoe);
             px.rect(c, fx - 5 * u + s * 1.5f * u, fy - 9 * u, 10 * u, 2.5f * u, st.sole);
             return;
@@ -391,10 +392,11 @@ final class FamilyArt {
             px.rect(c, cx - r * 0.9f, cy - r * 0.6f - 1, r * 1.8f, r * 0.2f + 2, Pix.OUTLINE);
             px.rect(c, cx - r * 0.9f, cy - r * 0.6f, r * 1.8f, r * 0.2f, st.band);
         }
-        if (st.tiara) { // a gold tiara with a star
-            px.rect(c, cx - r * 0.75f, cy - r * 0.72f - 1, r * 1.5f, r * 0.17f + 2, Pix.OUTLINE);
-            px.rect(c, cx - r * 0.75f, cy - r * 0.72f, r * 1.5f, r * 0.17f, 0xFFFAD028);
-            star(c, px, cx, cy - r * 0.86f, r * 0.3f, 0xFFFFE05A);
+        if (st.crown) { // a flower crown: pink and white flowers along the forehead
+            for (int k = -2; k <= 2; k++) {
+                flower(c, px, cx + k * r * 0.36f, cy - r * 0.8f + Math.abs(k) * r * 0.1f, r * 1.1f,
+                        k % 2 == 0 ? 0xFFF06EA8 : 0xFFFFFFFF, 0xFFFFF0B0);
+            }
         }
         if (st.bow) bow(c, px, cx - r * 0.62f, cy - r * 0.86f, r);
         if (st.flower) flower(c, px, cx + r * 0.62f, cy - r * 0.8f, r);
@@ -540,7 +542,7 @@ final class FamilyArt {
         px.circle(c, cx, ty + 11 * u, 2.4f * u, 0xFF3CAA78);
     }
 
-    /** The small heroine cape behind the body, swaying a little. */
+    /** The small cape behind the body, swaying a little. */
     private static void cape(Canvas c, Pix px, Style st, float cx, float shoulderY, float feetY, float u, float time) {
         float sw = (float) Math.sin(time * 3) * 2 * u, tw = st.torsoW * u;
         px.poly(c, Pix.OUTLINE, cx - tw * 0.5f - 1, shoulderY + 2 * u, cx + tw * 0.5f + 1, shoulderY + 2 * u, cx + tw * 0.5f + 10 * u + sw, feetY - 21 * u, cx - tw * 0.5f - 10 * u + sw, feetY - 21 * u);
@@ -571,13 +573,24 @@ final class FamilyArt {
     }
 
     private static void flower(Canvas c, Pix px, float x, float y, float r) {
-        int pink = 0xFFFA5A8C;
+        flower(c, px, x, y, r, 0xFFFA5A8C, 0xFFFFD84A);
+    }
+
+    private static void flower(Canvas c, Pix px, float x, float y, float r, int petal, int center) {
         for (int pass = 0; pass < 2; pass++) {
             for (int i = 0; i < 5; i++) {
                 double a = i * 2 * Math.PI / 5 - Math.PI / 2;
-                px.circle(c, x + (float) Math.cos(a) * r * 0.2f, y + (float) Math.sin(a) * r * 0.2f, pass == 0 ? r * 0.17f + 1 : r * 0.17f, pass == 0 ? Pix.OUTLINE : pink);
+                px.circle(c, x + (float) Math.cos(a) * r * 0.2f, y + (float) Math.sin(a) * r * 0.2f, pass == 0 ? r * 0.17f + 1 : r * 0.17f, pass == 0 ? Pix.OUTLINE : petal);
             }
-            px.circle(c, x, y, pass == 0 ? r * 0.13f + 1 : r * 0.13f, pass == 0 ? Pix.OUTLINE : 0xFFFFD84A);
+            px.circle(c, x, y, pass == 0 ? r * 0.13f + 1 : r * 0.13f, pass == 0 ? Pix.OUTLINE : center);
         }
+    }
+
+    /** A short scarf around the neck with one tail hanging on the chest. */
+    private static void scarf(Canvas c, Pix px, int color, float cx, float neckY, float u) {
+        px.oval(c, cx, neckY + 3 * u, 9 * u + 1, 3.6f * u + 1, Pix.OUTLINE);
+        px.oval(c, cx, neckY + 3 * u, 9 * u, 3.6f * u, color);
+        px.poly(c, Pix.OUTLINE, cx - 4.5f * u, neckY + 4 * u, cx - 0.5f * u, neckY + 4 * u, cx - 1 * u, neckY + 13 * u + 1, cx - 5 * u, neckY + 12 * u + 1);
+        px.poly(c, color, cx - 4 * u, neckY + 4.5f * u, cx - 1 * u, neckY + 4.5f * u, cx - 1.5f * u, neckY + 12 * u, cx - 4.5f * u, neckY + 11.5f * u);
     }
 }

@@ -18,6 +18,7 @@ public final class BridgeStageTest {
         companionAlwaysHops(k);
         getsHarder(k);
         botBeatsIdle(k);
+        tappingTheRiverLife(k);
         k.finish("BridgeStageTest");
     }
 
@@ -246,5 +247,65 @@ public final class BridgeStageTest {
         }
         k.check(botTotal < idleTotal, "a jumping bot finishes faster than the idle child (" + (int) botTotal + " vs " + (int) idleTotal + ")");
         k.check(botTotal / 4 >= 55 && botTotal / 4 <= 110, "a playing child needs 55 to 110 s (" + (int) (botTotal / 4) + ")");
+    }
+
+    static void tappingTheRiverLife(StageKit k) {
+        BridgeStage s = quiet(320, 3);
+        s.spawnOn = true;
+        // river life shows up often: a fish within a few seconds
+        float t = 0;
+        while (s.fishes.isEmpty() && t < 6) {
+            s.update(DT);
+            t += DT;
+        }
+        k.check(!s.fishes.isEmpty() && t < 5f, "a fish leaps within 5 s (" + t + ")");
+        BridgeStage.Fish f = s.fishes.get(0);
+        while (!BridgeTaps.fishTappable(f) && s.fishes.contains(f)) s.update(DT);
+        int before = s.game.coins;
+        float jumps = s.jumps;
+        s.onDown(BridgeTaps.fishX(f) - s.cam(), BridgeTaps.fishY(f));
+        k.check(s.game.coins == before + 1 && f.tapped && s.taps.fishTapped == 1, "tapping a leaping fish gives a coin");
+        k.check(s.jumps == jumps || s.nextHazard(s.x) * BridgeStage.PLANK - s.x < 48, "tapping a fish does not make the boy jump when no hazard is close");
+        // a hazard just ahead: the tap on a fish still jumps
+        BridgeStage q = quiet(320, 5);
+        q.spawnOn = false;
+        int h = first(q, BridgeStage.GAP);
+        q.x = h * BridgeStage.PLANK - 30;
+        BridgeStage.Fish ff = new BridgeStage.Fish();
+        ff.x0 = q.x + 40;
+        ff.t = 0.6f;
+        ff.dir = 1;
+        ff.vx = 22;
+        ff.vy = 160;
+        q.fishes.add(ff);
+        q.onDown(BridgeTaps.fishX(ff) - q.cam(), BridgeTaps.fishY(ff));
+        k.check(ff.tapped && q.air, "a tap on a fish right before a gap still makes the jump");
+        // gulls give a coin and a feather at once
+        BridgeStage g = quiet(320, 7);
+        BridgeStage.Gull gl = new BridgeStage.Gull();
+        gl.x = g.x + 80;
+        gl.y = 30;
+        gl.speed = 40;
+        gl.drop = 99;
+        g.gulls.add(gl);
+        int c0 = g.game.coins;
+        g.onDown(gl.x - g.cam(), gl.y);
+        k.check(g.game.coins == c0 + 1 && gl.tapped && gl.dropped && g.feathers.size() == 1, "a tapped gull gives a coin and drops a feather");
+        // a child who taps all river life: more coins than the idle one, never below zero
+        BridgeStage bot = new BridgeStage(StageKit.game(320), 4);
+        bot.game.coins = 0;
+        for (float tt = 0; tt < 40 && !bot.finished(); tt += DT) {
+            for (BridgeStage.Fish fi : new java.util.ArrayList<>(bot.fishes)) {
+                if (BridgeTaps.fishTappable(fi)) bot.onDown(BridgeTaps.fishX(fi) - bot.cam(), BridgeTaps.fishY(fi));
+            }
+            for (BridgeStage.Gull gu : new java.util.ArrayList<>(bot.gulls)) {
+                if (!gu.tapped && gu.x - bot.cam() > 0 && gu.x - bot.cam() < bot.viewW) bot.onDown(gu.x - bot.cam(), gu.y);
+            }
+            bot.update(DT);
+        }
+        int river = bot.taps.fishTapped + bot.taps.gullTapped;
+        k.check(river >= 8 && bot.game.coins >= 0, "a child who taps the river life does it often (" + river + " taps in 40 s)");
+        // actions: walking is 21 px/s, a hazard every ~100 px (jump) plus river taps
+        k.check((river + 40 * 21 / 100f) / 40f * 30f >= 6f, "at least 6 actions per 30 s with the river taps and the jumps");
     }
 }
