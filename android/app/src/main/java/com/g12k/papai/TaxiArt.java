@@ -243,29 +243,6 @@ final class TaxiArt {
 
     // ---------------------------------------------------------------- street
 
-    /** A traffic light on the sidewalk pole at x (the pole stands at y 126), with its stop line and zebra on the road. */
-    static void light(Pix px, Canvas c, float x, boolean red) {
-        px.rect(c, x - 1, 88, 2, 38, 0xFF5A5F6A);
-        px.box(c, x - 4, 66, 8, 22, 0xFF2A2E38);
-        px.circle(c, x, 71, 2.6f, red ? 0xFFFF3A3A : 0xFF5A2A2A);
-        px.circle(c, x, 77, 2.6f, 0xFF5A4A2A);
-        px.circle(c, x, 83, 2.6f, red ? 0xFF234A2A : 0xFF3AE05A);
-        px.rect(c, x - 24, 146, 3, 26, WHITE);
-        for (int i = 0; i < 3; i++) px.rect(c, x - 17 + i * 5, 128, 3, 44, 0xFFEDEDED);
-    }
-
-    /** A speed bump across the road at x, with a warning sign on the sidewalk 80 pixels before it. */
-    static void bump(Pix px, Canvas c, float x) {
-        px.oval(c, x, 168, 18, 4.5f, Pix.OUTLINE);
-        px.oval(c, x, 168, 17, 3.7f, 0xFFFFD43B);
-        for (int i = -2; i <= 2; i++) px.rect(c, x + i * 6 - 1.5f, 165, 3, 6, 0xFF2A2E38);
-        px.rect(c, x - 81, 100, 2, 26, 0xFF5A5F6A);
-        px.poly(c, Pix.OUTLINE, x - 91, 102, x - 71, 102, x - 80.5f, 86);
-        px.poly(c, 0xFFFFD43B, x - 88, 100.5f, x - 74, 100.5f, x - 80.5f, 90);
-        px.rect(c, x - 81.5f, 93, 2, 4, Pix.OUTLINE);
-        px.rect(c, x - 81.5f, 98, 2, 1.5f, Pix.OUTLINE);
-    }
-
     private static void duck(Pix px, Canvas c, float x, float y, float size, boolean mama, float t) {
         float sway = (float) Math.sin(t) * 1.2f;
         int body = mama ? 0xFFF4F4F8 : 0xFFFFD43B;
@@ -279,28 +256,33 @@ final class TaxiArt {
         px.rect(c, x + size * 0.3f, y - 0.5f, 1.5f, 1.5f, 0xFFFF8A1A);
     }
 
-    /** A duck family crossing the road at x: tt 0..1 is how far they are (0 on the near grass, 1 on the far sidewalk). */
-    static void ducks(Pix px, Canvas c, float x, float tt, float time) {
+    /** A duck family in a row, feet at footY: the mother and three little ones. */
+    static void ducks(Pix px, Canvas c, float x, float footY, float time) {
         for (int k = 3; k >= 0; k--) {
-            float p = Math.max(0f, Math.min(1f, tt * 1.25f - k * 0.09f));
-            float y = 171 - p * 42;
-            duck(px, c, x + (k == 0 ? 0 : (k - 2) * 6f), y, k == 0 ? 4.2f : 2.6f, k == 0, time * 9 + k * 1.7f);
+            duck(px, c, x + (k == 0 ? 0 : (k - 2) * 6f), footY, k == 0 ? 4.2f : 2.6f, k == 0, time * 9 + k * 1.7f);
         }
     }
 
-    /** The white zebra stripes of a crossing, across the whole road at x. */
-    static void zebra(Pix px, Canvas c, float x) {
-        for (int i = 0; i < 4; i++) px.rect(c, x - 10 + i * 6, 128, 3.5f, 44, 0xFFEDEDED);
+    /** A traffic cone standing on the road, wheels line at yb. */
+    static void cone(Pix px, Canvas c, float x, float yb) {
+        px.oval(c, x, yb + 1, 8, 2.5f, Pix.OUTLINE);
+        px.box(c, x - 7, yb - 2, 14, 4, 0xFF2A2E38);
+        px.poly(c, Pix.OUTLINE, x - 6, yb - 2, x + 6, yb - 2, x + 2.5f, yb - 20, x - 2.5f, yb - 20);
+        px.poly(c, 0xFFFF8A1A, x - 5, yb - 3, x + 5, yb - 3, x + 1.8f, yb - 19, x - 1.8f, yb - 19);
+        px.poly(c, WHITE, x - 3.6f, yb - 8, x + 3.6f, yb - 8, x + 2.9f, yb - 12, x - 2.9f, yb - 12);
     }
 
-    /** A crossing sign on the sidewalk: a blue square with a little walking person. */
-    static void crossSign(Pix px, Canvas c, float x) {
-        px.rect(c, x - 1, 104, 2, 22, 0xFF5A5F6A);
-        px.box(c, x - 7, 90, 14, 14, 0xFF3A7BE0);
-        px.ball(c, x, 94, 1.8f, WHITE);
-        px.rect(c, x - 1.5f, 96, 3, 4, WHITE);
-        px.line(c, x - 1, 100, x - 3, 103, 1, WHITE);
-        px.line(c, x + 1, 100, x + 3, 103, 1, WHITE);
+    /** A lane signal: a post with a light and, while red, a striped red block across the lane. warn pulses 0..1. */
+    static void laneLight(Pix px, Canvas c, float x, float yb, boolean red, float warn) {
+        if (red) {
+            int a = 0x60 + (int) (warn * 0x40);
+            px.rect(c, x - 9, yb - 12, 18, 18, (a << 24) | 0xFF3A3A);
+            for (int i = 0; i < 3; i++) px.rect(c, x - 9, yb - 10 + i * 6, 18, 2, WHITE);
+        }
+        px.rect(c, x - 1, yb - 34, 2, 30, 0xFF5A5F6A);
+        px.box(c, x - 4, yb - 46, 8, 16, 0xFF2A2E38);
+        px.circle(c, x, yb - 41, 2.6f, red ? 0xFFFF3A3A : 0xFF5A2A2A);
+        px.circle(c, x, yb - 34, 2.6f, red ? 0xFF234A2A : 0xFF3AE05A);
     }
 
     /** A friendly animal seen from the front, feet at (x, footY), s scales it (1 is the grown up). tt is the walk phase. */
@@ -409,21 +391,8 @@ final class TaxiArt {
         px.ball(c, x + 4.4f * s, hy + 2.4f * s, 1.2f * s, 0xFFFF9A8A);
     }
 
-    /** The animal of a crossing with its baby (not for the lion and ducks), walking from the near grass to the sidewalk. */
-    static void crosser(Pix px, Canvas c, int kind, float x, float tt, float time) {
-        float p = Math.max(0f, Math.min(1f, tt));
-        float y = 171 - p * 42, walk = time * 7;
-        if (kind == TaxiStage.GIRAFFE || kind == TaxiStage.HIPPO) {
-            float q = Math.max(0f, Math.min(1f, tt * 1.15f - 0.12f));
-            float s = 0.6f;
-            animal(px, c, kind, x + (kind == TaxiStage.GIRAFFE ? 15 : 17), 171 - q * 42, s, walk + 1.5f);
-        }
-        animal(px, c, kind, x, y, 1f, walk);
-    }
-
-    /** A passing car, drawn facing left (dir -1) or right (dir 1). beep shows the honk answer. */
-    static void other(Pix px, Canvas c, float cx, float yb, int color, float beep, float roll) {
-        int dir = -1;
+    /** A car, drawn facing left (dir -1) or right (dir 1). beep shows the honk answer. */
+    static void other(Pix px, Canvas c, float cx, float yb, int color, float beep, float roll, int dir) {
         float s = dir;
         for (int i = 0; i < 2; i++) {
             float wx = cx + s * (i == 0 ? 14 : -14);
@@ -445,7 +414,7 @@ final class TaxiArt {
                 px.line(c, cx + s * (22 + r), yb - 12 - r * 0.4f, cx + s * (24 + r), yb - 12, 1, WHITE);
                 px.line(c, cx + s * (24 + r), yb - 12, cx + s * (22 + r), yb - 12 + r * 0.4f, 1, WHITE);
             }
-            px.text(c, "BIIP!", cx + s * 30, yb - 30, 1, 0xFFFFE27A);
+            px.text(c, Lines.get("stage.taxi.honk"), cx + s * 30, yb - 30, 1, 0xFFFFE27A);
         }
     }
 

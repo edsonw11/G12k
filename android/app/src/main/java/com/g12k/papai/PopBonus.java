@@ -4,13 +4,15 @@ package com.g12k.papai;
  * ESTOURA A LETRA / ESTOURA A PALAVRA: balloons, cloud monsters and robots carrying letters or words float up from the
  * bottom (PopField). The prompt names one ("ESTOURE A LETRA A", "ESTOURE A PALAVRA APPLE"); a tap fires the confetti cannon
  * (PopShooter) at the nearest target (it homes in a little). A right pop bursts into confetti and the voice says it; a wrong
- * one only wobbles ("TENTE OUTRA") and the same prompt stays. 3 right pops make a round (PopTargetRules), 2 rounds make the
+ * one only wobbles (the wrong pop message) and the same prompt stays. 3 right pops make a round (PopTargetRules), 2 rounds make the
  * screen. The letters or words follow the chapter (letters in 1 and 2, English in 3, Spanish in 4, both in 5).
  * Never failed for good: an idle child gets a hint hand on the answer, a glowing answer, slower targets and the prompt
  * repeated aloud (the screen still waits for the child, like every bonus; the tests turn on help()).
  * Rules only, no Android classes. The drawing lives in PopBonusView.
  */
 final class PopBonus extends Bonus {
+    /** The wrong pop message, resolved once when the bonus starts. */
+    final String tryOtherText = Lines.get("stage.flight.try_other");
     static final int ROUNDS = 2;
     static final float WRONG_TIME = 1.4f, CANNON_Y = 168f, FIRST_SAY = 0.7f, SAY_DELAY = 1.1f, REPEAT_EVERY = 9f, CALM_AFTER = 6f;
     /** After this many wrong pops in a row the answer glows, as if the child had waited. */
@@ -19,7 +21,7 @@ final class PopBonus extends Bonus {
     final PopTargetRules rules;
     final PopField field;
     final PopShooter gun = new PopShooter();
-    /** Seconds left of the "TENTE OUTRA" message, and the round flash after a round. */
+    /** Seconds left of the wrong pop message, and the round flash after a round. */
     float wrongTime, roundFlash;
     int wrongPops, wrongStreak, rightPops;
     /** Where the cannon points (the last tapped target), for the view. */
@@ -127,9 +129,9 @@ final class PopBonus extends Bonus {
         saidPrompt = true;
         lastRepeat = time;
         if (rules.mode() == PopTargetRules.LETTER) {
-            say("pt", "Estoure a letra " + a.label);
+            say(Lines.catalog().language(), Lines.get("bonus.pop.letter_prompt", "label", a.label));
         } else {
-            say("pt", "Estoure a palavra");
+            say(Lines.catalog().language(), Lines.get("bonus.pop.word_title"));
             say(a.lang, a.speak);
         }
     }

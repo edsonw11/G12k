@@ -301,7 +301,7 @@ final class CityRideStage extends Stage {
         rampJumps++;
         sound(Game.S_WHOOSH);
         sound(Game.S_JUMP);
-        pop("UAU!", x + 10, 70, 0xFFFFE27A);
+        pop(Lines.get("stage.city.wow"), x + 10, 70, 0xFFFFE27A);
         if (!talkedRamp) {
             talkedRamp = true;
             talk(1, Lines.get("stage.city.i_flew"));
@@ -480,7 +480,7 @@ final class CityRideStage extends Stage {
                 addCoins(2);
                 coinsGot += 2;
                 burstT = 0.6f;
-                pop("ESTRELA!", p.x, 78, 0xFFFFE27A);
+                pop(Lines.get("stage.city.star"), p.x, 78, 0xFFFFE27A);
             } else {
                 addCoins(1);
                 coinsGot++;

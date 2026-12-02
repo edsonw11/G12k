@@ -207,23 +207,12 @@ final class TrafficLightArt {
         wheel(c, px, x + 52, b - 3.5f, 4.4f, spin);
     }
 
-    /** A little car for the counter. */
-    static void carIcon(Canvas c, Pix px, float x, float y, int color) {
-        boolean hd = hd(c);
-        px.box(c, x + 3, y, 8, 4, color);
-        px.box(c, x, y + 4, 14, 4, color);
-        px.rect(c, x + 4, y + 1, 6, 2, GLASS);
-        px.ball(c, x + 3, y + 8, 1.6f, TIRE);
-        px.ball(c, x + 11, y + 8, 1.6f, TIRE);
-        if (hd) px.round(c, x + 1, y + 4.4f, 12, 0.7f, 0.35f, 0x55FFFFFF);
-    }
-
     // ------------------------------------------------------------------ lights
 
-    /** The car light: red, yellow, green, the lit one bright. top is the top of the box, cx its middle. */
+    /** The car light: red, yellow, green (a CrossingLight color), the lit one bright. top is the top of the box, cx its middle. */
     static void trafficLight(Canvas c, Pix px, float cx, float top, int light, float t) {
         boolean hd = hd(c);
-        int lit = light == TrafficLightRules.CAR_GREEN ? 2 : light == TrafficLightRules.CAR_YELLOW ? 1 : 0;
+        int lit = light; // a CrossingLight color: red 0, yellow 1, green 2
         px.roundBox(c, cx - 9, top, 18, 44, 3, 0xFF2E3136);
         int[] on = {LAMP_RED, LAMP_YELLOW, LAMP_GREEN}, off = {DIM_RED, DIM_YELLOW, DIM_GREEN};
         for (int i = 0; i < 3; i++) {
@@ -393,36 +382,7 @@ final class TrafficLightArt {
         }
     }
 
-    // ------------------------------------------------------------------ buttons and rewards
-
-    /** A look button: an eye with an arrow. looked: green with a tick. pulse 0..1 grows it. */
-    static void lookButton(Canvas c, Pix px, float cx, float cy, int dir, boolean looked, float pulse) {
-        boolean hd = hd(c);
-        float r = 12 + pulse * 2.5f;
-        px.ball(c, cx, cy, r, looked ? 0xFF43A047 : 0xFF1E88E5);
-        if (hd) px.circle(c, cx - r * 0.35f, cy - r * 0.4f, r * 0.3f, 0x44FFFFFF);
-        px.oval(c, cx, cy - 2, 7, 4.5f, 0xFFFFFFFF);
-        px.ball(c, cx + dir * 3, cy - 2, 2.4f, 0xFF3E2723);
-        if (hd) px.circle(c, cx + dir * 3 - 0.8f, cy - 2.8f, 0.7f, 0xFFFFFFFF);
-        else px.rect(c, cx + dir * 3 - 1, cy - 3, 1, 1, 0xFFFFFFFF);
-        float ax = cx + dir * 4;
-        px.poly(c, 0xFFFFFFFF, ax + dir * 5, cy + 6, ax, cy + 3, ax, cy + 9);
-        px.rect(c, dir > 0 ? cx - 5 : ax, cy + 5, 9 - 0, 2, 0xFFFFFFFF);
-        if (looked) {
-            px.line(c, cx + r - 6, cy - r + 6, cx + r - 3, cy - r + 9, 1.8f, 0xFFFFFFFF);
-            px.line(c, cx + r - 3, cy - r + 9, cx + r + 2, cy - r + 2, 1.8f, 0xFFFFFFFF);
-        }
-    }
-
-    /** The VAI button with a walking man: green when the walking man is green, grey red while waiting. */
-    static void goButton(Canvas c, Pix px, float cx, float cy, boolean ready, float pulse, float t) {
-        boolean hd = hd(c);
-        float w = 50 + pulse * 4, h = 20 + pulse * 2;
-        px.roundBox(c, cx - w / 2, cy - h / 2, w, h, 5, ready ? 0xFF2E7D32 : 0xFF8D6E63);
-        if (hd) px.round(c, cx - w / 2 + 3, cy - h / 2 + 1.5f, w - 6, 3, 1.5f, 0x44FFFFFF);
-        man(c, px, cx - 14, cy - 6, ready, ready ? 0xFFB9F6CA : 0xFFFFCDD2, t);
-        px.text(c, "VAI!", cx + 6, cy - 5, 1, 0xFFFFFFFF);
-    }
+    // ------------------------------------------------------------------ rewards
 
     static void bigStar(Canvas c, Pix px, float cx, float cy, float r, boolean on) {
         boolean hd = hd(c);

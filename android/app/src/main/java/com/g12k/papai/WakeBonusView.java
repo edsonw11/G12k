@@ -40,6 +40,7 @@ final class WakeBonusView implements BonusView {
         dust(c, px, b);
         targets(c, px, b);
         friends(c, px, b);
+        weekdayPlate(c, px, b);
         if (b.wordT > 0 && (b.words != WakeBonus.W_MORNING || b.jumpT >= 0.9f)) Art.banner(c, px, bannerX(b), 28, b.words, WakeBonus.WORD_TIME - b.wordT);
         hint(c, px, b);
     }
@@ -50,12 +51,48 @@ final class WakeBonusView implements BonusView {
         return b.gx + 120;
     }
 
+    // ------------------------------------------------------------------------------------------------ the weekday
+
+    /** The big day name with its short wake up line (two rows at most) in the top right corner; Friday gets confetti and stars. */
+    private void weekdayPlate(Canvas c, Pix px, WakeBonus b) {
+        LineCatalog lines = Lines.catalog();
+        String name = b.weekday.name(lines);
+        String[] rows = split(b.weekday.wakeLine(lines));
+        int w = Pix.textWidth(name, 2);
+        for (String r : rows) w = Math.max(w, Pix.textWidth(r, 1));
+        float bw = w + 12, bh = 24 + rows.length * 9, bx = b.viewW - bw - 4, by = Bonus.TOP + 3;
+        px.roundBox(c, bx, by, bw, bh, 4, 0xFFFFFFFF);
+        px.roundBox(c, bx + 2, by + 2, bw - 4, 18, 3, b.weekday.plateColor());
+        px.text(c, name, bx + bw / 2, by + 4, 2, 0xFFFFFFFF);
+        for (int i = 0; i < rows.length; i++) px.text(c, rows[i], bx + bw / 2, by + 23 + i * 9, 1, Pix.OUTLINE);
+        if (!b.weekday.special()) return;
+        int[] colors = {0xFFE0463C, 0xFFFFD84A, 0xFF3D7BE0, 0xFF2E9E48, 0xFFF08A3A};
+        for (int i = 0; i < 14; i++) {
+            float t = (b.time * 0.35f + i * 0.0713f) % 1f;
+            float x = bx - 6 + ((i * 37) % 100) / 100f * (bw + 12) + (float) Math.sin(b.time * 2 + i) * 3;
+            px.rect(c, x, by - 2 + t * (bh + 40), 2, 2, colors[i % colors.length]);
+        }
+        Art.star5(c, px, bx + 2, by + 2, 5 + (float) Math.sin(b.time * 5) * 1f, b.time * 0.6f, 0xFFFFD84A);
+        Art.star5(c, px, bx + bw - 2, by + 2, 5 + (float) Math.sin(b.time * 5 + 1) * 1f, -b.time * 0.6f, 0xFFFFD84A);
+    }
+
+    /** One row, or two rows cut at the space nearest the middle when the line is long. */
+    static String[] split(String s) {
+        if (s.length() <= 16) return new String[] {s};
+        int mid = s.length() / 2, best = -1;
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) == ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+        }
+        if (best < 0) return new String[] {s};
+        return new String[] {s.substring(0, best), s.substring(best + 1)};
+    }
+
     // ------------------------------------------------------------------------------------------------ the window
 
     private void window(Canvas c, Pix px, WakeBonus b) {
         float wx = b.gx + 68, wy = 32, ww = 46, wh = 52;
         px.roundBox(c, wx, wy, ww, wh, 3, 0xFFFFFFFF);
-        px.rect(c, wx + 3, wy + 3, ww - 6, wh - 6, 0xFF9BDDF7);
+        px.rect(c, wx + 3, wy + 3, ww - 6, wh - 6, b.weekday.skyColor());
         px.rect(c, wx + 3, wy + 22, ww - 6, wh - 25, 0xFFFFE0A8);
         px.rect(c, wx + 3, wy + 36, ww - 6, wh - 39, 0xFFFFB98A);
         // the sun climbs while the curtains open
@@ -67,7 +104,7 @@ final class WakeBonusView implements BonusView {
             double a = i * Math.PI / 5 + b.time * 0.4;
             px.line(c, sx + (float) Math.cos(a) * 11, sy + (float) Math.sin(a) * 11, sx + (float) Math.cos(a) * (16 + pulse), sy + (float) Math.sin(a) * (16 + pulse), 2, 0xFFFFE680);
         }
-        px.ball(c, sx, sy, 9, 0xFFFFD84A);
+        px.ball(c, sx, sy, 9, b.weekday.sunColor());
         px.circle(c, sx - 3, sy - 3, 3, 0xFFFFF3A0);
         float cxl = wx + 10 + (float) Math.sin(b.time * 0.5) * 3;
         px.circle(c, cxl, wy + 12, 4, 0xFFFFFFFF);

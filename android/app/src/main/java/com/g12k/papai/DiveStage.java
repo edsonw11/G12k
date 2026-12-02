@@ -12,11 +12,14 @@ import java.util.List;
  * boy, a friendly octopus squirts harmless ink (the screen gets dark for a second, 1 coin), jellyfish bounce him (1 coin,
  * a wobble), a big sea turtle gives a fast ride, a treasure chest on the sand opens with coins, clams hold pearls, starfish
  * and seahorses are coins too, air bubble rings give coins. Streams push forward, currents push up or down. A whale shark
- * passes slowly in the background and a sunken ship waits near the end. It gets harder: more jellyfish and currents.
- * No game over: a child who does nothing is carried to the end.
+ * passes slowly in the background. It gets harder: more jellyfish and currents.
+ * After the reef comes the second half (see DiveCombat): a sunken ship with small hostile fish (a harpoon shot makes them
+ * flip away), a chest, then a three phase shark boss and its treasure. The HARPOON button sits at the bottom right.
+ * No game over: a child who does nothing is carried to the end (an autopilot dodges and shoots), losing all hearts only
+ * restarts the current boss phase.
  */
 final class DiveStage extends Stage {
-    static final float LENGTH = 2100f, GOAL = LENGTH + 40f;
+    static final float LENGTH = 1500f, GOAL = DiveCombat.ARENA_X;
     static final float BASE = 25f, SWIM = 52f, RIDE_MUL = 2.1f, RIDE_TIME = 5f, STREAM_MUL = 1.7f, PUSH = 30f;
     static final float TOP = 30f, BOTTOM = 146f, HALF = 90f;
     static final float BLINK = 1.6f, INK_TIME = 1f, IDLE_HINT = 4f;
@@ -60,11 +63,13 @@ final class DiveStage extends Stage {
     String wordEn = "", wordEs = "";
     final boolean[] saidKind = new boolean[KINDS];
     boolean saidShark, saidStart, saidRide;
+    final DiveCombat combat;
 
     DiveStage(Game game, long seed) {
         super(game, seed);
         sharkAt = 0.36f + rnd.nextFloat() * 0.1f;
         build();
+        combat = new DiveCombat(this);
     }
 
     @Override
@@ -79,7 +84,7 @@ final class DiveStage extends Stage {
 
     @Override
     float progress() {
-        return Math.max(0, Math.min(1, x / GOAL));
+        return Math.max(0, Math.min(1, combat.progress()));
     }
 
     /** 0..1 along the reef: more jellyfish and more currents. */
@@ -120,7 +125,7 @@ final class DiveStage extends Stage {
         List<Integer> bag = new ArrayList<>();
         float p = 170;
         boolean first = true;
-        while (p < LENGTH - 260) {
+        while (p < LENGTH - 120) {
             if (bag.isEmpty()) {
                 for (int k : new int[]{FISH, RING, JELLY, STARFISH, SEAHORSE, CLAM, OCTOPUS, TURTLE, CHEST, STREAM}) bag.add(k);
                 Collections.shuffle(bag, rnd);
@@ -167,11 +172,12 @@ final class DiveStage extends Stage {
             if (d > 0.25f && rnd.nextFloat() < 0.15f + 0.45f * d) add(CURRENT, p + 20, 90);
             p += 135 + rnd.nextInt(40);
         }
-        // the sunken ship near the end, with a ring path around it
-        float sx = LENGTH - 120;
+        // the sunken ship section: a wreck at the start, a ring path, the chest, and the wreck behind the shark arena
+        float sx = LENGTH + 150;
         add(SHIP, sx, floorY(sx));
-        for (int i = 0; i < 5; i++) add(RING, sx - 100 + i * 28, 70 + (float) Math.sin(i * 0.9f) * 20);
-        add(CHEST, sx + 30, floorY(sx + 30) - 6);
+        for (int i = 0; i < 5; i++) add(RING, sx + 80 + i * 28, 70 + (float) Math.sin(i * 0.9f) * 20);
+        add(CHEST, DiveCombat.ARENA_X - 150, floorY(DiveCombat.ARENA_X - 150) - 6);
+        add(SHIP, DiveCombat.ARENA_X + 95, floorY(DiveCombat.ARENA_X + 95));
     }
 
     // input
@@ -184,7 +190,18 @@ final class DiveStage extends Stage {
     }
 
     @Override
+    boolean fingerPerJob() {
+        return combat.fighting();
+    }
+
+    @Override
     void onDown(float tx, float ty) {
+        if (combat.fighting() && DiveCombat.inFire(tx, ty, viewW)) {
+            idle = 0;
+            auto = false;
+            combat.fire();
+            return;
+        }
         touching = true;
         idle = 0;
         auto = false;
@@ -198,6 +215,7 @@ final class DiveStage extends Stage {
 
     @Override
     void onUp(float tx, float ty) {
+        if (combat.fighting() && DiveCombat.inFire(tx, ty, viewW)) return; // the firing thumb lifted: the swimming thumb stays down
         touching = false;
     }
 
@@ -225,6 +243,7 @@ final class DiveStage extends Stage {
             t.t += dt;
             update(t, dt);
         }
+        combat.update(dt);
         shark(dt);
         words(dt);
         followers(dt);
@@ -237,10 +256,7 @@ final class DiveStage extends Stage {
         wobble = Math.max(0, wobble - dt);
         blink = Math.max(0, blink - dt);
         inkTime = Math.max(0, inkTime - dt);
-        if (x >= GOAL) {
-            talk(0, Lines.get("stage.dive.what_a_cool_dive"));
-            finish();
-        }
+        if (combat.readyToFinish()) finish();
     }
 
     private void swim(float dt) {
@@ -250,9 +266,13 @@ final class DiveStage extends Stage {
                 holdT = 0;
                 stroke(0.85f);
             }
-        } else if (auto && autoCool <= 0 && y > AUTO_Y + 6 && vy > -6) {
-            autoCool = 0.4f;
-            stroke(0.7f);
+        } else if (auto) {
+            float want = combat.autoTargetY(AUTO_Y);
+            combat.autoFire(want);
+            if (autoCool <= 0 && y > want + 6 && vy > -6) {
+                autoCool = 0.4f;
+                stroke(0.7f);
+            }
         }
         float push = 0;
         for (Thing t : things) {
@@ -276,7 +296,7 @@ final class DiveStage extends Stage {
 
     /** The sea surface: a soft bump that costs 1 coin (never in the first seconds). */
     private void bump() {
-        if (bumpCool > 0 || blink > 0 || time < 6) return;
+        if (bumpCool > 0 || blink > 0 || time < 6 || combat.fighting()) return;
         bumpCool = 1.6f;
         blink = 1f;
         wobble = 0.7f;
@@ -297,7 +317,7 @@ final class DiveStage extends Stage {
     }
 
     private void move(float dt) {
-        x = Math.max(0, x + speed() * dt);
+        x = Math.max(0, Math.min(DiveCombat.ARENA_X, x + speed() * dt));
         bounceVx = Math.min(0, bounceVx + 110 * dt);
         if (rideTime > 0) {
             rideTime -= dt;
@@ -440,7 +460,7 @@ final class DiveStage extends Stage {
 
     private void shark(float dt) {
         if (sharkT < 0) {
-            if (progress() >= sharkAt) sharkT = 0;
+            if (progress() >= sharkAt && !combat.fighting()) sharkT = 0;
             return;
         }
         sharkT += dt;
@@ -499,7 +519,7 @@ final class DiveStage extends Stage {
         }
     }
 
-    private void showWord(String en, String es) {
+    void showWord(String en, String es) {
         wordEn = en;
         wordEs = es;
         wordTime = 2.8f;
@@ -507,7 +527,7 @@ final class DiveStage extends Stage {
         say("es", es);
     }
 
-    private void pop(float px, float py, String text, boolean sparkle) {
+    void pop(float px, float py, String text, boolean sparkle) {
         Pop p = new Pop();
         p.x = px;
         p.y = py;

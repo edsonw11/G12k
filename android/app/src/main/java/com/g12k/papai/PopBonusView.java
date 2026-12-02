@@ -4,7 +4,7 @@ import android.graphics.Canvas;
 
 /**
  * Draws the pop it screen: grass and a confetti cannon at the bottom, the floating targets (TargetArt), the shots and
- * confetti, the banner with the prompt and its stars, the round dots, "TENTE OUTRA" after a wrong pop, a glow and a hint hand
+ * confetti, the banner with the prompt and its stars, the round dots, the try another message after a wrong pop, a glow and a hint hand
  * on the answer when the child waits. Pix shapes only, so 32 bits changes everything by itself.
  */
 final class PopBonusView implements BonusView {
@@ -75,7 +75,7 @@ final class PopBonusView implements BonusView {
 
     private static void wrong(Canvas c, Pix px, PopBonus b, float cx) {
         float shake = (float) Math.sin(b.time * 50f) * 1.5f * (b.wrongTime / PopBonus.WRONG_TIME);
-        px.text(c, "TENTE OUTRA", cx + shake, Bonus.TOP + 35, 2, ORANGE);
+        px.text(c, b.tryOtherText, cx + shake, Bonus.TOP + 35, 2, ORANGE);
     }
 
     /** Two dots at the right: which round the child is in (lit when the round is done). */

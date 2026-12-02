@@ -77,15 +77,25 @@ final class MapState {
         return -1;
     }
 
+    /** The validation build: every pad can be entered without playing the ones before it. */
+    boolean openAll;
+
+    /** Turns the validation mode on or off and moves the walking limit with it (the marker may go to every pad). */
+    void setOpenAll(boolean on) {
+        openAll = on;
+        walker.max = frontier();
+    }
+
     /** The furthest pad the marker may reach. */
     int frontier() {
+        if (openAll) return size() - 1;
         int n = next();
         return n < 0 ? size() - 1 : n;
     }
 
     /** A node can be entered when it has its flag (a replay) or it is the next one. */
     boolean unlocked(int i) {
-        return i >= 0 && i < size() && (flagged(i) || i == next());
+        return i >= 0 && i < size() && (openAll || flagged(i) || i == next());
     }
 
     boolean allDone() {

@@ -1,5 +1,8 @@
 package com.g12k.papai;
 
+import com.g12k.papai.racing.MotoTricks;
+import com.g12k.papai.racing.SwipeInput;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -13,7 +16,7 @@ import java.util.Random;
  * No Android classes here.
  */
 final class Drive {
-    static final int TRUCK = 0, PLANE = 1, JEEP = 2, FUSCA = 3;
+    static final int TRUCK = 0, PLANE = 1, JEEP = 2, CLASSIC_CAR = 3;
     // how a course ends
     static final int R_NONE = 0, R_SCHOOL = 1, R_AIRPORT = 2, R_LANDED = 3, R_CAUGHT = 4;
     // the police: hit things too often in the city and a police car comes after you
@@ -50,12 +53,14 @@ final class Drive {
 
     // structures along the road: an open gallery (tunnel with arches), things to pass under, a river bridge to cross
     static final int S_NONE = 0, S_GALLERY = 1, S_HIGHWAY = 2, S_RAIL = 3, S_FOOT = 4, S_RIVER = 5;
-    static final String[] STRUCT_BANNER = {"", "GALERIA!", "VIADUTO!", "TREM!", "PASSARELA!", "PONTE!"};
+    /** Catalog keys of the banners, by structure type (index 0 is none). */
+    static final String[] STRUCT_BANNER = {"", "stage.drive.struct_gallery", "stage.drive.struct_viaduct", "stage.drive.struct_train", "stage.drive.struct_footbridge", "stage.drive.struct_bridge"};
 
     // the motorbike: a glowing MOTO pickup swaps the car for a fast bike for a while
     static final float MOTO_TIME = 22f;
     static final float MOTO_SPEED = 1.42f;
     static final int MOTO_PICKUPS = 2;
+    static final int MOTO_TRAIL_COINS = 6;
 
     // traffic kinds
     static final int T_CAR = 0, T_TRACTOR = 1, T_BUS = 2;
@@ -125,10 +130,11 @@ final class Drive {
     static final float PHOTO_R = 22f, PHOTO_HIT = 34f, PHOTO_Y = 140f; // the camera button (bottom left), tap area a bit bigger
     static final float VIEW_FACTOR = 0.72f;      // the walkers stop at this share of their start offset: beside the road, in full view
 
-    // the motorbike has two riders: the boy rides his own small bike (the one you steer), dad rides a bigger one beside him
-    static final String[] MOTO_RIDERS = {"BOY", "DAD"};
+    // the motorbike has ONE rider: the boy pilots it (the companion only rides in the car and the jeep)
+    static final String[] MOTO_RIDERS = {"BOY"};
     static final int MOTO_CONTROLLED = 0;
-    static final String[] MOTO_SPRITES = {"moto_boy_0", "moto_boy_1", "moto_dad_0", "moto_dad_1"};
+    // the two round buttons of the ride (screen units): JUMP and the wheelie boost (GAS), bottom right above the speedometer
+    static final float MOTO_BTN_R = MotoButtonLayout.RADIUS, MOTO_BTN_HIT = 24f, MOTO_JUMP_Y = 112f, MOTO_GAS_Y = 120f;
 
     /** The sprites (drawable names) that draw an animal: real animals, never a stand in. */
     static String[] animalSprites(int type) {
@@ -154,7 +160,10 @@ final class Drive {
     // time of day and weather of a section of the road
     static final int E_MORNING = 0, E_NOON = 1, E_SUNSET = 2, E_NIGHT = 3, E_SNOW = 4, E_RAIN = 5, E_FOG = 6;
     static final int ENVS = 7;
-    static final String[] ENV_BANNER = {"MANHÃ!", "SOL!", "PÔR DO SOL!", "NOITE!", "NEVE!", "CHUVA!", "NEBLINA!"};
+    /** Catalog keys of the weather banners, by environment index. */
+    static final String[] ENV_BANNER = {"stage.drive.env_morning", "stage.drive.env_noon", "stage.drive.env_sunset", "stage.drive.env_night", "stage.drive.env_snow", "stage.drive.env_rain", "stage.drive.env_fog"};
+    /** Banner tones: 0 to 6 are the environments, the rest are fixed colors. */
+    static final int T_DEFAULT = -1, T_GOOD = 7, T_WARN = 8, T_MORE = 9;
     static final int FADE_SEGS = 18;       // segments over which one section melts into the next
     static final int PROMPT_SEGS = 70;     // the light bulb button shows this far before a dark place
     static final float AUTO_LIGHTS = 2f;   // seconds before the lights turn on by themselves
@@ -188,6 +197,7 @@ final class Drive {
         int kind, variant, animal;
         boolean baby;
         float offset, height, base, phase;
+        float lift;         // a coin of an arc above a ramp: how high it hangs (screen units); the bike must be up there
         float swing;        // swinging items (birds, barrels): how far they roam from the base lane, signed
         boolean gone;
     }
@@ -264,6 +274,7 @@ final class Drive {
     private float lastNearTime = -99;
     private int nearStreak;
     private final List<String> pendingBanners = new ArrayList<>();
+    private final List<Integer> pendingTones = new ArrayList<>();
     final Random rnd;
     int lightSeg = -1000, airportSeg = -1000, stopSeg, schoolSeg, runwayEnd = -1, landSeg = -1;
 
@@ -280,6 +291,7 @@ final class Drive {
     private int lastSeg = -1;
     int coinsHere, fruitsHere, ticketsHere, hits;
     String banner;
+    int bannerTone = T_DEFAULT;
     float bannerTime;
     // time of day, weather, lights
     int envA, envB, envShown = -1;       // the section now, the next one, and the last one announced
@@ -295,6 +307,14 @@ final class Drive {
     float motoTime;                      // seconds of bike left
     int motoPickups, motoEnded;          // how many pickups were taken, how many times the car came back
     float wheelie;                       // 0..1, up while boosting on the bike
+    final MotoRules motoRules = new MotoRules(); // hop, wheelie boost and crash rules of the ride
+    final MotoPose motoPose = new MotoPose();    // how the boy moves on the bike
+    final MotoTricks motoTricks = new MotoTricks(); // air tricks, their coins and the gentle landing
+    final SwipeInput motoSwipe = new SwipeInput();  // the finger of the ride: drag to steer, swipe for a trick
+    float staggerTime, jumpFlash;        // a gentle slowdown after a cut short trick, a flash of the JUMP button
+    int motoTrickCoins, motoCourseEnd;   // coins won by tricks, the last segment of the ride course already placed
+    boolean gasHeld;                     // the finger is on the boost button
+    int motoHops, motoBoosts, motoCrashes; // for the tests and the banner
     float backTime;                      // the sparkle when the car comes back
     int underStruct;                     // the overhead structure (S_*) above the player, or 0
     float underDepth;                    // 0..1 how far under it the player is
@@ -320,18 +340,18 @@ final class Drive {
             boostSpeed = 6000;
             buildPlane();
             lightGreen = true;
-            banner("DECOLAR!");
+            banner("stage.drive.takeoff");
         } else if (kind == JEEP) {
             maxSpeed = 5400;
             boostSpeed = 7600;
             buildJeep();
             lightGreen = true;
-            banner("JIPE!");
-        } else if (kind == FUSCA) { // the little green car: a bit slower, same city road
+            banner("stage.drive.jeep");
+        } else if (kind == CLASSIC_CAR) { // the little green car: a bit slower, same city road
             maxSpeed = MAX_SPEED * 0.9f;
             boostSpeed = BOOST_SPEED * 0.9f;
             buildTruck();
-            banner("FUSQUINHA!");
+            banner("stage.drive.classic_car");
         } else {
             maxSpeed = MAX_SPEED;
             boostSpeed = BOOST_SPEED;
@@ -352,7 +372,7 @@ final class Drive {
 
     /** A car on the city road (pickup or the little green car): red light, airport, police. */
     boolean cityCar() {
-        return kind == TRUCK || kind == FUSCA;
+        return kind == TRUCK || kind == CLASSIC_CAR;
     }
 
     /** Is the player heading for the airport (enough tickets)? */
@@ -369,12 +389,25 @@ final class Drive {
         return kind == PLANE ? altitude + PLANE_CAM : CAM_H;
     }
 
-    private void banner(String s) {
+    private void banner(String key) {
+        bannerText(Lines.get(key), T_DEFAULT);
+    }
+
+    private void banner(String key, int tone) {
+        bannerText(Lines.get(key), tone);
+    }
+
+    /** Shows a banner already resolved (called on events only, never per frame). */
+    private void bannerText(String s, int tone) {
         if (bannerTime > 0 && banner != null) { // one word at a time: the next one waits
-            if (pendingBanners.size() < 3 && !s.equals(banner) && !pendingBanners.contains(s)) pendingBanners.add(s);
+            if (pendingBanners.size() < 3 && !s.equals(banner) && !pendingBanners.contains(s)) {
+                pendingBanners.add(s);
+                pendingTones.add(tone);
+            }
             return;
         }
         banner = s;
+        bannerTone = tone;
         bannerTime = 1.6f;
     }
 
@@ -643,6 +676,15 @@ final class Drive {
         return a + (b - a) * (float) ((-Math.cos(p * Math.PI) / 2) + 0.5);
     }
 
+    /** A coin that does not touch the random sequence (the road of a seed must not change when this trail is added). */
+    private void fixedCoin(int seg, float offset) {
+        Item it = new Item();
+        it.kind = I_COIN;
+        it.offset = offset;
+        it.base = offset;
+        segs.get(seg).items.add(it);
+    }
+
     private Item item(int seg, int kind, float offset) {
         Item it = new Item();
         it.kind = kind;
@@ -852,6 +894,7 @@ final class Drive {
                 }
                 int l = rnd.nextInt(3);
                 for (int q = 1; q <= 3; q++) item(a - 2 - q * 2, I_COIN, LANES[l]);
+                for (int q = 1; q <= MOTO_TRAIL_COINS; q++) fixedCoin(a + 2 + q * 2, LANES[(l + (q / 3) % 2 + 1) % 3]); // a trail to chase on the bike
                 item(a, I_MOTO, LANES[l]).phase = rnd.nextFloat() * 6;
                 motoSegs.add(a);
                 made++;
@@ -1190,12 +1233,15 @@ final class Drive {
         time += dt;
         hintTime -= dt;
         spinTime -= dt;
+        staggerTime -= dt;
+        jumpFlash -= dt;
         boostTime -= dt;
         bannerTime -= dt;
         cardTime -= dt;
         flashTime -= dt;
         if (bannerTime <= 0 && !pendingBanners.isEmpty()) {
             banner = pendingBanners.remove(0);
+            bannerTone = pendingTones.remove(0);
             bannerTime = 1.6f;
         }
         float pz = z + PLAYER_Z;
@@ -1204,13 +1250,24 @@ final class Drive {
         speedMul = 1f + 0.1f * level;
         float target = boostTime > 0 ? boostSpeed * (1f + 0.5f * (speedMul - 1f)) : maxSpeed * speedMul;
         if (moto) {
-            target *= MOTO_SPEED;
+            boolean wasBoosting = motoRules.boosting();
+            motoRules.update(dt, gasHeld, jumpY <= 0);
+            motoTricks.update(dt);
+            if (motoRules.boosting() && !wasBoosting) {
+                motoBoosts++;
+                game.sounds.add(Game.S_DASH);
+            }
+            target *= MOTO_SPEED * motoRules.speedFactor();
             motoTime -= dt;
             if (motoTime <= 0) endMoto();
         }
         backTime -= dt;
-        wheelie += ((moto && boostTime > 0 ? 1f : 0f) - wheelie) * Math.min(1f, dt * 8f);
-        if (spinTime > 0) target *= kind == PLANE ? 0.7f : 0.45f;
+        float wheelieTarget = moto && (boostTime > 0 || motoRules.boosting()) ? 1f : 0f;
+        if (moto) wheelieTarget = Math.max(wheelieTarget, motoTricks.nose());
+        wheelie += (wheelieTarget - wheelie) * Math.min(1f, dt * 8f);
+        if (moto) motoPose.update(dt, motoLean(), jumpY, wheelie, time, spinTime > 0);
+        if (spinTime > 0) target *= kind == PLANE ? 0.7f : (moto ? MotoRules.STAGGER_SPEED : 0.45f);
+        else if (moto && staggerTime > 0) target *= MotoTricks.STAGGER_SPEED;
         if (police == P_STOPPED) target = 0;
         if (stopAt >= 0) {
             float dist = stopAt - pz;
@@ -1245,7 +1302,7 @@ final class Drive {
             police = P_NONE;
             escapes++;
             hitTimes.clear();
-            banner("UFA!");
+            banner("stage.drive.phew");
         }
         if (police != P_NONE) atEnd = false;
         if (!finished && atEnd && stopAt == stopSeg * SEG) {
@@ -1273,6 +1330,7 @@ final class Drive {
                 jumpY = 0;
                 jumpVy = 0;
                 game.shake = kind == JEEP ? 0.18f : 0.1f;
+                if (moto) landTricks();
                 if (kind == JEEP || envA == E_RAIN) splash(kind == JEEP ? 9 : 5);
             }
         }
@@ -1296,10 +1354,10 @@ final class Drive {
         return closureSegs.size();
     }
 
-    /** "FAIXA FECHADA!" when a closed lane is near: the player chooses a lane in time. */
+    /** The lane closed banner when a closed lane is near: the player chooses a lane in time. */
     private void announceClosures(float pseg) {
         if (closuresAnnounced < closureSegs.size() && pseg >= closureSegs.get(closuresAnnounced) - 34) {
-            if (pseg < closureSegs.get(closuresAnnounced)) banner("FAIXA FECHADA!");
+            if (pseg < closureSegs.get(closuresAnnounced)) banner("stage.drive.lane_closed", T_WARN);
             closuresAnnounced++;
         }
     }
@@ -1427,7 +1485,7 @@ final class Drive {
         coinsHere += PHOTO_COINS;
         game.sounds.add(Game.S_UNLOCK);
         animalSound(safari.type);
-        banner("FOTO!");
+        banner("stage.drive.photo");
         sparkles(8);
         return true;
     }
@@ -1479,7 +1537,7 @@ final class Drive {
         }
         if (!airportAnnounced && toAirport() && pz > (airportSeg - 95) * SEG) {
             airportAnnounced = true;
-            banner("AEROPORTO!");
+            banner("stage.drive.airport");
         }
     }
 
@@ -1496,7 +1554,7 @@ final class Drive {
         if (before > 0 && altitude <= 0) {
             game.shake = 0.25f;
             game.sounds.add(Game.S_SKID);
-            banner("POUSO!");
+            banner("stage.drive.landing");
         }
     }
 
@@ -1524,14 +1582,14 @@ final class Drive {
                         speed *= 0.6f;
                         game.shake = Math.max(game.shake, 0.22f);
                         game.sounds.add(Game.S_BOING);
-                        banner("BURACO!");
+                        banner("stage.drive.pothole", T_WARN);
                         splash(5);
                     } else {
                         oils++;
                         slideTime = 0.9f;
                         slideDir = it.offset < playerX || (it.offset == playerX && rnd.nextBoolean()) ? 1 : -1;
                         game.sounds.add(Game.S_SKID);
-                        banner("ÓLEO!");
+                        banner("stage.drive.oil", T_WARN);
                     }
                 }
                 continue;
@@ -1561,6 +1619,7 @@ final class Drive {
             if (d > reach) continue;
             switch (it.kind) {
                 case I_COIN:
+                    if (!MotoTricks.reaches(jumpY, it.lift)) break; // an arc coin hangs in the air: jump to take it
                     it.gone = true;
                     game.coins++;
                     game.coinPop = 0.2f;
@@ -1584,7 +1643,7 @@ final class Drive {
                     if (game.tickets == Game.TICKETS_FOR_PLANE) {
                         game.sounds.add(Game.S_UNLOCK);
                         game.ticketPop = 1.2f;
-                        banner("AVIÃO!");
+                        banner("stage.drive.plane");
                     }
                     break;
                 case I_CONE:
@@ -1592,7 +1651,7 @@ final class Drive {
                 case I_WORKS:
                 case I_BARREL:
                 case I_LOG:
-                    if (jumpY > 4) break;
+                    if (moto ? MotoRules.clears(it.kind, jumpY) : jumpY > 4) break;
                     it.gone = true;
                     hit();
                     Fx f = fx(it.kind == I_ROCK || it.kind == I_LOG ? 3 : it.kind == I_WORKS ? 7 : it.kind == I_BARREL ? 8 : 1);
@@ -1620,13 +1679,13 @@ final class Drive {
                 case I_RAMP:
                     if (jumpY > 0) break;
                     it.gone = true;
-                    jumpVy = kind == JEEP ? 215 : 165;
+                    jumpVy = moto ? MotoTricks.RAMP_VY : kind == JEEP ? 215 : 165; // on the bike a ramp is a real jump
                     jumpY = 0.1f;
                     game.sounds.add(Game.S_BOING);
                     break;
                 case I_BOOST:
                     it.gone = true;
-                    boostTime = 1.6f;
+                    boostTime = moto ? MotoTricks.padTurbo(boostTime) : 1.6f; // the pad gives the bike a short free turbo
                     game.sounds.add(Game.S_DASH);
                     break;
                 default:
@@ -1651,7 +1710,7 @@ final class Drive {
                 police = P_NONE;
                 escapes++;
                 hitTimes.clear();
-                banner("UFA!");
+                banner("stage.drive.phew");
                 game.sounds.add(Game.S_GREEN);
             }
         } else if (police == P_STOPPED) {
@@ -1668,7 +1727,7 @@ final class Drive {
         if (game.powers.useShield()) { // the shield power takes the bump
             spinTime = 0.4f;
             game.sounds.add(Game.S_BOING);
-            banner("ESCUDO!");
+            banner("stage.drive.shield");
             return;
         }
         if (cityCar() && police == P_NONE) {
@@ -1678,14 +1737,14 @@ final class Drive {
                 police = P_CHASE;
                 policeGap = 0.45f;
                 policeTime = 0;
-                banner("POLÍCIA!");
+                banner("stage.drive.police");
             }
         } else if (police == P_CHASE) {
             policeGap -= 0.32f;
             if (policeGap <= 0) {
                 police = P_STOPPED;
                 policeTime = 0;
-                banner("MULTA!");
+                banner("stage.drive.fine");
                 game.sounds.add(Game.S_POLICE);
                 game.coins -= Math.min(10, game.coins);
             }
@@ -1693,9 +1752,15 @@ final class Drive {
         hits++;
         cleanTime = 0;
         level = Math.max(0, level - 2); // a bump costs two steps, not all of them
-        spinTime = 0.9f;
+        spinTime = moto ? MotoRules.STAGGER : 0.9f;
         game.shake = 0.3f;
-        game.coins -= Math.min(3, game.coins);
+        if (moto) { // gentle: a few coins and a short wobble, the ride goes on
+            motoRules.crash();
+            motoCrashes++;
+            game.coins -= MotoRules.coinLoss(game.coins);
+        } else {
+            game.coins -= Math.min(3, game.coins);
+        }
         game.sounds.add(Game.S_SKID);
         game.sounds.add(Game.S_BUMP);
     }
@@ -1723,7 +1788,7 @@ final class Drive {
                     overtakes++;
                     float dx = Math.abs(t.offset - playerX);
                     if (dx > HIT + 0.05f && dx < 0.52f && jumpY < 6 && speed > 1500) nearMiss();
-                    if (overtakes % 10 == 0) banner("PASSOU " + overtakes + " CARROS!");
+                    if (overtakes % 10 == 0) bannerText(Lines.get("stage.drive.overtook", "n", String.valueOf(overtakes)), T_GOOD);
                     if (overtakes >= goal) goalReached();
                 }
             }
@@ -1785,7 +1850,7 @@ final class Drive {
         game.addFruit();
         fruitsHere++;
         game.sounds.add(Game.S_TICKET);
-        banner("META! MAIS 5 MOEDAS!");
+        banner("stage.drive.goal", T_GOOD);
         sparkles(16);
     }
 
@@ -1806,7 +1871,8 @@ final class Drive {
         int upcoming = envFade > 0.4f ? envB : envA;
         if (upcoming != envShown) {
             envShown = upcoming;
-            banner(kind == JEEP && upcoming == E_RAIN ? "CHUVA NA SELVA!" : ENV_BANNER[upcoming]);
+            boolean jungleRain = kind == JEEP && upcoming == E_RAIN;
+            banner(jungleRain ? "stage.drive.rain_jungle" : ENV_BANNER[upcoming], upcoming);
             envIconTime = 3f;
         }
         envIconTime -= dt;
@@ -1897,12 +1963,18 @@ final class Drive {
     void startMoto() {
         motoPickups++;
         motoTime = MOTO_TIME;
+        if (!moto) {
+            motoRules.reset();
+            motoPose.reset();
+            motoTricks.reset();
+            placeMotoCourse();
+        }
         boostTime = Math.max(boostTime, 1.4f);
         if (!moto) {
             moto = true;
             say("MOTORBIKE", "MOTO");
         }
-        banner("MOTO!");
+        banner("stage.drive.moto");
         game.sounds.add(Game.S_DASH);
         game.sounds.add(Game.S_HONK);
         game.shake = Math.max(game.shake, 0.15f);
@@ -1914,9 +1986,14 @@ final class Drive {
         moto = false;
         motoTime = 0;
         wheelie = 0;
+        gasHeld = false;
+        motoRules.reset();
+        motoTricks.reset();
+        motoSwipe.cancel();
+        staggerTime = 0;
         motoEnded++;
         backTime = 1.2f;
-        banner(kind == JEEP ? "DE VOLTA AO JIPE!" : "DE VOLTA AO CARRO!");
+        banner(kind == JEEP ? "stage.drive.back_jeep" : "stage.drive.back_car");
         game.sounds.add(Game.S_GREEN);
         sparkles(18);
     }
@@ -1971,11 +2048,164 @@ final class Drive {
     boolean tapAt(float px, float py) {
         if (finished) return false;
         if (photoOpen() && Math.hypot(px - photoX(), py - PHOTO_Y) <= PHOTO_HIT) return takePhoto();
+        if (moto && Game.inside(jumpRect(), px, py)) {
+            jumpOrTrick();
+            return true;
+        }
+        if (moto && Game.inside(gasRect(), px, py)) {
+            gasHeld = true;
+            return true;
+        }
         if (!bulb) return false;
         if (Math.abs(px - game.viewW / 2f) > BULB_HIT || Math.abs(py - BULB_Y) > BULB_HIT) return false;
         bulb = false;
         setLights(2);
         return true;
+    }
+
+    // ------------------------------------------------------------------ the motorbike controls
+
+    /** The JUMP button {x, y, w, h}: a tap hops over low logs and cones. */
+    float[] jumpRect() {
+        float cx = MotoButtonLayout.jumpX(game.viewW, game.safeR);
+        return new float[]{cx - MOTO_BTN_HIT, MOTO_JUMP_Y - MOTO_BTN_HIT, 2 * MOTO_BTN_HIT, 2 * MOTO_BTN_HIT};
+    }
+
+    /** The speed of the bike as a share of its top speed, 0..1 (the lines and the low camera use it). */
+    float moto01() {
+        return MotoTricks.speed01(speed, maxSpeed * MOTO_SPEED * 1.3f);
+    }
+
+    /** The JUMP button: a hop on the road, a trick (a flip, then a wheelie) in the air. */
+    boolean jumpOrTrick() {
+        jumpFlash = 0.18f;
+        if (!moto || finished) return false;
+        if (jumpY > 0 || jumpVy > 0) return trick(false);
+        return jump();
+    }
+
+    /** A trick in the air: the flip (or the next trick when wheelie is true: the wheelie). Returns true when it started. */
+    boolean trick(boolean wheelie) {
+        if (!moto || finished) return false;
+        boolean started = wheelie ? motoTricks.start(MotoTricks.Trick.WHEELIE, jumpY) : motoTricks.startNext(jumpY);
+        if (started) game.sounds.add(Game.S_WHOOSH);
+        return started;
+    }
+
+    /** A finger went down on the road of the ride (not on a button): a drag steers and a swipe is a trick. */
+    void motoDown(float px, float py) {
+        motoSwipe.down(px, py);
+    }
+
+    void motoMove(float px, float py) {
+        if (!moto || finished) return;
+        act(motoSwipe.move(px, py), px);
+    }
+
+    void motoUp(float px) {
+        if (!moto || finished) return;
+        act(motoSwipe.up(), px);
+    }
+
+    private void act(SwipeInput.Gesture g, float px) {
+        switch (g) {
+            case LEFT: tap(-1); break;
+            case RIGHT: tap(1); break;
+            case UP: if (jumpY > 0 || jumpVy > 0) trick(false); else jump(); break;
+            case DOWN: trick(true); break;
+            case TAP: tap(px < game.viewW / 2f ? -1 : 1); break;
+            default: break;
+        }
+    }
+
+    /** What a landing gives: coins for the clean tricks and a gentle stagger for a trick cut short (never a crash). */
+    private void landTricks() {
+        MotoTricks.Landing l = motoTricks.land();
+        if (l.coins > 0) {
+            game.coins += l.coins;
+            motoTrickCoins += l.coins;
+            game.coinPop = 0.4f;
+            game.sounds.add(Game.S_COIN);
+            sparkles(10);
+        }
+        if (l.stagger > 0) staggerTime = l.stagger;
+    }
+
+    /**
+     * The ride course: along the road of the ride, a ramp with an arc of coins above it and a boost pad after the landing, again
+     * and again, on every lane in turn. It uses no random numbers (the road of a seed does not change).
+     */
+    private void placeMotoCourse() {
+        int from = Math.max(segIndex(z + PLAYER_Z) + 24, motoCourseEnd), to = Math.min(segs.size() - 14, stopSeg - 40);
+        from = Math.min(from, to);
+        to = Math.min(to, from + (int) (MOTO_TIME * maxSpeed * MOTO_SPEED * 1.3f / SEG));
+        int cycle = 0;
+        for (int a = from; a + MotoTricks.PAD_AT + 6 < to; a += MotoTricks.COURSE_CYCLE, cycle++) {
+            int end = a + MotoTricks.PAD_AT + 6;
+            if (courseBlocked(a - 6, end + 6)) continue;
+            int lane = MotoTricks.courseLane(cycle);
+            clearSolids(a - 4, a + 3);
+            clearSolids(a + MotoTricks.PAD_AT - 3, a + MotoTricks.PAD_AT + 3);
+            plainItem(a + MotoTricks.RAMP_AT, I_RAMP, LANES[lane], 0);
+            for (int k = 0; k < MotoTricks.ARC_COINS; k++) {
+                plainItem(a + MotoTricks.ARC_FROM + k * MotoTricks.ARC_STEP, I_COIN, LANES[lane], MotoTricks.arcLift(k, MotoTricks.ARC_COINS));
+            }
+            plainItem(a + MotoTricks.PAD_AT, I_BOOST, LANES[(lane + 1) % 3], 0);
+            motoCourseEnd = end;
+        }
+    }
+
+    private boolean courseBlocked(int a, int b) {
+        if (nearStruct(a, b)) return true;
+        if (cityCar() && (b > lightSeg - 20 && a < lightSeg + 10 || b > airportSeg - 40 && a < airportSeg + 10)) return true;
+        if (kind == JEEP && b >= bridgeStart - 20 && a <= bridgeEnd + 10) return true;
+        for (Zone zn : zones) if ((zn.tunnel || zn.open) && b > zn.start - 14 && a < zn.end + 14) return true;
+        return false;
+    }
+
+    private void clearSolids(int a, int b) {
+        for (int i = Math.max(0, a); i <= Math.min(segs.size() - 1, b); i++) {
+            segs.get(i).items.removeIf(it -> solid(it.kind) || it.kind == I_PUDDLE || it.kind == I_FLAG);
+        }
+    }
+
+    /** An item that does not touch the random sequence. */
+    private void plainItem(int seg, int itemKind, float offset, float lift) {
+        Item it = new Item();
+        it.kind = itemKind;
+        it.offset = offset;
+        it.base = offset;
+        it.lift = lift;
+        segs.get(seg).items.add(it);
+    }
+
+    /** The wheelie boost button {x, y, w, h}: hold it. */
+    float[] gasRect() {
+        float cx = MotoButtonLayout.gasX(game.viewW, game.safeR);
+        return new float[]{cx - MOTO_BTN_HIT, MOTO_GAS_Y - MOTO_BTN_HIT, 2 * MOTO_BTN_HIT, 2 * MOTO_BTN_HIT};
+    }
+
+    /** A hop on the bike (only while riding it, only from the road). Returns true when the bike left the ground. */
+    boolean jump() {
+        if (!moto || finished || !motoRules.hop(jumpY, jumpVy)) return false;
+        jumpVy = MotoRules.HOP_VY;
+        jumpY = 0.1f;
+        motoHops++;
+        game.sounds.add(Game.S_WHOOSH);
+        return true;
+    }
+
+    /** The finger is on the wheelie button (true) or left it (false). */
+    void setGas(boolean held) {
+        gasHeld = held;
+    }
+
+    /** The bike lean in degrees (positive to the right): the lane change and the curve. */
+    float motoLean() {
+        Seg here = segs.get(segIndex(z + PLAYER_Z));
+        float lean = Math.max(-24f, Math.min(24f, (LANES[lane] - playerX) * 38 + here.curve * 2.4f));
+        if (spinTime > 0) lean += (float) Math.sin(time * 28) * 16; // a hit: it wobbles
+        return lean;
     }
 
     private void setLights(int l) {
@@ -1984,7 +2214,7 @@ final class Drive {
         if (l < 2) return;
         game.sounds.add(Game.S_GREEN);
         sparkles(12);
-        banner("FARÓIS!");
+        banner("stage.drive.headlights");
         // coins appear in the bright light
         int from = segIndex(z + PLAYER_Z) + 12, lane0 = rnd.nextInt(3);
         for (int k = 0; k < 9; k++) {
@@ -2003,7 +2233,7 @@ final class Drive {
             level++;
             maxLevel = Math.max(maxLevel, level);
             speedMul = 1f + 0.1f * level;
-            banner("MAIS RÁPIDO!");
+            banner("stage.drive.faster", T_MORE);
             game.sounds.add(Game.S_DASH);
         }
     }
@@ -2045,7 +2275,7 @@ final class Drive {
         lastNearTime = time;
         int prize = 1 + Math.min(2, nearStreak);
         game.coins += prize - 1;
-        banner(nearStreak >= 1 ? "QUASE! DE NOVO!" : "QUASE!");
+        banner(nearStreak >= 1 ? "stage.drive.almost_again" : "stage.drive.almost");
         game.coins++;
         game.coinPop = 0.2f;
         game.sounds.add(Game.S_COIN);

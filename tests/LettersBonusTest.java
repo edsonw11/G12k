@@ -223,8 +223,8 @@ public final class LettersBonusTest {
         kinds = seen.contains(LettersBonus.LETTER) && seen.contains(LettersBonus.PICTURE) && seen.contains(LettersBonus.SYLLABLE);
         k.check(kinds, "levels 4 and 5 mix letter, picture and syllable rounds");
         Set<String> langs = new HashSet<>();
-        for (long seed = 1; seed <= 20; seed++) langs.add(make(3, seed).lang);
-        k.check(langs.size() == 3, "the rounds use Portuguese, English and Spanish");
+        for (long seed = 1; seed <= 200; seed++) langs.add(make(3, seed * 7919L).lang);
+        k.check(langs.size() == 2 && langs.contains("en") && langs.contains("es") && !langs.contains("pt"), "the rounds use only the taught languages: English and Spanish");
     }
 
     static void optionsAreDistinctAndHaveTheRightOne(BonusKit k) {

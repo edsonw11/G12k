@@ -7,7 +7,7 @@ public final class FineStageTest {
     public static void main(String[] args) {
         StageKit k = new StageKit();
         k.contract("fine", FineStage::new);
-        k.contract("fine fusca", (g, seed) -> new FineStage(g, seed, true));
+        k.contract("fine little green car", (g, seed) -> new FineStage(g, seed, true));
         order(k, false, Game.C_PAPAI);
         order(k, true, Game.C_MAMAE);
         order(k, false, Game.C_TRIO);
@@ -25,10 +25,10 @@ public final class FineStageTest {
         return g;
     }
 
-    static void order(StageKit k, boolean fusca, int companion) {
-        String tag = (fusca ? "fusca" : "truck") + " companion " + companion;
+    static void order(StageKit k, boolean classicCar, int companion) {
+        String tag = (classicCar ? "little green car" : "truck") + " companion " + companion;
         Game g = game(companion, 320);
-        FineStage s = new FineStage(g, 5, fusca);
+        FineStage s = new FineStage(g, 5, classicCar);
         k.check(s.people == (companion == Game.C_TRIO ? 3 : 2), tag + ": the right number of passengers");
         int last = 0;
         boolean ordered = true, coinsOk = true;

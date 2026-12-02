@@ -21,6 +21,9 @@ public class ChapterTest {
             check(c.boss == (n == Chapter.COUNT), "phase " + n + ": boss only in the last one");
             check(c.landmarks.length >= 3, "phase " + n + " has famous places");
             check(c.plan().length > 5, "phase " + n + " has a plan for the menu");
+            boolean school = false;
+            for (String step : c.plan()) school |= step.equals("ESCOLA: SEMÁFORO" + (c.boss ? ", VILÃO, FESTA" : ""));
+            check(school, "phase " + n + " names its school with the crossing and, in the last phase, the finale (ESCOLA: SEMÁFORO, VILÃO, FESTA)");
             check(!seen.contains(c.first) && !seen.contains(c.second), "phase " + n + " shows new adventures");
             seen.add(c.first);
             seen.add(c.second);

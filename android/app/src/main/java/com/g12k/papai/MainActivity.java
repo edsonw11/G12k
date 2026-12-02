@@ -2,6 +2,7 @@ package com.g12k.papai;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -10,6 +11,11 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.window.OnBackInvokedDispatcher;
+
+import com.g12k.papai.progress.LanguageChoice;
+import com.g12k.papai.progress.ProgressStore;
+
+import java.io.File;
 
 /** Full screen, landscape, one view. No permissions, no network, no ads. */
 public final class MainActivity extends Activity implements GameView.Host {
@@ -38,10 +44,17 @@ public final class MainActivity extends Activity implements GameView.Host {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Lines.install(new LineCatalog(new AssetLineSource(getAssets()), LineCatalog.DEFAULT_LANG)); // the lines of the people: assets/lines
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        ProgressStore store = new SharedPrefsProgressStore(prefs);
+        Lines.install(new LineCatalog(new AssetLineSource(getAssets()), LanguageChoice.read(store).code)); // the lines of the people: assets/lines
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        game.language = LanguageChoice.read(store);
+        game.languageListener = lang -> { // the title chip: save the choice and read the lines of the new language at once
+            lang.write(store);
+            Lines.install(new LineCatalog(new AssetLineSource(getAssets()), lang.code));
+        };
+        game.goals.attachStore(store);
         game.muted = prefs.getBoolean(KEY_MUTED, false);
         game.hd = prefs.getBoolean(KEY_HD, false);
         game.dev = getResources().getBoolean(R.bool.dev_menu); // the -dev build for validation
@@ -65,10 +78,26 @@ public final class MainActivity extends Activity implements GameView.Host {
         view = new GameView(this, game, sounds, this);
         // the screen is built only once the surface gives the real width, or its backdrop would stop at the default 320
         if (devScreen != null) view.afterFirstSurface = () -> DevLaunch.apply(game, devScreen);
+        if (game.dev) installNotes();
         setContentView(view);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, view::back);
         }
+    }
+
+    /** The -dev build only: notes saved in the app's own external folder (no permission), shared through NotesShareProvider. */
+    private void installNotes() {
+        File base = getExternalFilesDir(null);
+        if (base == null) base = getFilesDir();
+        NoteFiles files = new NoteFiles(new File(base, "notes"), System::currentTimeMillis);
+        game.noteStore = files;
+        String version = "?";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // the version stays unknown in the notes
+        }
+        view.noteSink = new DevNotesUi(this, files, game, version);
     }
 
     @Override

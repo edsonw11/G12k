@@ -19,8 +19,11 @@ public class DevLaunchTest {
         check("pick", is("pick", DevLaunch.PICK, 0));
         check("bonus with a kind", is("bonus:16", DevLaunch.BONUS, 16));
         check("stage with a kind", is("stage:12", DevLaunch.STAGE, 12));
+        check("the dive at the boss", is("dive:boss", DevLaunch.DIVE_BOSS, 0));
         check("drive with a kind", is("drive:2", DevLaunch.DRIVE, 2));
+        check("moto", is("moto", DevLaunch.MOTO, Drive.CLASSIC_CAR));
         check("skate", is("skate", DevLaunch.SKATE, 0));
+        check("finale step", is("finale:2", DevLaunch.FINALE, 2));
         check("map", is("map", DevLaunch.MAP, 0));
         check("map of a chapter", is("map:3", DevLaunch.MAP, 3));
         check("case and spaces do not matter", is(" Bonus:3 ", DevLaunch.BONUS, 3));
@@ -35,7 +38,16 @@ public class DevLaunchTest {
         g = new Game();
         check("a bonus opens the play mode", DevLaunch.apply(g, "bonus:" + Bonuses.SLEEP) && g.mode == Game.Mode.PLAY);
         g = new Game();
+        check("dive:boss opens the play mode", DevLaunch.apply(g, "dive:boss") && g.mode == Game.Mode.PLAY);
+        g = new Game();
+        check("moto opens a drive that is already on the bike", DevLaunch.apply(g, "moto") && g.mode == Game.Mode.PLAY);
+        g = new Game();
         check("a stage opens the play mode", DevLaunch.apply(g, "stage:" + Stages.BOTTLE) && g.mode == Game.Mode.PLAY);
+        for (int step = 0; step < 4; step++) {
+            g = new Game();
+            check("finale:" + step + " opens the finale at that step", DevLaunch.apply(g, "finale:" + step) && g.inStage()
+                    && g.stage instanceof FinaleStage && ((FinaleStage) g.stage).step == FinaleStage.Step.values()[step]);
+        }
         g = new Game();
         g.chapterNo = 2;
         check("map opens the map of the saved phase", DevLaunch.apply(g, "map") && g.mode == Game.Mode.MAP && g.map.chapter == 2);

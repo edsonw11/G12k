@@ -23,6 +23,15 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
         void onMuteChanged(boolean muted);
     }
 
+    /** The -dev build only: receives a NOTA request with the frame as it was drawn, and the ask to share the notes. Called on the UI thread. */
+    interface NoteSink {
+        void onNote(com.g12k.papai.notes.NoteContext context, Bitmap frame);
+
+        void onShare();
+    }
+
+    NoteSink noteSink;
+
     private static final float STEP = 1f / 60f;
     private static final int DOWN = 0, UP = 1, BACK = 2, MOVE = 3, CANCEL = 4, RESET = 5;
 
@@ -212,7 +221,7 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
             for (int s : game.sounds) sounds.play(s);
             game.sounds.clear();
             for (String[] v : game.voice) sounds.say(v[0], v[1]);
-            for (CharacterTalk.Cue c : talk.poll(game)) sounds.say("pt", c.text, c.who);
+            for (CharacterTalk.Cue c : talk.poll(game)) sounds.say(Lines.catalog().language(), c.text, c.who);
             game.voice.clear();
             sounds.sync(game.engineOn(), game.engineRate(), game.musicTrack(), game.sirenOn());
             frames++;
@@ -227,6 +236,7 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
             long drawStart = System.nanoTime();
             render();
             drawNanos += System.nanoTime() - drawStart;
+            deliverNotes();
             long spare = 16_000_000L - (System.nanoTime() - now);
             if (spare > 1_000_000L) {
                 try {
@@ -236,6 +246,23 @@ final class GameView extends SurfaceView implements SurfaceHolder.Callback, Runn
                 }
             }
         }
+    }
+
+    /** A NOTA tap or a share ask of the -dev build: the frame just drawn is copied and handed to the app on the UI thread. */
+    private void deliverNotes() {
+        final NoteSink sink = noteSink;
+        com.g12k.papai.notes.NoteContext n = game.devNotes.take();
+        boolean share = game.devNotes.takeShare();
+        if (sink == null) return;
+        if (n != null) {
+            final Bitmap shot;
+            synchronized (this) {
+                shot = low == null ? null : low.copy(Bitmap.Config.ARGB_8888, false);
+            }
+            final com.g12k.papai.notes.NoteContext ctx = n;
+            post(() -> sink.onNote(ctx, shot));
+        }
+        if (share) post(sink::onShare);
     }
 
     /**

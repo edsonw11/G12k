@@ -221,17 +221,16 @@ final class CityRideArt {
         px.roundBox(c, cx - 16, y0 - 17, 15, 3, 1, 0xFF2B2B33);
         px.roundBox(c, cx - 9, y0 - 10, 20, 3, 1, 0xFFC87A1A);
         px.rect(c, cx - 20, y0 - 11, 4, 2, GREY);
-        // boy behind
+        // companion behind
         float boyHip = y0 - 16;
-        torso(px, c, px.kid0, cx - 10, boyHip, 0.6f);
-        leg(px, c, cx - 9, boyHip - 1, cx - 3, y0 - 10, SHORTS);
-        float top = boyHip - 0.6f * px.kid0.getHeight();
-        helmet(px, c, cx - 10, top, RED);
-        // companion in front
+        torso(px, c, who[0], cx - 10, boyHip, 0.6f);
+        leg(px, c, cx - 9, boyHip - 1, cx - 3, y0 - 10, PANTS);
+        helmet(px, c, cx - 10, boyHip - 0.6f * who[0].getHeight(), YELLOW);
+        // the boy drives, in front
         float hipY = y0 - 16;
-        torso(px, c, who[0], cx + 2, hipY, 0.6f);
-        leg(px, c, cx + 2, hipY - 1, cx + 7, y0 - 10, PANTS);
-        helmet(px, c, cx + 2, hipY - 0.6f * who[0].getHeight(), YELLOW);
+        torso(px, c, px.kid0, cx + 2, hipY, 0.6f);
+        leg(px, c, cx + 2, hipY - 1, cx + 7, y0 - 10, SHORTS);
+        helmet(px, c, cx + 2, hipY - 0.6f * px.kid0.getHeight(), RED);
         // steering column, handlebar, front wheel
         frameLine(px, c, cx + 11, y0 - 10, cx + 13, y0 - 26, 0xFFC87A1A);
         px.rect(c, cx + 10, y0 - 28, 7, 2, DARK);

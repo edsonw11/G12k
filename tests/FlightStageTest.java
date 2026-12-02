@@ -1,5 +1,9 @@
 package com.g12k.papai;
 
+import com.g12k.papai.combat.HeliAssist;
+import com.g12k.papai.combat.HeliDizzy;
+import com.g12k.papai.combat.HeliGoalRules;
+
 import java.util.HashSet;
 import java.util.Set;
 
@@ -239,7 +243,7 @@ public final class FlightStageTest {
                 k.check(t > 0 && t < 200, (heli ? "helicopter" : "plane") + " idle seed " + seed + " finishes in " + (int) t + " s");
             }
             float avg = sum / 8;
-            k.check(avg > 60 && avg < 170, (heli ? "helicopter" : "plane") + " idle takes about 60 to 170 s (" + (int) avg + ")");
+            k.check(avg > (heli ? 20 : 60) && avg < 170, (heli ? "helicopter" : "plane") + " idle takes about 60 to 170 s (the helicopter: 20 s or more, the assist hits the goal) (" + (int) avg + ")");
         }
 
         // talk at the moments
@@ -253,6 +257,7 @@ public final class FlightStageTest {
 
         helicopterRules(k);
         shootingRules(k);
+        oneThumbAndGoal(k);
         landingRules(k);
         ringsAndTower(k);
 
@@ -271,7 +276,7 @@ public final class FlightStageTest {
                 float[] tb = new float[1], ti = new float[1];
                 FlightStage b = playStage(seed, heli, true, tb);
                 playStage(seed, heli, false, ti);
-                k.check(b.finished() && tb[0] < ti[0] - 5f && tb[0] > 40f && tb[0] < 140f,
+                k.check(b.finished() && tb[0] < ti[0] - 5f && tb[0] > (heli ? 15f : 40f) && tb[0] < 140f,
                         (heli ? "helicopter" : "plane") + " seed " + seed + ": a tapping bot finishes (" + (int) tb[0] + " s vs idle " + (int) ti[0] + " s)");
             }
         }
@@ -286,21 +291,21 @@ public final class FlightStageTest {
         FlightStage s = new FlightStage(g, 4, true);
         for (int i = 0; i < 60 * 12 && s.crashes == 0; i++) s.update(DT);
         k.check(s.crashes == 1 && s.phase == FlightStage.CRASH, "no tap: the helicopter falls and crashes");
-        k.check(g.sounds.contains(Game.S_CRASH) && g.coins >= 20, "a crash is a cartoon: crash sound, no coins lost");
+        k.check(g.sounds.contains(Game.S_CRASH) && g.coins >= 20 - HeliDizzy.COIN_LOSS && g.coins < 20, "a crash is a cartoon: crash sound, a few coins lost (" + g.coins + ")");
         for (int i = 0; i < 60 && s.puffs.isEmpty(); i++) s.update(DT);
         k.check(!s.puffs.isEmpty(), "a smoke puff shows at the crash");
         float farthest = s.dist;
         k.check(farthest > 0f, "it had flown a bit before the crash (" + (int) farthest + ")");
+        // regression (problem 2): losing every heart used to restart the screen from the beginning
         boolean prepare = false;
-        for (int i = 0; i < 60 * 4 && !prepare; i++) {
+        for (int i = 0; i < 60 * 4; i++) {
             s.update(DT);
-            prepare = s.phase == FlightStage.PREPARE;
+            prepare |= s.phase == FlightStage.PREPARE;
+            if (s.phase == FlightStage.CRUISE) break;
         }
-        k.check(prepare && s.dist == 0f && s.progress() == 0f && s.objs.stream().noneMatch(o -> o.x < 200f && o.solid()), "the stage restarts from its beginning");
-        k.check(s.y > FlightStage.PAD_TOP - 12f && s.y < FlightStage.PAD_TOP, "it waits on the roof during PREPARAR");
-        float t0 = s.phaseT;
-        for (int i = 0; i < 60 * 4 && s.phase == FlightStage.PREPARE; i++) s.update(DT);
-        k.check(s.phaseT < 3f && s.phase == FlightStage.CLIMB, "PREPARAR is short and then it lifts off again (" + s.phaseT + ")");
+        k.check(!prepare && s.dist >= farthest && s.dist > 0f, "no hearts left: the screen does NOT restart, it plays on from the same spot");
+        k.check(s.lives.hearts() == 3 && s.lives.refilling(), "the hearts refill with an animation after the dizzy hover");
+        k.check(s.phase == FlightStage.CRUISE && s.invincible > 0f, "it flies again, protected for a moment");
 
         // hitting a building crashes too; the star does not exist here
         FlightStage h = new FlightStage(StageKit.game(320), 5, true);
@@ -321,10 +326,24 @@ public final class FlightStageTest {
             h.update(DT);
         }
         k.check(h.phase == FlightStage.CRASH && h.crashes == 1 && h.lives.empty(), "the third heart lost crashes the helicopter");
-        k.check(h.game.coins == hc, "coins already collected stay");
-        for (int i = 0; i < 60 * 4 && h.phase != FlightStage.PREPARE; i++) h.update(DT);
-        k.check(h.phase == FlightStage.PREPARE && h.lives.hearts() == 3 && h.lives.refilling(), "the restart refills the 3 hearts with an animation");
-        k.check(h.rules.hits() == 0 && h.targets.isEmpty() && h.gun.shots.isEmpty(), "the restart resets the learning round and the shots");
+        // regression (problem 2): the round, the targets and the goal count survive the dizzy moment
+        h.rules.judge(h.rules.answer());
+        int roundHits = h.rules.hits(), goalHits = h.shootGoal.hits();
+        float dist0 = h.dist;
+        run(h, HeliDizzy.DIZZY_T + 0.5f);
+        k.check(h.phase == FlightStage.CRUISE && h.lives.hearts() == 3 && h.dist >= dist0, "the third heart lost: hover, refill, same spot");
+        k.check(h.rules.hits() == roundHits && h.shootGoal.hits() == goalHits, "the learning round and the goal count are kept");
+        k.check(h.game.coins == hc - HeliDizzy.coinLoss(hc) && h.game.coins >= 0, "the dizzy moment costs a few coins, never below 0");
+        FlightStage poor = cruise(21, true, 1);
+        poor.objs.clear();
+        for (int i = 0; i < 3; i++) {
+            run(poor, 1.6f);
+            poor.objs.clear();
+            poor.objs.add(FlightStage.Obj.make(FlightStage.K_BUILDING, poor.worldX(), poor.y, 12, 12));
+            poor.update(DT);
+            if (poor.phase == FlightStage.CRASH) break;
+        }
+        k.check(poor.phase == FlightStage.CRASH && poor.game.coins == 0, "with 1 coin the dizzy moment leaves 0, not a negative");
 
         // the same course after a restart, with gates narrowing over time
         FlightStage a = new FlightStage(StageKit.game(320), 7, true);
@@ -350,11 +369,12 @@ public final class FlightStageTest {
         for (int i = 0; i < 60 * 12 && c.slots.isEmpty(); i++) c.update(DT);
         for (int i = 0; i < 60 * 12 && c.phase != FlightStage.CLIMB && c.phase != FlightStage.CRUISE; i++) c.update(DT);
         for (int i = 0; i < 60 * 3 && c.slots.isEmpty(); i++) c.update(DT);
-        k.check(!c.slots.isEmpty() && c.slots.get(0).h * 2f > new FlightStage(StageKit.game(320), 7, true).gapFor(0.0f), "the first gate after 3 crashes is wider than a fresh one");
+        k.check(c.gapFor(0.0f) > new FlightStage(StageKit.game(320), 7, true).gapFor(0.0f), "the gates after 3 crashes are wider than a fresh one");
         FlightStage d = new FlightStage(StageKit.game(320), 7, true);
         float t = StageKit.idle(d);
-        k.check(d.crashes == FlightStage.SOFT_AFTER && d.finished() && t < 200f, "a child who never taps crashes " + d.crashes + " times, then the tower helps and it finishes in " + (int) t + " s");
-        k.check(d.gapFor(0.5f) > gap0 * 1.4f, "gaps are widest once the tower helps");
+        k.check(d.crashes <= FlightStage.SOFT_AFTER && d.finished() && t < 200f, "a child who never taps finishes (the assist hits the goal) after " + d.crashes + " dizzy moments in " + (int) t + " s");
+        c.crashes = FlightStage.SOFT_AFTER;
+        k.check(c.soft() && c.gapFor(0.5f) > gap0 * 1.4f, "gaps are widest once the tower helps");
 
         // the layout repeats after a restart
         FlightStage r = new FlightStage(StageKit.game(320), 9, true);
@@ -387,6 +407,92 @@ public final class FlightStageTest {
     private static PopTargetRules.Item wrongItem(FlightStage s) {
         for (PopTargetRules.Item it : s.rules.choices(3)) if (!s.rules.isAnswer(it)) return it;
         return null;
+    }
+
+    /** Regression tests: one thumb play (problem 1) and shooting that counts for finishing the stage (problem 3). */
+    private static void oneThumbAndGoal(StageKit k) {
+        // problem 1: a child who never fires gets the assist after 5 s, at the nearest target in front
+        FlightStage a = cruise(31, true, 20);
+        a.targets.clear();
+        a.gun.fired = 0;
+        a.onUp(3, 100);
+        run(a, HeliAssist.IDLE_AFTER - 1.5f);
+        k.check(a.gun.fired == 0 && !a.assist.active(), "one thumb: no assist before 5 s");
+        PopTarget near = place(a, a.rules.answer(), 70f, a.y);
+        place(a, a.rules.answer(), 160f, a.y);
+        run(a, 2f);
+        k.check(a.assist.active() && a.assist.assistShots() >= 1 && a.gun.fired >= 1, "one thumb: after 5 s without firing the helicopter fires by itself");
+        k.check(near.popped, "the assist aims at the nearest target in front");
+
+        // no target in front: the assist stays quiet
+        FlightStage q = cruise(32, true, 20);
+        q.gun.fired = 0;
+        for (float t = 0; t < HeliAssist.IDLE_AFTER + 3f; t += DT) {
+            q.targets.clear();
+            q.update(DT);
+        }
+        k.check(q.gun.fired == 0, "the assist never fires into the empty sky");
+
+        // a single tap on the fire zone still fires and switches the assist off again
+        FlightStage t1 = cruise(33, true, 20);
+        run(t1, HeliAssist.IDLE_AFTER + 0.5f);
+        k.check(t1.assist.active(), "the assist is on for an idle child");
+        int fired = t1.gun.fired;
+        for (int i = 0; i < 120 && !t1.gun.ready(); i++) t1.update(DT);
+        fired = t1.gun.fired;
+        t1.onDown(t1.fireX() + 10f, FlightStage.FIRE_Y + 10f);
+        k.check(t1.gun.fired > fired && !t1.assist.active(), "one tap on the fire zone fires and the assist waits again");
+
+        // two thumbs stay as they were: lifting the firing thumb does not stop the steering
+        FlightStage two = cruise(34, true, 20);
+        two.onDown(3, 100);
+        two.onDown(two.fireX() + 10f, FlightStage.FIRE_Y + 10f);
+        two.onUp(two.fireX() + 10f, FlightStage.FIRE_Y + 10f);
+        k.check(two.touching && !two.assist.active(), "two thumbs: the firing thumb lifting keeps the steering, the assist is off");
+
+        // problem 3: 8 targets hit finish the stage, a wrong one does not count
+        FlightStage g = cruise(35, true, 20);
+        g.targets.clear();
+        PopTarget bad = place(g, wrongItem(g), 90f, 70f);
+        tap(g, bad.x - g.dist, bad.y);
+        run(g, 0.7f);
+        k.check(g.shootGoal.hits() == 0 && g.shootGoal.remaining() == HeliGoalRules.TARGET_HITS, "a wrong target does not count for the goal");
+        for (int i = 1; i <= HeliGoalRules.TARGET_HITS; i++) {
+            g.targets.clear();
+            g.y = 80f;
+            g.vy = 0f;
+            PopTarget right = place(g, g.rules.answer(), 90f, 70f);
+            tap(g, right.x - g.dist, right.y);
+            run(g, 0.7f);
+            if (i < HeliGoalRules.TARGET_HITS) {
+                k.check(g.shootGoal.hits() == i && g.phase == FlightStage.CRUISE && !g.finished(), "hit " + i + ": the stage goes on, the counter shows " + g.shootGoal.remaining());
+            }
+        }
+                k.check(g.shootGoal.reached() && g.phase == FlightStage.ROLLOUT, "the last target of the goal lands the helicopter");
+        run(g, 12f);
+        k.check(g.finished() && g.landed, "the stage finishes when 8 targets are hit, far from the end of the course (" + (int) g.progress() + ")");
+
+        // the last hit of the goal while dizzy: the landing starts when it flies again
+        FlightStage dz = cruise(38, true, 20);
+        for (int i = 0; i < HeliGoalRules.TARGET_HITS; i++) dz.shootGoal.hit();
+        k.check(dz.shootGoal.reached(), "setup: the goal is reached");
+        run(dz, 12f);
+        k.check(dz.finished(), "a goal reached while dizzy still ends the stage");
+
+        // an enemy drone hit counts too
+        FlightStage e = cruise(36, true, 20);
+        e.targets.clear();
+        PopTarget drone = new PopTarget(PopTarget.ENEMY, null, e.worldX() + 90f, 70f);
+        drone.ax = drone.ay = 0f;
+        e.targets.add(drone);
+        tap(e, drone.x - e.dist, drone.y);
+        run(e, 0.7f);
+        k.check(drone.popped && e.shootGoal.hits() == 1, "an enemy drone hit counts for the goal");
+
+        // reaching the end still finishes the stage (whichever comes first)
+        FlightStage end = new FlightStage(StageKit.game(320), 37, true);
+        StageKit.idle(end);
+        k.check(end.finished(), "reaching the end finishes the stage too");
     }
 
     private static void shootingRules(StageKit k) {
@@ -475,9 +581,9 @@ public final class FlightStageTest {
         // an idle child: auto fire, calmer targets, the round still moves
         FlightStage id = cruise(8, true, 20);
         id.onUp(3, 100);
-        run(id, FlightStage.AUTO_FIRE_AFTER + 2f);
+        run(id, HeliAssist.IDLE_AFTER + 2f);
         k.check(id.gun.fired >= 1, "auto fire helps when the child never shoots (" + id.gun.fired + ")");
-        k.check(FlightStage.CALM_AFTER < FlightStage.AUTO_FIRE_AFTER, "targets calm down before the auto fire starts");
+        k.check(FlightStage.CALM_AFTER <= HeliAssist.IDLE_AFTER, "targets calm down no later than the auto fire starts");
 
         // enemy drones: a foam ball costs a heart, never coins; slower after a restart
         FlightStage en = cruise(9, true, 20);

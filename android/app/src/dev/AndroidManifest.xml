@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Dev build only: hands the notes zip to the share sheet. Not exported, access only by a one time read grant. -->
+    <application>
+        <!-- Dev build only: the note editor, always upright so the phone is held in one hand. -->
+        <activity
+            android:name="com.g12k.papai.NoteEditorActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+        <provider
+            android:name="com.g12k.papai.NotesShareProvider"
+            android:authorities="${applicationId}.notes"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

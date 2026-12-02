@@ -145,7 +145,7 @@ final class MapView {
             if (t < 1.2f) px.sprite(c, px.coin, x + (float) Math.cos(a) * sp * t - 4, y + (float) Math.sin(a) * sp * t + 80 * t * t - 4, 1);
         }
         px.text(c, "+" + SecretPad.COINS, x, y - 34 - t * 8, 1, GOLD);
-        if (m.secretFresh && t < 1.4f) px.text(c, "ESTRELA!", x, y - 46 - t * 5, 1, Pix.WHITE);
+        if (m.secretFresh && t < 1.4f) px.text(c, Lines.get("stage.city.star"), x, y - 46 - t * 5, 1, Pix.WHITE);
     }
 
     // ------------------------------------------------------------------ the boy and his companion

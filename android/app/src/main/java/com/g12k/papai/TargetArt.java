@@ -173,6 +173,15 @@ final class TargetArt {
         }
     }
 
+    /** The goal counter: a small target icon (rings) and the number of targets still to hit, digits only. */
+    static void goalCounter(Canvas c, Pix px, float x, float y, int remaining) {
+        px.ball(c, x, y, 5f, Pix.OUTLINE);
+        px.ball(c, x, y, 4f, 0xFFD9453A);
+        px.ball(c, x, y, 2.6f, WHITE);
+        px.ball(c, x, y, 1.3f, 0xFFD9453A);
+        px.text(c, "" + remaining, x + 13f, y - 3.5f, 1, WHITE);
+    }
+
     /** The big FIRE button for the right thumb: a round orange button with a star. */
     static void fireButton(Canvas c, Pix px, float x, float y, float w, float h, boolean pressed, boolean ready, float time) {
         float cx = x + w / 2f, cy = y + h / 2f, r = Math.min(w, h) / 2f + 1f;

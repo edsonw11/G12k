@@ -3,9 +3,15 @@ package com.g12k.papai;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 
-/** Draws the driver stage: a long side scrolling city with parallax, the open taxi with the boy and his companion, the HUD. Pix shapes only. */
+import com.g12k.papai.racing.RaceCoin;
+import com.g12k.papai.racing.RaceObstacle;
+import com.g12k.papai.racing.TaxiRaceRules;
+
+/** Draws the taxi race: a side scrolling city with a three lane road, the open taxi, the obstacles, the coin lines and the HUD. Pix shapes only. */
 final class TaxiStageView implements StageView {
-    static final float SIDE_Y = 112f, ROAD_Y = 126f, FOOT_Y = 123f, CAR_Y = 158f, FAR_Y = 142f;
+    private String arrivedText;
+
+    static final float SIDE_Y = 100f, ROAD_Y = 114f, FOOT_Y = 110f;
 
     @Override
     public void draw(Canvas c, Pix px, Stage s) {
@@ -15,15 +21,13 @@ final class TaxiStageView implements StageView {
         sky(c, px, t, w, cam);
         buildings(c, px, t, w, cam);
         street(c, px, t, w, cam);
-        zone(c, px, t, w, cam);
+        finishLine(c, px, t, w, cam);
         people(c, px, t, w, cam);
-        roadThings(c, px, t, w, cam);
-        traffic(c, px, t, w, cam);
-        car(c, px, t, cam);
+        lanes(c, px, t, w, cam);
         markers(c, px, t, w, cam);
         popsAndBubbles(c, px, t, w, cam);
         hud(c, px, t, w);
-        hints(c, px, t, w);
+        controls(c, px, t, w);
     }
 
     private static float sx(float wx, float cam) {
@@ -44,13 +48,11 @@ final class TaxiStageView implements StageView {
             px.oval(c, x, y, 16, 5, 0xFFFFFFFF);
             px.oval(c, x + 10, y - 4, 10, 5, 0xFFFFFFFF);
         }
-        // far hills
         float hc = cam * 0.15f;
         for (int i = (int) Math.floor(hc / 90f) - 1; i < (hc + w) / 90f + 2; i++) {
             float x = i * 90f - hc;
             px.oval(c, x + 45, SIDE_Y + 4, 62, 22 + TaxiArt.hash(i + 7) % 14, 0xFF9CCB8A);
         }
-        // far skyline
         float sc = cam * 0.3f;
         for (int i = (int) Math.floor(sc / 26f) - 1; i < (sc + w) / 26f + 1; i++) {
             int hgt = 22 + TaxiArt.hash(i) % 34;
@@ -61,10 +63,9 @@ final class TaxiStageView implements StageView {
     }
 
     private void buildings(Canvas c, Pix px, TaxiStage t, int w, float cam) {
-        // generic shops and houses and trees along the street
         for (int i = (int) Math.floor(cam / 70f) - 1; i < (cam + w) / 70f + 1; i++) {
             float wx = i * 70f + 20 + TaxiArt.hash(i) % 16;
-            if (nearThing(t, wx, 62)) continue;
+            if (nearPlace(t, wx, 62)) continue;
             float x = sx(wx, cam);
             int k = TaxiArt.hash(i + 31) % 5;
             if (k == 0) {
@@ -74,23 +75,20 @@ final class TaxiStageView implements StageView {
                 TaxiArt.town(px, c, TaxiArt.hash(i), x, SIDE_Y);
             }
         }
-        TaxiStage.Place dest = t.riding && t.hasTarget() ? t.placeById(t.destId[t.rides]) : null;
         for (TaxiStage.Place p : t.places) {
             float x = sx(p.x, cam);
             if (x < -40 || x > w + 40) continue;
             TaxiArt.building(px, c, p.id, x, SIDE_Y);
-            if (p == dest) {
+            if (p.id == t.destId) {
                 float bob = (float) Math.sin(t.time * 5) * 2;
                 px.poly(c, 0xFFFFE27A, x - 5, SIDE_Y - 70 + bob, x + 5, SIDE_Y - 70 + bob, x, SIDE_Y - 62 + bob);
             }
         }
     }
 
-    private boolean nearThing(TaxiStage t, float wx, float gap) {
+    private boolean nearPlace(TaxiStage t, float wx, float gap) {
         for (TaxiStage.Place p : t.places) if (Math.abs(p.x - wx) < gap) return true;
-        for (float p : t.pickX) if (Math.abs(p - wx) < gap) return true;
-        for (TaxiStage.Light l : t.lights) if (Math.abs(l.x - wx) < gap * 0.5f) return true;
-        return false;
+        return Math.abs(TaxiStage.PICK_X - wx) < gap * 0.5f;
     }
 
     private void street(Canvas c, Pix px, TaxiStage t, int w, float cam) {
@@ -98,16 +96,19 @@ final class TaxiStageView implements StageView {
         px.rect(c, 0, SIDE_Y + 12, w, 2, 0xFFA8A296);
         int first = (int) Math.floor(cam / 20f) - 1;
         for (int i = first; i < (cam + w) / 20f + 1; i++) px.rect(c, i * 20f - cam, SIDE_Y, 1, 12, 0xFFB0AA9E);
-        px.rect(c, 0, ROAD_Y, w, 46, 0xFF5A5F6A);
+        px.rect(c, 0, ROAD_Y, w, 60, 0xFF5A5F6A);
         px.rect(c, 0, ROAD_Y, w, 2, 0xFF7A7F8A);
-        px.rect(c, 0, 172, w, 8, 0xFF6CCB5A);
-        px.rect(c, 0, 171, w, 1, Pix.OUTLINE);
+        px.rect(c, 0, 174, w, 6, 0xFF6CCB5A);
+        px.rect(c, 0, 173, w, 1, Pix.OUTLINE);
+        // dashed lines between the three lanes: they stream by faster than the scenery, so the car feels fast
         int d0 = (int) Math.floor(cam / 36f) - 1;
-        for (int i = d0; i < (cam + w) / 36f + 1; i++) px.rect(c, i * 36f - cam, 150, 20, 2, 0xFFF4F0D0);
-        // lamps
+        for (int i = d0; i < (cam + w) / 36f + 1; i++) {
+            px.rect(c, i * 36f - cam, TaxiStage.laneY(0.5f) - 6, 20, 2, 0xFFF4F0D0);
+            px.rect(c, i * 36f - cam, TaxiStage.laneY(1.5f) - 6, 20, 2, 0xFFF4F0D0);
+        }
         for (int i = (int) Math.floor(cam / 75f) - 1; i < (cam + w) / 75f + 1; i++) {
             float wx = i * 75f + 50 + TaxiArt.hash(i + 5) % 12;
-            if (i % 2 != 0 || nearThing(t, wx, 30)) continue;
+            if (i % 2 != 0 || nearPlace(t, wx, 30)) continue;
             float x = sx(wx, cam);
             px.rect(c, x - 1, SIDE_Y - 24, 2, 24, 0xFF5A5F6A);
             px.rect(c, x - 1, SIDE_Y - 25, 6, 2, 0xFF5A5F6A);
@@ -115,133 +116,111 @@ final class TaxiStageView implements StageView {
         }
     }
 
-    /** The glowing zone on the road where the car has to stop, with two little flags. */
-    private void zone(Canvas c, Pix px, TaxiStage t, int w, float cam) {
-        if (!t.hasTarget()) return;
-        float r = t.zoneR();
-        float x = sx(t.targetX(), cam);
-        if (x + r < -4 || x - r > w + 4) return;
-        float pulse = 0.5f + 0.5f * (float) Math.sin(t.time * 5);
-        int alpha = 0x50 + (int) (pulse * 0x50);
-        int glow = (alpha << 24) | (t.riding ? 0x6CE05A : 0xFFE27A);
-        int edge = t.riding ? 0xFF6CE05A : 0xFFFFE27A;
-        px.rect(c, x - r, 146, r * 2, 26, glow);
-        px.rect(c, x - r, 146, r * 2, 1.5f, edge);
-        px.rect(c, x - r, 170.5f, r * 2, 1.5f, edge);
-        for (int i = 0; i < 2; i++) {
-            float fx = x + (i == 0 ? -r : r);
-            px.rect(c, fx - 1, 120, 2, 52, 0xFF5A5F6A);
-            float fl = fx - (i == 0 ? 0 : 14) - 1;
-            if (c instanceof HdCanvas) px.round(c, fl, 119, 16, 12, 2.5f, Pix.OUTLINE); // 32 bits: soft corners
-            else px.poly(c, Pix.OUTLINE, fl, 119, fl + 16, 119, fl + 16, 131, fl, 131);
-            px.rect(c, fx - (i == 0 ? 0 : 13), 120, 13, 10, edge);
-            px.rect(c, fx - (i == 0 ? -4 : 8), 122, 5, 6, Pix.WHITE);
+    /** The chequered finish line across the road with a banner. */
+    private void finishLine(Canvas c, Pix px, TaxiStage t, int w, float cam) {
+        float x = sx(t.finishX(), cam);
+        if (x < -30 || x > w + 30) return;
+        for (int i = 0; i < 10; i++) {
+            px.rect(c, x - 4, ROAD_Y + i * 6, 4, 6, i % 2 == 0 ? 0xFFFFFFFF : 0xFF2A2E38);
+            px.rect(c, x, ROAD_Y + i * 6, 4, 6, i % 2 == 0 ? 0xFF2A2E38 : 0xFFFFFFFF);
         }
-        // big arrows pointing down into the zone
-        float bob = (float) Math.sin(t.time * 6) * 2;
-        px.poly(c, Pix.OUTLINE, x - 8, 98 + bob, x + 8, 98 + bob, x + 8, 108 + bob, x + 13, 108 + bob, x, 120 + bob, x - 13, 108 + bob, x - 8, 108 + bob);
-        px.poly(c, edge, x - 6.5f, 99.5f + bob, x + 6.5f, 99.5f + bob, x + 6.5f, 109.5f + bob, x + 10.5f, 109.5f + bob, x, 118 + bob, x - 10.5f, 109.5f + bob, x - 6.5f, 109.5f + bob);
+        px.rect(c, x - 2, 72, 2, 42, 0xFF5A5F6A);
+        if (arrivedText == null) arrivedText = Lines.get("stage.taxi.arrived"); // resolved once, not every frame
+        int tw = Pix.textWidth(arrivedText, 1) + 8;
+        px.roundBox(c, x - tw - 2, 66, tw, 12, 3, 0xFFE03030);
+        px.text(c, arrivedText, x - tw / 2f - 2, 69, 1, Pix.WHITE);
     }
 
     private void people(Canvas c, Pix px, TaxiStage t, int w, float cam) {
-        if (t.hasTarget() && !t.riding) {
-            float x = sx(t.pickX[t.rides], cam);
-            if (t.pickT < 0 && x > -30 && x < w + 30) {
-                TaxiArt.person(px, c, t.ptype[t.rides], x, FOOT_Y, t.time, true);
-                // a big pin over the waving passenger
+        if (t.boarding) {
+            float k = Math.max(0f, Math.min(1f, (t.boardT - TaxiStage.WAVE_TIME) / TaxiStage.WALK_TIME));
+            float x = sx(TaxiStage.PICK_X + (t.carX() - TaxiStage.PICK_X) * k, cam);
+            TaxiArt.person(px, c, t.ptype, x, FOOT_Y + k * 30, t.time, k == 0f);
+            if (k == 0f) {
                 float bob = (float) Math.abs(Math.sin(t.time * 4)) * 4;
-                TaxiArt.pin(px, c, x, 70 - bob, 14);
+                TaxiArt.pin(px, c, x, 60 - bob, 14);
             }
-        }
-        if (t.pickT >= 0) {
-            float k = t.pickT / 0.8f;
-            float x = sx(t.pickFrom + (t.carX - t.pickFrom) * k, cam);
-            TaxiArt.person(px, c, t.ptype[Math.max(0, t.rides)], x, FOOT_Y + k * 30, t.time, false);
         }
         if (t.dropT >= 0) {
             float k = t.dropT / 1.8f;
-            TaxiStage.Place p = t.placeById(t.dropDest);
-            float tx = p != null ? p.x : t.dropX + 60;
-            float x = sx(t.dropX + (tx - t.dropX) * Math.min(1f, k * 1.3f), cam);
+            TaxiStage.Place p = t.places.get(0);
+            float x = sx(t.dropX + (p.x - t.dropX) * Math.min(1f, k * 1.3f), cam);
             float y = FOOT_Y + 30 * (1f - Math.min(1f, k * 3f));
-            if (k < 0.8f) TaxiArt.person(px, c, t.dropType, x, y, t.time, k > 0.45f);
+            if (k < 0.8f) TaxiArt.person(px, c, t.ptype, x, y, t.time, k > 0.45f);
             if (k > 0.1f) px.sparkle(c, x, 92, Math.min(1f, k));
         }
     }
 
-    private void roadThings(Canvas c, Pix px, TaxiStage t, int w, float cam) {
-        for (TaxiStage.Bump b : t.bumps) {
-            float x = sx(b.x, cam);
-            if (x > -95 && x < w + 20) TaxiArt.bump(px, c, x);
-        }
-        for (TaxiStage.Crossing k : t.crossings) {
-            float x = sx(k.x, cam);
-            if (x < -40 || x > w + 40) continue;
-            TaxiArt.zebra(px, c, x);
-            TaxiArt.crossSign(px, c, x - 36);
-        }
-        for (TaxiStage.Light l : t.lights) {
-            float x = sx(l.x, cam);
-            if (x > -30 && x < w + 20) TaxiArt.light(px, c, x, t.isRed(l));
-        }
-        for (TaxiStage.Coin k : t.coins) {
-            float x = sx(k.x, cam);
-            if (k.taken || x < -10 || x > w + 10) continue;
-            float spin = (float) Math.abs(Math.cos(t.time * 4 + k.x * 0.1f));
-            float cw = px.coin.getWidth(), ch = px.coin.getHeight();
-            float y = CAR_Y - 42 - k.y + (float) Math.sin(t.time * 3 + k.x) * 1.5f;
-            if (spin > 0.35f) px.sprite(c, px.coin, x - cw / 2, y - ch / 2, 1);
-            else px.rect(c, x - 1, y - ch / 2, 2, ch, 0xFFFFD43B);
+    // ---------------------------------------------------------------- the three lanes
+
+    /** Everything on the road, lane by lane from the far lane to the near one, so a near thing hides a far one. */
+    private void lanes(Canvas c, Pix px, TaxiStage t, int w, float cam) {
+        TaxiRaceRules r = t.race;
+        for (int lane = 0; lane < 3; lane++) {
+            for (RaceCoin k : r.coins()) {
+                float x = sx(k.x, cam);
+                if (k.lane != lane || k.taken || x < -10 || x > w + 10) continue;
+                float spin = (float) Math.abs(Math.cos(t.time * 4 + k.x * 0.1f));
+                float cw = px.coin.getWidth(), ch = px.coin.getHeight();
+                float y = TaxiStage.laneY(lane) - 10 + (float) Math.sin(t.time * 3 + k.x) * 1.5f;
+                if (TaxiLayout.coinUnderPlate(w, t.game.safeR, x, y, Math.max(cw, ch) / 2)) continue; // keep the button area clear
+                if (spin > 0.35f) px.sprite(c, px.coin, x - cw / 2, y - ch / 2, 1);
+                else px.rect(c, x - 1, y - ch / 2, 2, ch, 0xFFFFD43B);
+            }
+            for (RaceObstacle o : r.obstacles()) {
+                if (Math.round(o.laneAt(r.time())) != lane) continue;
+                float x = sx(o.xAt(r.time()), cam);
+                if (x > -40 && x < w + 40) obstacle(c, px, t, o, x);
+            }
+            if (Math.round(r.lanePos()) == lane) car(c, px, t, cam);
         }
     }
 
-    private void traffic(Canvas c, Pix px, TaxiStage t, int w, float cam) {
-        for (TaxiStage.Other o : t.others) {
-            if (!o.spawned || o.gone) continue;
-            float x = sx(o.x, cam);
-            if (x > -40 && x < w + 40) TaxiArt.other(px, c, x, FAR_Y, o.color, o.beepT, -o.x * 0.2f);
-        }
-        for (TaxiStage.Crossing k : t.crossings) {
-            float x = sx(k.x, cam);
-            if (x < -30 || x > w + 30) continue;
-            if (k.animal()) {
-                if (k.t < 0) continue;
-                if (k.kind == TaxiStage.DUCK) TaxiArt.ducks(px, c, x, k.progress(), t.time);
-                else TaxiArt.crosser(px, c, k.kind, x, k.progress(), t.time);
-            } else {
-                // the pedestrian waits on the near grass, then walks over the zebra and waves thank you
-                float y = 171 - (k.t < 0 ? 0 : k.progress() * 42);
-                if (k.done && k.after > TaxiStage.WAVE_T) continue;
-                TaxiArt.person(px, c, k.look, x, y, t.time, k.done);
-                if (k.done) px.text(c, "OBRIGADO!", x, y - 38, 1, 0xFFFFFFFF);
-            }
+    private void obstacle(Canvas c, Pix px, TaxiStage t, RaceObstacle o, float x) {
+        float time = t.race.time();
+        float yb = TaxiStage.laneY(o.laneAt(time));
+        switch (o.kind()) {
+            case CONE:
+                TaxiArt.cone(px, c, x, yb);
+                break;
+            case SLOW_CAR:
+                TaxiArt.other(px, c, x, yb, TaxiArt.hash((int) o.x0) % 2 == 0 ? 0xFFE04848 : 0xFF4A7BE0, 0, -time * 3f, 1);
+                break;
+            case ANIMAL:
+                RaceObstacle.Animal a = (RaceObstacle.Animal) o;
+                if (a.animal == TaxiStage.DUCK) TaxiArt.ducks(px, c, x, yb + 4, t.time);
+                else TaxiArt.animal(px, c, a.animal, x, yb + 4, 1f, a.crossing() ? t.time * 7 : 0f);
+                break;
+            default:
+                RaceObstacle.Light l = (RaceObstacle.Light) o;
+                TaxiArt.laneLight(px, c, x, yb, l.redAt(time), 0.5f + 0.5f * (float) Math.sin(t.time * 8));
+                break;
         }
     }
 
     private void car(Canvas c, Pix px, TaxiStage t, float cam) {
-        float x = t.carX - cam;
-        float v = Math.abs(t.speed) / TaxiStage.VMAX;
-        float bob = (float) Math.sin(t.carX * 0.35f) * 0.6f * v;
-        float wob = t.wobbleT > 0 ? (float) Math.sin(t.wobbleT * 40) * 1.2f : 0;
-        float hop = t.hopT > 0 ? -(float) Math.sin((1f - t.hopT / 0.5f) * Math.PI) * 5f : 0;
-        float yb = CAR_Y + bob + wob + hop;
-        if (t.speed > 5) {
+        TaxiRaceRules r = t.race;
+        float x = t.carX() - cam;
+        float bob = (float) Math.sin(t.carX() * 0.35f) * 0.6f * Math.min(1f, r.speed() / 100f);
+        float wob = t.wobbleT > 0 ? (float) Math.sin(t.wobbleT * 40) * 1.6f : 0;
+        float yb = TaxiStage.laneY(r.lanePos()) + bob + wob;
+        if (r.blinking() && ((int) (t.time * 10)) % 2 == 0) return;
+        if (r.speed() > 5) {
             for (int i = 0; i < 3; i++) {
                 float k = ((t.time * 2 + i * 0.33f) % 1f);
                 px.circle(c, x - 36 - k * 14, yb - 3 - k * 6, 1.5f + k * 2, 0xFFD8DCE4);
             }
         }
-        TaxiArt.car(px, c, x, yb, t.carX * 0.2f, t.time, t.riding ? t.ptype[t.rides] : -1, riders(px, t.game), t.lean, t.backing, ((int) (t.time * 3)) % 2 == 0);
-        if (t.honkT > 0) {
-            float k = 1f - t.honkT / 0.5f;
-            for (int i = 0; i < 3; i++) {
-                float r = 5 + i * 5 + k * 6;
-                px.line(c, x + 38 + r, yb - 14 - r * 0.5f, x + 40 + r, yb - 14, 1, 0xFFFFFFFF);
-                px.line(c, x + 40 + r, yb - 14, x + 38 + r, yb - 14 + r * 0.5f, 1, 0xFFFFFFFF);
+        if (r.boosting()) {
+            for (int i = 0; i < 4; i++) {
+                float k = ((t.time * 6 + i * 0.25f) % 1f);
+                px.rect(c, x - 40 - k * 40, yb - 22 + i * 7, 18 + k * 10, 1.5f, 0xFFFFFFFF);
             }
-            px.text(c, "BIP BIP!", x + 56, yb - 46, 1, 0xFFFFE27A);
+            float f = (float) Math.abs(Math.sin(t.time * 30));
+            px.poly(c, 0xFFFF8A1A, x - 33, yb - 8, x - 44 - f * 5, yb - 5, x - 33, yb - 2);
+            px.poly(c, 0xFFFFE27A, x - 33, yb - 7, x - 39 - f * 3, yb - 5, x - 33, yb - 3);
         }
-        if (t.backing) px.text(c, "RÉ! RÉ!", x, yb - 52, 1, 0xFFFFFFFF);
+        TaxiArt.car(px, c, x, yb, t.carX() * 0.2f, t.time, t.riding ? t.ptype : -1, riders(px, t.game), t.lean, false, ((int) (t.time * 3)) % 2 == 0);
         if (t.finished()) px.sparkle(c, x, yb - 24, (t.finishedTime * 1.5f) % 1f);
     }
 
@@ -251,37 +230,25 @@ final class TaxiStageView implements StageView {
         return new Bitmap[]{px.comp[g.companion][0], px.kid0};
     }
 
-    /** The big pointers: the place bubble over the destination, and an edge bubble when the target is off screen. */
+    /** Warning signs before an animal starts crossing and the place bubble over the finish. */
     private void markers(Canvas c, Pix px, TaxiStage t, int w, float cam) {
-        if (!t.hasTarget()) return;
-        float x = sx(t.targetX(), cam);
-        float pulse = (float) Math.sin(t.time * 4);
-        if (t.riding) {
-            if (x > 14 && x < w - 14) {
-                bigBubble(c, px, x, 40 + pulse * 2, t.destId[t.rides], 26);
-            } else if (x >= w - 14) {
-                edgeBubble(c, px, w - 22, 76, t.destId[t.rides], pulse);
-            }
-        } else if (x >= w - 14) {
-            float ey = 76;
-            px.roundBox(c, w - 34, ey - 12, 24, 24, 5, 0xFFFFFFFF);
-            TaxiArt.pin(px, c, w - 22, ey + 9 - Math.abs(pulse) * 2, 14);
-            arrow(c, px, w - 8 + pulse * 1.5f, ey);
+        TaxiRaceRules r = t.race;
+        for (RaceObstacle o : r.obstacles()) {
+            if (o.kind() != RaceObstacle.Kind.ANIMAL || ((RaceObstacle.Animal) o).crossing()) continue;
+            float x = sx(o.x0, cam);
+            if (x < 20 || x > w - 10 || o.x0 < t.carX()) continue;
+            float y = TaxiStage.laneY(o.laneAt(0)) - 46 + (float) Math.sin(t.time * 8) * 1.5f;
+            px.poly(c, Pix.OUTLINE, x - 8, y + 12, x + 8, y + 12, x, y - 3);
+            px.poly(c, 0xFFFFD43B, x - 6, y + 10.5f, x + 6, y + 10.5f, x, y);
+            px.rect(c, x - 0.8f, y + 3.5f, 1.6f, 3.5f, Pix.OUTLINE);
+            px.rect(c, x - 0.8f, y + 8, 1.6f, 1.6f, Pix.OUTLINE);
         }
+        float x = sx(t.finishX(), cam);
+        float pulse = (float) Math.sin(t.time * 4);
+        if (t.riding && x > 14 && x < w - 14) bigBubble(c, px, x, 40 + pulse * 2, t.destId, 26);
     }
 
-    private void edgeBubble(Canvas c, Pix px, float x, float y, int id, float pulse) {
-        px.roundBox(c, x - 12, y - 12, 24, 24, 5, Pix.WHITE);
-        TaxiArt.icon(px, c, id, x, y, 20);
-        arrow(c, px, x + 14 + pulse * 1.5f, y);
-    }
-
-    private void arrow(Canvas c, Pix px, float x, float y) {
-        px.poly(c, Pix.OUTLINE, x - 5, y - 7, x + 3, y, x - 5, y + 7);
-        px.poly(c, 0xFFFFE27A, x - 3.5f, y - 5, x + 1, y, x - 3.5f, y + 5);
-    }
-
-    /** A big speech bubble with the picture of a place, tail pointing down to x,y+size. */
+    /** A big speech bubble with the picture of a place, tail pointing down. */
     private void bigBubble(Canvas c, Pix px, float x, float y, int id, float size) {
         px.roundBox(c, x - size / 2 - 3, y - size / 2 - 3, size + 6, size + 6, 6, Pix.WHITE);
         px.poly(c, Pix.OUTLINE, x - 6, y + size / 2 + 3, x + 6, y + size / 2 + 3, x, y + size / 2 + 12);
@@ -294,8 +261,8 @@ final class TaxiStageView implements StageView {
             float x = Math.max(34, Math.min(w - 34, sx(p.x, cam)));
             px.text(c, p.text, x, p.y - p.t * 22, 1, p.color);
         }
-        if (t.nameT > 0 && t.nameKind >= 0) {
-            // the name of the crossing animal in English and Spanish, joined with a dash (the font has no slash)
+        int shown = shownBubble(t);
+        if (shown == TaxiHintRules.ANIMAL) {
             String name = TaxiStage.label(t.nameKind);
             int sc = Pix.textWidth(name, 2) + 16 <= w - 8 ? 2 : 1;
             int tw = Pix.textWidth(name, sc) + 14;
@@ -303,7 +270,7 @@ final class TaxiStageView implements StageView {
             px.roundBox(c, x - tw / 2f, y, tw, sc == 2 ? 20 : 14, 6, 0xFF3A2E5A);
             px.text(c, name, x, y + (sc == 2 ? 4 : 3), sc, 0xFFFFE27A);
         }
-        if (t.learnT > 0 && t.learnId >= 0) {
+        if (shown == TaxiHintRules.LEARN) {
             float k = Math.min(1f, (3.4f - t.learnT) * 5f);
             String en = TaxiStage.EN[t.learnId], es = TaxiStage.ES[t.learnId];
             int tw = Math.max(Pix.textWidth(en, 2), Pix.textWidth(es, 1)) + 44;
@@ -312,7 +279,7 @@ final class TaxiStageView implements StageView {
             TaxiArt.icon(px, c, t.learnId, x - tw / 2f + 18, y + 17, 22);
             px.text(c, en, x + 14, y + 6, 2, 0xFFFFE27A);
             px.text(c, es, x + 14, y + 23, 1, Pix.WHITE);
-        } else if (t.bubbleT > 0 && !t.bubble.isEmpty()) {
+        } else if (shown == TaxiHintRules.LINE) {
             int tw = Pix.textWidth(t.bubble, 1) + 10;
             float x = Math.max(tw / 2f + 2, Math.min(w - tw / 2f - 2, w / 2f));
             px.roundBox(c, x - tw / 2f, 60, tw, 12, 4, 0xFF3A2E5A);
@@ -320,72 +287,52 @@ final class TaxiStageView implements StageView {
         }
     }
 
-    // ---------------------------------------------------------------- HUD
+    private static int shownBubble(TaxiStage t) {
+        return TaxiHintRules.bubble(t.learnT > 0 && t.learnId >= 0, t.nameT > 0 && t.nameKind >= 0, lineShown(t));
+    }
+
+    private static boolean lineShown(TaxiStage t) {
+        return t.bubbleT > 0 && !t.bubble.isEmpty();
+    }
+
+    // ---------------------------------------------------------------- HUD and controls
 
     private void hud(Canvas c, Pix px, TaxiStage t, int w) {
         px.sprite(c, px.coin, 3, 2, 1);
         px.text(c, String.valueOf(t.game.coins), 24 + Pix.textWidth(String.valueOf(t.game.coins), 1) / 2f, 5, 1, 0xFFFFE27A);
-        float x0 = 46;
-        for (int i = 0; i < TaxiStage.RIDES; i++) {
-            float x = x0 + i * 12;
-            boolean done = i < t.rides;
-            boolean now = i == t.rides && t.riding;
-            px.ball(c, x, 4, 2.5f, done || now ? TaxiArt.SKIN : 0xFFB8BECA);
-            px.roundBox(c, x - 3.5f, 8, 7, 5, 2, done ? 0xFF4CB85A : now ? 0xFFFFD43B : 0xFF8A8F9A);
-        }
-        float fx = x0 + TaxiStage.RIDES * 12 + 8;
-        if (t.riding) {
-            int fc = t.face == 3 ? 0xFF6CE05A : t.face == 2 ? 0xFFFFD43B : 0xFFFF9A4A;
-            px.ball(c, fx, 8, 5f, fc);
-            px.rect(c, fx - 2.5f, 6, 1.5f, 2, Pix.OUTLINE);
-            px.rect(c, fx + 1, 6, 1.5f, 2, Pix.OUTLINE);
-            px.rect(c, fx - 2, t.face == 3 ? 10 : 10.5f, 4, 1, Pix.OUTLINE);
-        }
-        if (!t.hasTarget()) return;
-        // the target panel: icon, arrow, distance and a bar that shrinks as we get closer
-        float mx = 4, mw = w - 38, my = 17;
-        px.roundBox(c, mx, my, mw, 16, 4, 0xFF3A3F4A);
-        float pulse = (float) Math.sin(t.time * 6);
-        if (t.riding) {
-            px.roundBox(c, mx + 3, my + 2, 12, 12, 3, Pix.WHITE);
-            TaxiArt.icon(px, c, t.destId[t.rides], mx + 9, my + 8, 10);
-        } else {
-            px.roundBox(c, mx + 3, my + 2, 12, 12, 3, Pix.WHITE);
-            TaxiArt.pin(px, c, mx + 9, my + 14, 7);
-        }
-        boolean behind = t.targetX() < t.carX;
-        float ax = mx + 22 + (behind ? -pulse : pulse) * 1.5f;
-        if (behind) px.poly(c, 0xFFFFE27A, ax + 5, my + 4, ax, my + 8, ax + 5, my + 12);
-        else px.poly(c, 0xFFFFE27A, ax, my + 4, ax + 5, my + 8, ax, my + 12);
-        String d = t.meters() + " M";
-        px.text(c, d, mx + 32 + Pix.textWidth(d, 1) / 2f, my + 4.5f, 1, Pix.WHITE);
-        float bx = mx + 32 + Pix.textWidth("999 M", 1) + 6, bw = mw - (bx - mx) - 6;
-        if (bw > 14) {
-            float seg = Math.max(1f, Math.abs(t.targetX() - t.legStart()));
-            float left = Math.max(0f, Math.min(1f, t.distToTarget() / seg));
-            px.rect(c, bx, my + 5.5f, bw, 5, 0xFF1E222A);
-            px.rect(c, bx, my + 5.5f, bw * left, 5, t.riding ? 0xFF6CE05A : 0xFFFFE27A);
-            px.box(c, bx + bw * left - 3, my + 4, 6, 8, TaxiArt.YELLOW);
-        }
-        if (t.stars > 0) px.text(c, "x" + t.stars, fx + 24, 5, 1, Pix.WHITE);
+        // the road bar: the taxi slides to the place
+        float bx = 46, bw = w - 46 - 38, by = 5;
+        px.rect(c, bx, by, bw, 5, 0xFF1E222A);
+        px.rect(c, bx, by, bw * t.race.progress(), 5, 0xFF6CE05A);
+        px.box(c, bx + bw * t.race.progress() - 4, by - 2, 8, 9, TaxiArt.YELLOW);
+        TaxiArt.icon(px, c, t.destId, bx + bw + 8, by + 2.5f, 12);
     }
 
-    private void hints(Canvas c, Pix px, TaxiStage t, int w) {
-        boolean show = t.time < 6f || (t.idle > 2.5f && !t.finished());
-        if (!show || t.hold) return;
+    private void controls(Canvas c, Pix px, TaxiStage t, int w) {
+        TaxiRaceRules r = t.race;
+        float[] b = t.boostRect(), pl = TaxiLayout.plate(w, t.game.safeR), lb = TaxiLayout.label(w, t.game.safeR);
+        float ready = r.boostReady();
+        boolean on = r.boosting() || t.boostHeld;
+        int fill = ready >= 1f ? 0xFF4CD860 : 0xFFE0A030;
+        px.roundBox(c, pl[0], pl[1], pl[2], pl[3], 6, 0xFF1E222A); // the dark plate: the button and its label read over any scenery
+        px.roundBox(c, b[0], b[1], b[2], b[3], 6, on ? 0xFFFFE27A : 0xFF3A3F4A);
+        px.rect(c, b[0] + 4, b[1] + b[3] - 8, (b[2] - 8) * ready, 4, fill);
+        px.poly(c, 0xFFFFE27A, b[0] + b[2] / 2 - 2, b[1] + 3, b[0] + b[2] / 2 + 5, b[1] + 3, b[0] + b[2] / 2 + 1, b[1] + 10,
+            b[0] + b[2] / 2 + 6, b[1] + 10, b[0] + b[2] / 2 - 4, b[1] + 21, b[0] + b[2] / 2 - 1, b[1] + 13, b[0] + b[2] / 2 - 6, b[1] + 13);
+        if (!TaxiHintRules.showArrows(t.boarding, t.riding, t.finished(), lineShown(t), t.time, t.idle)) return;
         float pulse = (float) Math.abs(Math.sin(t.time * 4));
-        float rx = w * 0.75f, lx = w * 0.25f;
-        px.rect(c, w / 2f, 174, w / 2f, 6, 0x30FFFFFF);
-        px.rect(c, 0, 174, w / 2f, 6, 0x20FFFFFF);
-        // go arrow on the right half
-        float a = rx - 22 + pulse * 6;
-        px.poly(c, Pix.OUTLINE, a - 1, 90, a + 19, 90, a + 19, 86, a + 33, 94.5f, a + 19, 103, a + 19, 99, a - 1, 99);
-        px.poly(c, 0xFF4CD860, a, 91, a + 20, 91, a + 20, 88, a + 31, 94.5f, a + 20, 101, a + 20, 98, a, 98);
-        px.hand(c, rx + 18, 92 - pulse * 3);
-        // horn on the left half
-        px.poly(c, Pix.OUTLINE, lx - 12, 91, lx - 6, 91, lx + 1, 85, lx + 1, 104, lx - 6, 98, lx - 12, 98);
-        px.poly(c, 0xFFFFD43B, lx - 11, 92, lx - 5, 92, lx, 87, lx, 102, lx - 5, 97, lx - 11, 97);
-        for (int i = 0; i < 2; i++) px.line(c, lx + 4 + i * 5, 90 - i, lx + 6 + i * 5, 94.5f, 1, 0xFFFFFFFF);
-        px.hand(c, lx + 14, 92 + pulse * 2);
+        float cx = t.carScreenX(), cy = TaxiStage.laneY(r.lanePos()) - 14;
+        // arrows ahead of the car, only for the lanes it can still go to: swipe or tap
+        if (TaxiLayout.arrowUseful(r.lane(), -1)) arrow(c, px, TaxiLayout.arrow(cx, cy, -1), -1, pulse);
+        if (TaxiLayout.arrowUseful(r.lane(), 1)) arrow(c, px, TaxiLayout.arrow(cx, cy, 1), 1, pulse);
+        px.hand(c, cx + 56, cy + 6 - pulse * 8);
+        px.text(c, "TURBO", lb[0], lb[1], 1, 0xFFFFFFFF);
+    }
+
+    /** A small green arrow pointing up (dir -1) or down (dir +1), nudging a little in its direction. */
+    private void arrow(Canvas c, Pix px, float[] at, int dir, float pulse) {
+        float x = at[0], y = at[1] + dir * pulse * 2, d = dir;
+        px.poly(c, Pix.OUTLINE, x - 8, y - d * 4, x + 8, y - d * 4, x, y + d * 7);
+        px.poly(c, 0xFF4CD860, x - 6, y - d * 3, x + 6, y - d * 3, x, y + d * 5);
     }
 }

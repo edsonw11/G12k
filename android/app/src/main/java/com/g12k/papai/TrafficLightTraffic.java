@@ -1,11 +1,14 @@
 package com.g12k.papai;
 
+import com.g12k.papai.crossing.CrossingLight;
+import com.g12k.papai.crossing.CrossingRules;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
 /**
- * The cars of the crossing (no Android classes). Lane 0 is the near lane (cars come from the left and drive right),
+ * The cars of the crossing (no Android classes). Two lanes in every street. Lane 0 is the near lane (cars come from the left and drive right),
  * lane 1 the far lane (from the right, driving left). Cars brake for the stop line when the light is not green, queue
  * behind each other and count when their front passes the middle of the zebra.
  */
@@ -23,6 +26,8 @@ final class TrafficLightTraffic {
         float x;
         float speed, v, wheel, honk;
         boolean counted;
+        /** A late car that runs the red light (it does not brake and is faster). */
+        boolean runner;
         /** Tapped by the child (the counting game) and the number it got. */
         boolean tapped;
         int number;
@@ -48,8 +53,10 @@ final class TrafficLightTraffic {
     final List<Car> cars = new ArrayList<>();
     private final Random rnd;
     final float viewW, zebraX;
-    int lanes = 1;
+    int lanes = 2;
     boolean busComing;
+    /** How much faster the cars of this street drive, 1 for the first street. */
+    float speedMul = 1f;
     final float[] spawnIn = new float[2];
     /** Cars that passed the zebra in the last tick (for honks and the counter). */
     final List<Car> passed = new ArrayList<>();
@@ -62,10 +69,10 @@ final class TrafficLightTraffic {
         setRound(0);
     }
 
-    /** Round 0: one lane; round 1: two lanes and the school bus; round 2: two lanes, the bus and busier traffic. */
+    /** Two lanes in every street; the cars are quicker each round, and from round 1 the school bus comes once. */
     void setRound(int round) {
         cars.clear();
-        lanes = round == 0 ? 1 : 2;
+        speedMul = CrossingLight.carSpeed(round);
         busComing = round >= 1;
         spawnIn[0] = 0.4f;
         spawnIn[1] = 1.4f;
@@ -73,11 +80,9 @@ final class TrafficLightTraffic {
         Car a = make(rnd.nextBoolean() ? CAR : HATCH, 0);
         a.x = zebraX - 70;
         cars.add(a);
-        if (lanes > 1) {
-            Car b = make(PICKUP, 1);
-            b.x = zebraX + 60;
-            cars.add(b);
-        }
+        Car b = make(PICKUP, 1);
+        b.x = zebraX + 60;
+        cars.add(b);
     }
 
     private float gapAfter(int round) {
@@ -89,7 +94,7 @@ final class TrafficLightTraffic {
         c.kind = kind;
         c.lane = lane;
         c.color = rnd.nextInt(6);
-        c.speed = kind == BUS ? 44 : kind == MOTO ? 82 : 56 + rnd.nextFloat() * 20;
+        c.speed = (kind == BUS ? 44 : kind == MOTO ? 82 : 56 + rnd.nextFloat() * 20) * speedMul;
         c.v = c.speed;
         c.x = lane == 0 ? -8 : viewW + 8;
         return c;
@@ -109,11 +114,11 @@ final class TrafficLightTraffic {
         return lane == 0 ? zebraX - ZEBRA_HALF - STOP_GAP : zebraX + ZEBRA_HALF + STOP_GAP;
     }
 
-    /** One frame. light is TrafficLightRules.light. Fills `passed` and returns how many cars passed the zebra. */
-    int tick(float dt, int light, int round) {
+    /** One frame. phase is CrossingLight.phase. Fills `passed` and returns how many cars passed the zebra. */
+    int tick(float dt, int phase, int round) {
         passed.clear();
         if (spawnOn) spawn(dt, round);
-        for (Car c : cars) move(c, dt, light);
+        for (Car c : cars) move(c, dt, phase);
         for (int i = cars.size() - 1; i >= 0; i--) {
             Car c = cars.get(i);
             if (c.honk > 0) c.honk -= dt;
@@ -173,9 +178,9 @@ final class TrafficLightTraffic {
 
     /** True when this car should stop at the line: red or the walking man, or yellow far enough to brake. */
     boolean mustStop(Car c, int light) {
-        if (light == TrafficLightRules.CAR_GREEN) return false;
+        if (c.runner || light == CrossingLight.P_GREEN) return false;
         float d = (stopX(c.lane) - c.x) * c.dir();
-        if (light == TrafficLightRules.CAR_YELLOW) return d > 10;
+        if (light == CrossingLight.P_YELLOW) return d > 10;
         return d >= -1;
     }
 
@@ -183,7 +188,7 @@ final class TrafficLightTraffic {
         int dir = c.dir();
         float room = Float.MAX_VALUE;
         if (mustStop(c, light)) room = (stopX(c.lane) - c.x) * dir;
-        Car a = ahead(c);
+        Car a = c.runner ? null : ahead(c);
         if (a != null) {
             float rear = dir > 0 ? a.lo() : a.hi();
             room = Math.min(room, (rear - c.x) * dir - QUEUE_GAP);
@@ -206,6 +211,47 @@ final class TrafficLightTraffic {
     boolean zebraClear() {
         for (Car c : cars) if (c.hi() > zebraX - ZEBRA_HALF - 1 && c.lo() < zebraX + ZEBRA_HALF + 1) return false;
         return true;
+    }
+
+    /**
+     * How far (px, to the edge of the zebra) the nearest car that is coming is, or CrossingRules.NO_THREAT. Cars that stand,
+     * that already passed the zebra, and (when the walkers go) cars that brake for the line are no threat.
+     */
+    float threat(boolean walk) {
+        float best = CrossingRules.NO_THREAT;
+        for (Car c : cars) {
+            if (c.v < 5 && !c.runner) continue;
+            if (walk && mustStop(c, CrossingLight.P_RED)) continue;
+            boolean past = c.lane == 0 ? c.lo() > zebraX + ZEBRA_HALF : c.hi() < zebraX - ZEBRA_HALF;
+            if (past) continue;
+            float d = c.lane == 0 ? zebraX - ZEBRA_HALF - c.x : c.x - (zebraX + ZEBRA_HALF);
+            best = Math.min(best, Math.max(0, d));
+        }
+        return best;
+    }
+
+    /** True when a car body is over the zebra in that lane. */
+    boolean carOnZebra(int lane) {
+        for (Car c : cars) {
+            if (c.lane == lane && c.hi() > zebraX - ZEBRA_HALF && c.lo() < zebraX + ZEBRA_HALF) return true;
+        }
+        return false;
+    }
+
+    /** One late motorbike that runs the red light, in a lane with no waiting car. False when no lane is free. */
+    boolean spawnLate() {
+        for (int lane = 0; lane < lanes; lane++) {
+            boolean free = true;
+            for (Car c : cars) if (c.lane == lane && c.v < 5) free = false;
+            if (!free) continue;
+            Car late = make(MOTO, lane);
+            late.runner = true;
+            late.speed = 100f;
+            late.v = 100f;
+            cars.add(late);
+            return true;
+        }
+        return false;
     }
 
     /** The car nearest to the zebra honks (after a GO on red). Returns it, or null. */

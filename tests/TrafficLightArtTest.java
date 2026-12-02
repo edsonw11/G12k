@@ -22,7 +22,8 @@ public final class TrafficLightArtTest {
         String view = read(SRC + "TrafficLightStageView.java");
         k.check(!art.isEmpty() && !view.isEmpty(), "the crossing sources are found");
         for (String name : new String[]{"TrafficLightArt.java", "TrafficLightStageView.java", "TrafficLightStage.java",
-                "TrafficLightRules.java", "TrafficLightTraffic.java", "TrafficLightLife.java"}) {
+                "crossing/CrossingRules.java", "crossing/CrossingLight.java", "crossing/CrossingLook.java", "CrossingWords.java",
+                "TrafficLightTraffic.java", "TrafficLightLife.java"}) {
             String s = read(SRC + name);
             boolean clean = !s.contains("decodeResource") && !s.contains(".drawBitmap(") && !s.contains("Bitmap.create")
                     && !s.contains(".drawText(") && !s.contains("new Canvas(");

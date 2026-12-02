@@ -13,13 +13,13 @@ final class DiveArt {
     static final int SAND = 0xFFF0D590, SAND_DARK = 0xFFD2B06A;
 
     /** Hair like the normal sprites (see the HAIR array in DriveRenderer): papai, mamae, vovo a, vovo b, vovo, tia, pedro, bia. */
-    static final int[] HAIR = {0xFF28201C, 0xFFF0CE78, 0xFF1C1A1E, 0xFF54341F, 0xFFECECEC, 0xFF964228, 0xFF6E4628, 0xFF2A2030};
+    static final int[] HAIR = PeopleColors.HAIR;
     static final int KID_HAIR = 0xFF7A4A26;
-    static final int[] SKIN = {0xFFEAB288, 0xFFF6CCA6, 0xFFE0A07A, 0xFFF6CCA6, 0xFFE0A07A, 0xFFEAB288, 0xFFF6CCA6, 0xFFF6CCA6};
+    static final int[] SKIN = PeopleColors.SKIN;
     /** Rash guard colors for the boys and men: papai, vovo, pedro (index by companion). Women use SUIT. */
-    static final int[] TOP = {0xFFE5484D, 0, 0, 0, 0xFF1FB5A8, 0, 0xFF8E5CE0, 0};
+    static final int[] TOP = PeopleColors.TOP;
     static final int[] TRUNKS = {0xFF23408E, 0, 0, 0, 0xFF23408E, 0, 0xFF1F9E5A, 0};
-    static final int[] SUIT = {0, 0xFF1FB5A8, 0xFF8E5CE0, 0xFFE8784A, 0, 0xFFF08A2E, 0, 0xFFFF7FB0};
+    static final int[] SUIT = PeopleColors.SUIT;
     static final int BOY_TOP = 0xFFFF9F1C, BOY_TRUNKS = 0xFF2F7DE1, BOY_STRIPE = 0xFFFFE066;
 
     private DiveArt() {
@@ -27,7 +27,7 @@ final class DiveArt {
 
     /** Who (Game.C_*) is a woman or a girl and wears the swimsuit. */
     static boolean woman(int who) {
-        return who == Game.C_MAMAE || who == Game.C_VOVO_A || who == Game.C_VOVO_B || who == Game.C_TIA || who == Game.C_BIA;
+        return PeopleColors.woman(who);
     }
 
     /**

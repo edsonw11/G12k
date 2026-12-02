@@ -97,7 +97,7 @@ final class Chapter {
             case RUN: return "RUA: ATÉ O PARQUE";
             case ADVENTURE: return n.label;
             case RUN2: return "RUA 2: CARRO OU JIPE";
-            case SCHOOL: return (CROSSING != Node.NONE ? "ESCOLA: SEMÁFORO" : "ESCOLA") + (boss ? ", VILÃO" : "");
+            case SCHOOL: return "ESCOLA: SEMÁFORO" + (boss ? ", VILÃO, FESTA" : "");
             case CLASS: return "AULA: 1 BÔNUS";
             case LUNCH: return "ALMOÇO";
             default: return boss ? "NOITE: JANTAR, DORMIR" : "NOITE: DORMIR";

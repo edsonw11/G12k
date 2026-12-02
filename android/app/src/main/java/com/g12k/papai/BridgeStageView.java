@@ -3,6 +3,8 @@ package com.g12k.papai;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 
+import com.g12k.papai.platform.PlankMotion;
+
 /** Draws the rope bridge over the river: sky, far beach, river, planks, ropes, creatures, the pair and the HUD. */
 final class BridgeStageView implements StageView {
     static final float DECK = 106, WATER = BridgeStage.WATER_Y;
@@ -125,6 +127,10 @@ final class BridgeStageView implements StageView {
                 boolean shaking = s.shaking(i);
                 float shake = shaking ? (float) Math.sin(s.time * 60) * 1.3f : 0;
                 BridgeArt.plank(c, px, sx, y + (shaking ? (float) Math.abs(Math.sin(s.time * 45)) : 0), true, shake);
+            } else if (st == BridgeStage.MOVER) {
+                float tilt = PlankMotion.tilt(i, s.time, s.moveSeed);
+                float slide = PlankMotion.slide(i, s.time, s.moveSeed);
+                BridgeArt.movingPlank(c, px, sx + slide, y + tilt * 5, tilt);
             } else if (st == BridgeStage.FELL) {
                 float t = s.fall[i];
                 float fy = y + t * t * 260 + t * 20;
@@ -140,6 +146,8 @@ final class BridgeStageView implements StageView {
             BridgeArt.post(c, px, sx + 2, y);
             if (s.crabs.get(k)) BridgeArt.crab(c, px, sx + 4, y - 19, s.time, k);
         }
+        float flagX = BridgeStage.CHECKPOINT_PLANK * BridgeStage.PLANK - cam;
+        if (flagX > -16 && flagX < w + 16) BridgeArt.flag(c, px, flagX + 3, deckY(s, flagX + cam + 4));
         // the high hand rope
         float lastX = 0, lastY = 0;
         for (float sx = -4; sx <= w + 8; sx += 8) {

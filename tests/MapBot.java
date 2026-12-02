@@ -101,7 +101,12 @@ final class MapBot {
             if (!enter(g, i) || !play(g, maxSecondsPerNode)) return false;
         }
         for (int k = 0; k < 60 * 6 && g.mode == Game.Mode.MAP; k++) g.update(DT); // the last flag goes up, then the card
-        return g.mode == Game.Mode.END;
+        return g.mode == Game.Mode.END || weekEnded(g);
+    }
+
+    /** The last phase ends with the finale: the week is over when its question sent the game back to the title or to a new first map. */
+    private boolean weekEnded(Game g) {
+        return stages.contains(Stages.FINALE) && (g.mode == Game.Mode.TITLE || g.mode == Game.Mode.MAP && g.chapterNo == 1);
     }
 
     static int kindOf(Stage s) {

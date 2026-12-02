@@ -26,7 +26,7 @@ final class FineStage extends Stage {
     static final float CAR_LEN = 60f, POLICE_LEN = 50f, TOW_LEN = 62f, TILT_MAX = 13f;
     static final int[] TOW_COLORS = {0xFFF2C230, 0xFFF6D04A, 0xFFE9B21E};
 
-    final boolean fusca;
+    final boolean classicCar;
     /** Companion sprite indexes shown (Pedro and Bia for the trio); the boy always comes after them. */
     final int[] comps;
     final int people;
@@ -67,9 +67,9 @@ final class FineStage extends Stage {
         this(game, seed, false);
     }
 
-    FineStage(Game game, long seed, boolean fusca) {
+    FineStage(Game game, long seed, boolean classicCar) {
         super(game, seed);
-        this.fusca = fusca;
+        this.classicCar = classicCar;
         this.comps = game.companion == Game.C_TRIO ? new int[]{Game.C_PEDRO, Game.C_BIA} : new int[]{game.companion};
         this.people = comps.length + 1;
         this.mustache = rnd.nextBoolean();
@@ -319,7 +319,7 @@ final class FineStage extends Stage {
 
     /** Where the passenger sits inside the car (the window). */
     float seatX(int i) {
-        return carHome + (fusca ? 20f : 34f) + i * 8f;
+        return carHome + (classicCar ? 20f : 34f) + i * 8f;
     }
 
     private void layout() {

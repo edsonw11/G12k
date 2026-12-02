@@ -7,6 +7,9 @@ import android.graphics.LightingColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import com.g12k.papai.racing.MotoTricks;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -48,7 +51,7 @@ final class DriveRenderer {
     final Bitmap[] cars = new Bitmap[3];
     private final Bitmap[] policeFront = new Bitmap[2];
     private final Bitmap[] policeRear = new Bitmap[2];
-    private final Bitmap fuscaRear;
+    private final Bitmap classicCarRear;
     private final Bitmap truckRear, jeepRear, planeRear, cone, ramp, tree, lamp, lightRed, lightGreen, school, airport,
             mountain, balloon, cloud, rock, ticket, sign, bush;
     private final Bitmap[] houses = new Bitmap[2];
@@ -63,13 +66,13 @@ final class DriveRenderer {
     private final Bitmap[][] look = new Bitmap[9][3]; // the traffic sprites, by Drive.L_* and color
     private final Bitmap[] jLion = new Bitmap[2];
     private Bitmap jLog, jBanana;
-    private final Bitmap[] motoBoy = new Bitmap[2], motoDad = new Bitmap[2]; // the two riders: the boy's own small bike, dad's big one
-    private float mateX = Float.NaN, mateSide = 1;      // where dad's bike is on screen, and the side of the boy he rides on
+    private final DriveMotoArt motoArt;                 // the one motorbike with the boy and the companion, drawn in layers
     private final Rect focusRect = new Rect();          // where the animal of the safari is on screen (the card keeps away from it)
     private boolean focusSeen;
     private final Bitmap[] moto = new Bitmap[2], flagman = new Bitmap[2], barrel = new Bitmap[2], boats = new Bitmap[4];
     private boolean flip;
     private final Path path = new Path();
+    private final RectF rf2 = new RectF();
     private final Rect dst = new Rect();
     private final Paint p;
     private final Paint bmp;
@@ -78,11 +81,12 @@ final class DriveRenderer {
         this.r = r;
         this.p = r.p;
         this.bmp = r.bmp;
+        this.motoArt = new DriveMotoArt(r.p);
         cars[0] = Renderer.load(res, R.drawable.car_0);
         cars[1] = Renderer.load(res, R.drawable.car_1);
         cars[2] = Renderer.load(res, R.drawable.car_2);
         truckRear = Renderer.load(res, R.drawable.truck_rear);
-        fuscaRear = Renderer.load(res, R.drawable.fusca_rear);
+        classicCarRear = Renderer.load(res, R.drawable.classic_car_rear);
         policeFront[0] = Renderer.load(res, R.drawable.police_front_0);
         policeFront[1] = Renderer.load(res, R.drawable.police_front_1);
         policeRear[0] = Renderer.load(res, R.drawable.police_rear_0);
@@ -126,10 +130,6 @@ final class DriveRenderer {
         // every sprite is named here with R.drawable: the release build keeps what the code names, and a missing one fails to compile
         moto[0] = Renderer.load(res, R.drawable.moto_0);
         moto[1] = Renderer.load(res, R.drawable.moto_1);
-        motoBoy[0] = Renderer.load(res, R.drawable.moto_boy_0);
-        motoBoy[1] = Renderer.load(res, R.drawable.moto_boy_1);
-        motoDad[0] = Renderer.load(res, R.drawable.moto_dad_0);
-        motoDad[1] = Renderer.load(res, R.drawable.moto_dad_1);
         flagman[0] = Renderer.load(res, R.drawable.rw_flag_0);
         flagman[1] = Renderer.load(res, R.drawable.rw_flag_1);
         barrel[0] = Renderer.load(res, R.drawable.barrel_0);
@@ -172,7 +172,6 @@ final class DriveRenderer {
         env(d);
         focusSeen = false;
         focusRect.setEmpty();
-        if (!d.moto) mateX = Float.NaN;
         if (d.kind == Drive.JEEP) { // the jungle sky is hazy
             eSkyBot = mix(eSkyBot, MIST, 0.45f);
             eSkyTop = mix(eSkyTop, 0xFF6FA88C, 0.25f);
@@ -184,7 +183,7 @@ final class DriveRenderer {
         int base = d.segIndex(d.z);
         Drive.Seg baseSeg = d.segs.get(base);
         float basePercent = (d.z % Drive.SEG) / Drive.SEG;
-        float camY = d.playerY() + d.camHeight();
+        float camY = d.playerY() + d.camHeight() * (d.moto ? MotoTricks.cameraHeight(d.moto01()) : 1f); // the bike sinks the camera: the road rushes
         float camX = d.playerX * Drive.ROAD_W;
         float x = 0, dx = -(baseSeg.curve * basePercent);
         float maxy = h;
@@ -616,6 +615,7 @@ final class DriveRenderer {
         switch (it.kind) {
             case Drive.I_COIN:
                 if (sky) air(c, w, r.coin, 160, s, sx, half, halfH, it.height + PLANE_MID);
+                else if (it.lift > 0) air(c, w, r.coin, 140, s, sx, half, halfH, it.lift * Drive.CAM_H / halfH); // an arc coin hangs above the ramp
                 else sprite(c, w, r.coin, 140, s, sx, half, 0.6f);
                 break;
             case Drive.I_FRUIT: sprite(c, w, r.fruit[it.variant + (s.index % 2) * 2], 170, s, sx, half, 0.6f); break;
@@ -1057,57 +1057,59 @@ final class DriveRenderer {
         r.rect(c, 0, Game.H - 74, w, 74, alpha((int) (70 * a), 0x000018));
     }
 
-    /** The motorbike from behind: the boy rides his own small bike (the one you steer) and dad rides a bigger one beside him, both
-     *  with helmets. They lean in curves and rear up when boosting. */
+    /** The motorbike from behind: ONE bike and ONE rider, the boy (see DriveMotoArt and MotoPose). It leans when you drag, rears up
+     *  on the boost, hops on the JUMP button and rolls in a flip in the air. */
     private void motoRide(Canvas c, Game g, Drive d, float half, Drive.Seg here) {
-        int fr = ((int) (d.time * 18)) % 2;
         float steer = (Drive.LANES[d.lane] - d.playerX) * 50 - here.curve * 3;
-        float cx = half + steer, wh = d.wheelie;
-        float lean = Math.max(-24f, Math.min(24f, (Drive.LANES[d.lane] - d.playerX) * 38 + here.curve * 2.4f));
-        if (d.spinTime > 0) lean += (float) Math.sin(d.time * 28) * 16; // a hit: it wobbles
-        // dad rides beside and a little behind the boy, on the side with more room, and follows with a small delay
-        if (cx > half + 40) mateSide = -1;
-        else if (cx < half - 40) mateSide = 1;
-        float want = Math.max(44f, Math.min(g.viewW - 44f, cx + mateSide * 66f));
-        mateX = Float.isNaN(mateX) ? want : mateX + (want - mateX) * 0.12f;
-        float mateLean = lean * 0.8f + (float) Math.sin(d.time * 3f) * 2f;
-        bike(c, d, motoDad[fr], mateX, Game.H - 3 - 13 - d.jumpY * 0.8f, 1.65f, mateLean, wh, new float[]{-10.5f, 10.5f}, 6f, 13f, true);
-        bike(c, d, motoBoy[fr], cx, Game.H - 3 - d.jumpY, 2.05f, lean, wh, new float[]{4f}, 3f, 7f, true);
-        if (d.spinTime > 0) r.dizzy(c, g, cx, Game.H - 3 - d.jumpY - motoBoy[0].getHeight() * 2.05f - 4);
+        float cx = half + steer;
+        float baseY = Game.H - 3 - d.jumpY;
+        motoArt.draw(c, d, cx, baseY, 1.4f, d.motoLean(), d.motoTricks.roll(), Math.max(eDark, d.inTunnel ? 0.8f : 0f));
+        if (d.spinTime > 0) r.dizzy(c, g, cx, baseY - 90);
     }
 
-    /** One bike with its rider: shadow, dust, the sprite leaning, flames from the pipes (x offsets in sprite pixels) and the tail light. */
-    private void bike(Canvas c, Drive d, Bitmap b, float cx, float baseY, float k, float lean, float wh, float[] pipes, float flameY, float tailY, boolean dust) {
-        float tw = b.getWidth() * k, th = b.getHeight() * k;
-        float bounce = d.speed > 100 && ((int) (d.time * 26)) % 2 == 0 ? 1 : 0;
-        float bottom = baseY + bounce - wh * 4;
-        r.oval(c, cx, baseY, tw / 2.6f - d.jumpY / 6, 3, 0x66000000);
-        if (dust && d.speed > 600) { // dust and spray from the rear tire, more with speed
-            for (int q = 0; q < 4; q++) {
-                float t = (d.time * 4 + q * 0.25f) % 1f;
-                p.setColor(alpha((int) ((1 - t) * 120), d.envA == Drive.E_SNOW ? 0xFFFFFF : 0xD8D8D8));
-                c.drawCircle(cx + (q % 2 == 0 ? -1 : 1) * (tw * 0.1f + t * 8), bottom - 2 - t * 8, 1.5f + t * 4, p);
-            }
+    /** The two small see-through round buttons of the ride: JUMP (a tap, a trick in the air) and TURBO (hold it), with a thin ring
+     *  that shows the charge. No plate and no text: a simple icon each, brighter while pressed. */
+    private void motoButtons(Canvas c, Game g, Drive d) {
+        float[] j = d.jumpRect(), t = d.gasRect();
+        float jx = j[0] + j[2] / 2, tx = t[0] + t[2] / 2;
+        boolean jumpDown = d.jumpFlash > 0, gasDown = d.gasHeld || d.motoRules.boosting();
+        button(c, jx, Drive.MOTO_JUMP_Y, 0xFFFFFFFF, MotoButtonLayout.alpha(jumpDown), 1f, false);
+        button(c, tx, Drive.MOTO_GAS_Y, gasDown ? 0xFFFF9A3A : 0xFFFFFFFF, MotoButtonLayout.alpha(gasDown), d.motoRules.charge(), true);
+    }
+
+    private void button(Canvas c, float cx, float cy, int color, float alpha, float charge, boolean flame) {
+        float rad = Drive.MOTO_BTN_R;
+        int a255 = (int) (255 * alpha);
+        p.setAntiAlias(c instanceof HdCanvas);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(alpha(a255 / 3, 0xFFFFFF));
+        c.drawCircle(cx, cy, rad, p); // a faint disc
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.5f);
+        p.setColor(alpha(a255, color & 0xFFFFFF));
+        rf2.set(cx - rad, cy - rad, cx + rad, cy + rad);
+        if (flame) c.drawArc(rf2, -90, 360 * Math.max(0.02f, Math.min(1f, charge)), false, p); // the ring empties while the boost burns
+        else c.drawCircle(cx, cy, rad, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(alpha(Math.min(255, a255 + 60), color & 0xFFFFFF));
+        path.reset();
+        if (flame) { // a small flame
+            path.moveTo(cx, cy - 7);
+            path.lineTo(cx + 4.5f, cy + 1);
+            path.lineTo(cx + 1.5f, cy + 6);
+            path.lineTo(cx - 1.5f, cy + 6);
+            path.lineTo(cx - 4.5f, cy + 1);
+        } else { // an arrow up
+            path.moveTo(cx, cy - 7);
+            path.lineTo(cx + 6, cy);
+            path.lineTo(cx + 2, cy);
+            path.lineTo(cx + 2, cy + 6);
+            path.lineTo(cx - 2, cy + 6);
+            path.lineTo(cx - 2, cy);
+            path.lineTo(cx - 6, cy);
         }
-        c.save();
-        c.rotate(lean, cx, bottom);
-        c.scale(1f, 1f + 0.16f * wh, cx, bottom);
-        dst.set(Math.round(cx - tw / 2), Math.round(bottom - th), Math.round(cx + tw / 2), Math.round(bottom));
-        c.drawBitmap(b, null, dst, filter(Math.max(eDark, d.inTunnel ? 0.8f : 0f) * 0.3f, 0));
-        if (d.boostTime > 0) { // flames from the pipes
-            float f = ((int) (d.time * 24)) % 2 == 0 ? 9 : 5;
-            for (float off : pipes) {
-                float fx = cx + off * k, fy = bottom - flameY * k;
-                p.setColor(0xCCFF7A1A);
-                c.drawRect(fx - 2, fy, fx + 2, fy + f, p);
-                p.setColor(0xFFFFE27A);
-                c.drawRect(fx - 1, fy, fx + 1, fy + f * 0.6f, p);
-            }
-        }
-        float tl = d.lights == 2 || d.inTunnel || eDark > 0.25f ? 1f : 0.55f; // red tail light, glowing
-        p.setColor(alpha((int) (110 * tl), 0xFF3030));
-        c.drawCircle(cx, bottom - tailY * k, 5 * k / 1.9f + 2, p);
-        c.restore();
+        path.close();
+        c.drawPath(path, p);
     }
 
     /** The bike timer: a small badge with a bar that shrinks, blinking at the end. */
@@ -1122,9 +1124,9 @@ final class DriveRenderer {
 
     /** The pickup or the jeep, seen from behind at the bottom of the screen. */
     private void vehicle(Canvas c, Game g, Drive d, float half, Drive.Seg here) {
-        boolean jeep = d.kind == Drive.JEEP, fusca = d.kind == Drive.FUSCA;
-        Bitmap b = jeep ? jeepRear : fusca ? fuscaRear : truckRear;
-        float k = jeep || fusca ? 1.6f : 1.45f;
+        boolean jeep = d.kind == Drive.JEEP, classicCar = d.kind == Drive.CLASSIC_CAR;
+        Bitmap b = jeep ? jeepRear : classicCar ? classicCarRear : truckRear;
+        float k = jeep || classicCar ? 1.6f : 1.45f;
         float tw = b.getWidth() * k, th = b.getHeight() * k;
         float steer = (Drive.LANES[d.lane] - d.playerX) * 50 - here.curve * 3;
         int rattle = jeep ? 12 : 18;
@@ -1157,7 +1159,7 @@ final class DriveRenderer {
         if (jeep) riders(c, g, d, cx - tw / 2, bottom - th, k);
         dst.set(Math.round(cx - tw / 2), Math.round(bottom - th), Math.round(cx + tw / 2), Math.round(bottom));
         c.drawBitmap(b, null, dst, filter(Math.max(eDark, d.inTunnel ? 0.8f : 0f) * 0.3f, 0));
-        if (!jeep) cabin(c, g, d, cx - tw / 2, bottom - th, k, fusca);
+        if (!jeep) cabin(c, g, d, cx - tw / 2, bottom - th, k, classicCar);
         if (eDark > 0.25f || d.inTunnel || d.lights > 0) { // red tail lights, brighter with the lights on
             float a = d.lights == 2 ? 1f : d.lights == 1 ? 0.7f : 0.35f;
             for (int sd = -1; sd <= 1; sd += 2) {
@@ -1191,18 +1193,18 @@ final class DriveRenderer {
     }
 
     /** The heads seen through the rear window of the pickup or the little green car, behind a light glass tint. */
-    private void cabin(Canvas c, Game g, Drive d, float left, float top, float k, boolean fusca) {
+    private void cabin(Canvas c, Game g, Drive d, float left, float top, float k, boolean classicCar) {
         // window box in sprite pixels: pickup (7..38, 3..10), little car (12..27, 4..13)
-        float wl = fusca ? 12 : 7, wr = fusca ? 27 : 38, wt = fusca ? 4 : 3, wb = fusca ? 13 : 10;
+        float wl = classicCar ? 12 : 7, wr = classicCar ? 27 : 38, wt = classicCar ? 4 : 3, wb = classicCar ? 13 : 10;
         c.save();
         c.clipRect(left + wl * k, top + wt * k, left + wr * k, top + wb * k);
         float jig = d.speed > 100 && ((int) (d.time * 6)) % 2 == 0 ? k * 0.4f : 0;
         float bottom = top + (wb + 1) * k;
         boolean trio = g.companion == Game.C_TRIO;
-        float a = fusca ? 15.5f : 14, m = fusca ? 19.5f : 22.5f, b = fusca ? 23.5f : 31;
-        head(c, left + a * k, bottom - jig, (fusca ? 3.4f : 3.8f) * k, HAIR[g.companion], g.companion == Game.C_BIA);
+        float a = classicCar ? 15.5f : 14, m = classicCar ? 19.5f : 22.5f, b = classicCar ? 23.5f : 31;
+        head(c, left + a * k, bottom - jig, (classicCar ? 3.4f : 3.8f) * k, HAIR[g.companion], g.companion == Game.C_BIA);
         if (trio) head(c, left + m * k, bottom, 3f * k, HAIR[Game.C_BIA], true);
-        head(c, left + b * k, bottom + jig, (fusca ? 3f : 3.3f) * k, KID_HAIR, false);
+        head(c, left + b * k, bottom + jig, (classicCar ? 3f : 3.3f) * k, KID_HAIR, false);
         p.setColor(0x3390D8F0);
         c.drawRect(left + wl * k, top + wt * k, left + wr * k, top + wb * k, p);
         c.restore();
@@ -1349,18 +1351,22 @@ final class DriveRenderer {
         }
     }
 
-    /** White streaks flying out from the middle toward the edges; more of them with every speed step. */
+    /** White streaks flying out from the middle toward the edges; more of them with every speed step, and on the bike more, longer
+     *  and quicker with the speed. */
     private void speedLines(Canvas c, Drive d, int w) {
-        int n = 3 + d.level * 3 + (d.moto ? 16 : 0);
+        float s01 = d.moto ? d.moto01() : 0f;
+        int n = d.moto ? MotoTricks.lineCount(s01) + 3 * d.level : 3 + d.level * 3;
         p.setStrokeWidth(d.moto ? 1.5f : 1f);
+        float rate = d.moto ? MotoTricks.lineRate(s01) : 1.2f + d.level * 0.15f;
+        float len = d.moto ? MotoTricks.lineLength(s01) : 18f;
         for (int i = 0; i < n; i++) {
             float ang = (i * 2.399963f) % 6.2831f;
             float cs = (float) Math.cos(ang), sn = (float) Math.sin(ang);
             if (Math.abs(cs) < 0.35f) continue; // only toward the sides
-            float k = (d.time * (1.2f + d.level * 0.15f + (d.moto ? 1.6f : 0f)) + i * 0.173f) % 1f;
-            float r0 = w * 0.30f + k * w * 0.26f, r1 = r0 + 6 + k * 18;
+            float k = (d.time * rate + i * 0.173f) % 1f;
+            float r0 = w * 0.30f + k * w * 0.26f, r1 = r0 + 6 + k * len;
             float x0 = w / 2f + cs * r0, y0 = 96 + sn * r0 * 0.45f, x1 = w / 2f + cs * r1, y1 = 96 + sn * r1 * 0.45f;
-            p.setColor(alpha(40 + d.level * 22 + (d.moto ? 40 : 0), 0xFFFFFF));
+            p.setColor(alpha(40 + d.level * 22 + (d.moto ? 30 + (int) (50 * s01) : 0), 0xFFFFFF));
             c.drawLine(x0, y0, x1, y1, p);
         }
     }
@@ -1390,11 +1396,14 @@ final class DriveRenderer {
             c.drawLine(cx, cy, cx + (float) Math.cos(na) * (rad - 7), cy + (float) Math.sin(na) * (rad - 7), p);
             r.font.drawCentered(c, String.valueOf(Math.round(kmh)), cx, cy - 11, 1, 0xFFFFFFFF, Renderer.OUTLINE);
             if (d.level > 0) r.font.drawCentered(c, "x" + d.level, cx, cy - 26, 1, 0xFFFFD23A, Renderer.OUTLINE);
-            if (d.cityCar()) r.font.draw(c, "ULTRAPASSE " + d.overtakes + " DE " + d.goal, 6 + g.safeL, Game.H - 10, 1, 0xFFFFFFFF, Renderer.OUTLINE);
+            if (d.cityCar()) r.font.draw(c, Lines.get("stage.drive.overtakes", "n", String.valueOf(d.overtakes), "total", String.valueOf(d.goal)), 6 + g.safeL, Game.H - 10, 1, 0xFFFFFFFF, Renderer.OUTLINE);
             else if (d.overtakes > 0) r.font.draw(c, "CARROS " + d.overtakes, 6 + g.safeL, Game.H - 10, 1, 0xFFFFFFFF, Renderer.OUTLINE);
         }
         if (d.envIconTime > 0) envIcon(c, d, 20 + g.safeL, 34, d.envShown, Math.min(1f, d.envIconTime));
-        if (d.moto) motoBadge(c, d, 8 + g.safeL, 52);
+        if (d.moto) {
+            motoBadge(c, d, 8 + g.safeL, 52);
+            motoButtons(c, g, d);
+        }
     }
 
     /** Sun, moon, snowflake, rain cloud, fog: a small round icon that pops up for a moment. */
@@ -1638,11 +1647,10 @@ final class DriveRenderer {
         while (scale > 1 && PixelFont.width(d.banner, scale) > w - 12) scale--;
         float y = (d.bulb ? 88 : 30) - (float) Math.abs(Math.sin(d.time * 5)) * 3;
         int color = 0xFFFFD23A;
-        for (int e = 0; e < Drive.ENV_BANNER.length; e++) if (Drive.ENV_BANNER[e].equals(d.banner)) color = BANNER_COL[e];
-        if (d.banner.startsWith("CHUVA")) color = BANNER_COL[Drive.E_RAIN];
-        else if (d.banner.startsWith("PASSOU") || d.banner.startsWith("META")) color = 0xFF7CF08A;
-        else if (d.banner.startsWith("ÓLEO") || d.banner.startsWith("BURACO") || d.banner.startsWith("FAIXA")) color = 0xFFFF9A5A;
-        else if (d.banner.startsWith("MAIS")) color = 0xFFFF8A3A;
+        if (d.bannerTone >= 0 && d.bannerTone < BANNER_COL.length) color = BANNER_COL[d.bannerTone];
+        else if (d.bannerTone == Drive.T_GOOD) color = 0xFF7CF08A;
+        else if (d.bannerTone == Drive.T_WARN) color = 0xFFFF9A5A;
+        else if (d.bannerTone == Drive.T_MORE) color = 0xFFFF8A3A;
         r.font.drawCentered(c, d.banner, w / 2f, y, scale, color, Renderer.OUTLINE);
     }
 }

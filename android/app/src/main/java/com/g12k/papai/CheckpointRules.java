@@ -5,8 +5,8 @@ package com.g12k.papai;
  * collected until then); after a restart of the same node the run continues from the last flag reached, never from
  * the node start. A run too short for flags has none. No Android classes.
  */
-final class CheckpointRules {
-    static final int COUNT = 2;
+public final class CheckpointRules {
+    public static final int COUNT = 2;
     /** A run shorter than this has no checkpoints. */
     static final float MIN_LENGTH = 600f;
 

@@ -1,5 +1,9 @@
 package com.g12k.papai;
 
+import com.g12k.papai.combat.HeliAssist;
+import com.g12k.papai.combat.HeliDizzy;
+import com.g12k.papai.combat.HeliGoalRules;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -59,7 +63,6 @@ final class FlightStage extends Stage {
 
     // helicopter shooting
     static final float FIRE_W = 40f, FIRE_H = 34f, FIRE_Y = 106f;   // the FIRE button, right side, thumb reach
-    static final float AUTO_FIRE_AFTER = 6f;   // seconds without a shot before the assist fires for the child
     static final float CALM_AFTER = 5f;        // seconds without a shot before targets float slower and enemies stop
 
     static final float GY = 150f;          // the ground line
@@ -138,9 +141,16 @@ final class FlightStage extends Stage {
     final LivesRules lives = new LivesRules();
     final PopTargetRules rules;               // the learning rounds (helicopter only)
     final PopShooter gun = new PopShooter();
+    final HeliAssist assist = new HeliAssist();       // one thumb mode: fires for a child who never fires
+    final HeliGoalRules shootGoal = new HeliGoalRules(); // the stage ends after enough targets are hit
+    final HeliDizzy dizzy = new HeliDizzy();          // no hearts left: hover dizzy, refill, play on
     final List<PopTarget> targets = new ArrayList<>();
     private final Random trnd = new Random();  // targets, enemies and hearts (apart from the course layout)
     private final Random fx = new Random(7);
+    /** The words drawn every frame, resolved once when the stage starts. */
+    final String prepareText = Lines.get("stage.flight.prepare"), tryAgainText = Lines.get("stage.flight.try_again_heli"),
+            crashText = Lines.get("stage.flight.poof_short"), crashHeliText = Lines.get("stage.flight.dizzy"),
+            brakeText = Lines.get("stage.flight.brake"), roundText = Lines.get("stage.flight.round_complete");
     String tryMsg = "";
     float tryMsgT, roundMsgT, promptT, fireFlash, hitFlash;
     int roundsDone, targetHits;
@@ -238,9 +248,9 @@ final class FlightStage extends Stage {
         return phase == LANDING || phase == AROUND;
     }
 
-    /** The tower speaks a short word in Portuguese, then English and Spanish. */
-    private void tower(String pt, String en, String es) {
-        talk(0, Lines.get("stage.flight.tower_pt", "pt", pt));
+    /** The tower speaks a short word in the game language (the word key), then English and Spanish. */
+    private void tower(String wordKey, String en, String es) {
+        talk(0, Lines.get("stage.flight.tower_pt", "pt", Lines.get(wordKey)));
         say("en", en);
         say("es", es);
     }
@@ -300,6 +310,11 @@ final class FlightStage extends Stage {
     }
 
     @Override
+    boolean fingerPerJob() {
+        return helicopter;
+    }
+
+    @Override
     void onUp(float x, float yy) {
         if (helicopter && inFire(x, yy)) return; // the firing thumb lifted: the steering thumb keeps flapping
         touching = false;
@@ -334,6 +349,12 @@ final class FlightStage extends Stage {
 
     /** Fires at a target, or at the best target ahead (an enemy first, then the answer), or straight ahead. */
     boolean shoot(PopTarget aim) {
+        if (!fire(aim)) return false;
+        assist.childFired();
+        return true;
+    }
+
+    private boolean fire(PopTarget aim) {
         if (!helicopter) return false;
         PopTarget t = aim != null ? aim : PopShooter.pick(targets, worldX(), worldX() + viewW - 6f, rules);
         PopShooter.Shot s = gun.fire(worldX() + 10f, y + 2f, t);
@@ -354,12 +375,13 @@ final class FlightStage extends Stage {
         if (t.enemy()) {
             popTarget(t);
             addCoins(2);
+            countGoal();
             return;
         }
         PopTargetRules.Verdict v = rules.judge(t.item);
         if (v == PopTargetRules.Verdict.WRONG) {
             t.wobble();
-            tryMsg = "TENTE OUTRA";
+            tryMsg = Lines.get("stage.flight.try_other");
             tryMsgT = 1.2f;
             sound(Game.S_BOING);
             return;
@@ -367,6 +389,7 @@ final class FlightStage extends Stage {
         targetHits++;
         popTarget(t);
         addCoins(2);
+        countGoal();
         say(t.item.lang, t.item.speak);
         if (v == PopTargetRules.Verdict.ROUND_COMPLETE) {
             roundsDone++;
@@ -376,6 +399,19 @@ final class FlightStage extends Stage {
             announce();
         }
         retarget();
+    }
+
+    /** One target was hit: the goal counts it (the landing starts in the cruise, see goalLanding). */
+    private void countGoal() {
+        shootGoal.hit();
+    }
+
+    /** The goal is reached: the helicopter lands where it is and the stage ends (also when the last hit came while dizzy). */
+    private void goalLanding() {
+        f = 0f;
+        landMsg = Lines.get("stage.flight.good_aim");
+        landMsgT = 2.5f;
+        setPhase(ROLLOUT);
     }
 
     private void popTarget(PopTarget t) {
@@ -422,7 +458,9 @@ final class FlightStage extends Stage {
             }
             promptT += dt;
             if (promptT > 14f && tryMsgT <= 0f) announce();
-            if (gun.sinceShot > AUTO_FIRE_AFTER && gun.ready()) shoot(null);
+            assist.update(dt);
+            PopTarget ahead = PopShooter.pick(targets, worldX(), worldX() + viewW - 6f, rules);
+            if (assist.shouldFire(gun.ready(), ahead != null)) fire(ahead);
             for (PopTarget t : targets) {
                 float sx = t.x - dist;
                 if (t.enemy() && sx < viewW) t.shootCool = Math.max(0f, t.shootCool - dt);
@@ -578,7 +616,7 @@ final class FlightStage extends Stage {
         for (Obj o : objs) {
             if (o.kind == K_STORM && o.x > wx + 20f && o.x < wx + viewW - 30f) {
                 cloudTold = true;
-                tower("NUVEM", "CLOUD", "NUBE");
+                tower("stage.flight.tower_word_cloud", "CLOUD", "NUBE");
                 return;
             }
         }
@@ -621,6 +659,10 @@ final class FlightStage extends Stage {
                 f = helicopter ? Math.max(f, Math.min(1f, phaseT / 3f + 0.3f)) : 1f;
                 if (auto) f *= AUTO_PACE;
                 steer(dt);
+                if (helicopter && shootGoal.reached()) {
+                    goalLanding();
+                    break;
+                }
                 if (phase == CRUISE && worldX() >= (helicopter ? length - 480f : approachX())) {
                     landX0 = worldX();
                     landY0 = y;
@@ -701,6 +743,8 @@ final class FlightStage extends Stage {
         touching = false;
         setPhase(CRASH);
         sound(Game.S_CRASH);
+        dizzy.start();
+        addCoins(-HeliDizzy.coinLoss(game.coins));
         if (crashes == WIDEN_AFTER) {
             talk(0, Lines.get("stage.flight.lets_try_again_the_gap"));
         } else if (crashes == SOFT_AFTER) {
@@ -710,17 +754,22 @@ final class FlightStage extends Stage {
         }
     }
 
+    /** No hearts left: the helicopter hovers dizzy, then the hearts refill and it flies on from the same spot. */
     private void crashing(float dt) {
         f = 0f;
-        float ground = GY - 8f;
-        if (y < ground) {
-            vy += 150f * dt;
-            y = Math.min(ground, y + vy * dt);
-            if (y >= ground) puff();
-        } else if (phaseT % 0.25f < dt) {
-            puff();
-        }
-        if (phaseT >= CRASH_T) restart();
+        vy = 0f;
+        y += (Math.min(crashY, GY - 34f) - y) * Math.min(1f, 4f * dt);
+        dizzy.update(dt);
+        if (phaseT % 0.25f < dt) puff();
+        if (dizzy.active()) return;
+        lives.refill();
+        blink = 0f;
+        invincible = 2f;
+        idleTime = 0f;
+        holdFlap = 0f;
+        gun.foams.clear();
+        setPhase(CRUISE);
+        sound(Game.S_GO);
     }
 
     private void puff() {
@@ -733,34 +782,6 @@ final class FlightStage extends Stage {
             p.r = 4f + rnd.nextFloat() * 4f;
             puffs.add(p);
         }
-    }
-
-    /** Back to the very beginning of the helicopter screen: the same course, wider gates after some crashes. */
-    private void restart() {
-        dist = 0f;
-        y = PAD_TOP - 8f;
-        vy = 0f;
-        f = 0f;
-        ramp = 0f;
-        objs.clear();
-        slots.clear();
-        pops.clear();
-        targets.clear();
-        gun.clear();
-        lives.refill();
-        rules.restart();
-        trnd.setSeed(seed ^ 0x7A12F3L);
-        announced = false;
-        tryMsgT = roundMsgT = hitFlash = 0f;
-        nextSlot = START_X + 40f;
-        zoneIdx = -1;
-        stormCool = 0f;
-        blink = invincible = wobble = 0f;
-        idleTime = 0f;
-        holdFlap = 0f;
-        touching = false;
-        rnd.setSeed(seed ^ 0x5DEECE66DL);
-        setPhase(PREPARE);
     }
 
     // ---- plane landing ----
@@ -777,7 +798,7 @@ final class FlightStage extends Stage {
         f = 1f;
         holdFlap = 0f;
         if (first) {
-            tower("PISTA", "RUNWAY", "PISTA");
+            tower("stage.flight.tower_word_runway", "RUNWAY", "PISTA");
         } else {
             talk(0, Lines.get("stage.flight.tower_again_you_can_do"));
         }
@@ -795,7 +816,7 @@ final class FlightStage extends Stage {
             return;
         }
         f = 1f;
-        if (phaseT > 2.6f && phaseT - dt <= 2.6f && goArounds == 0) tower("POUSO", "LANDING", "ATERRIZAJE");
+        if (phaseT > 2.6f && phaseT - dt <= 2.6f && goArounds == 0) tower("stage.flight.tower_word_landing", "LANDING", "ATERRIZAJE");
         if (touching) {
             holdFlap += dt;
             if (holdFlap >= LAND_HOLD) {
@@ -821,9 +842,9 @@ final class FlightStage extends Stage {
             y = ground;
             float limit = TOUCH_VY + TOUCH_EXTRA * Math.min(goArounds, HELP_AROUNDS);
             if (!onRunway) {
-                bounce(wx < runwayX ? "CURTO" : "LONGE", "PISTA DE POUSO!");
+                bounce(Lines.get("stage.flight.runway_line"));
             } else if (vy > limit) {
-                bounce("FORTE", "DEVAGAR!");
+                bounce(Lines.get("stage.flight.slow_line"));
             } else {
                 goodLanding = vy < 9f;
                 setPhase(ROLLOUT);
@@ -832,26 +853,26 @@ final class FlightStage extends Stage {
                 touchdown();
                 int gain = goodLanding ? 3 : 1;
                 addCoins(gain);
-                landMsg = goodLanding ? "POUSO PERFEITO!" : "POUSOU!";
+                landMsg = Lines.get(goodLanding ? "stage.flight.perfect_landing" : "stage.flight.landed");
                 landMsgT = 2f;
                 talk(0, Lines.get("stage.flight.tower_brake_hold_the_screen"));
             }
         } else if (wx >= runwayX + RUNWAY_LEN - 60f || (wx >= runwayX + 70f && y < pathY(wx) - 34f)) {
-            goAroundNow("ALTO", "ARREMETE!");
+            goAroundNow(Lines.get("stage.flight.go_around_line"));
         }
     }
 
-    private void bounce(String why, String line) {
+    private void bounce(String line) {
         sound(Game.S_BOING);
         addCoins(-1);
         hits++;
         wobble = 1f;
-        goAroundNow(why, line);
+        goAroundNow(line);
     }
 
-    private void goAroundNow(String why, String line) {
+    private void goAroundNow(String line) {
         goArounds++;
-        landMsg = "OUTRA VOLTA!";
+        landMsg = Lines.get("stage.flight.go_again");
         landMsgT = 2f;
         goAroundT = 0f;
         setPhase(AROUND);
@@ -876,9 +897,10 @@ final class FlightStage extends Stage {
         if (helicopter) {
             f = 0f;
             float pad = PAD_TOP - 8f;
-            if (y < pad) {
-                y = Math.min(pad, y + 24f * dt);
-                if (y >= pad) {
+            if (y != pad) {
+                // a landing after the goal can start below the pad (a gate near the ground): it settles up or down
+                y = y < pad ? Math.min(pad, y + 24f * dt) : Math.max(pad, y - 24f * dt);
+                if (y == pad) {
                     sound(Game.S_STOMP);
                     touchdown();
                 }
@@ -894,14 +916,14 @@ final class FlightStage extends Stage {
                 f = 0f;
                 sound(Game.S_BUMP);
                 addCoins(-1);
-                landMsg = "UFA!";
+                landMsg = Lines.get("stage.flight.phew");
                 landMsgT = 2f;
                 brakeUsed = false;
             }
             if (f <= 0f) {
                 if (holdT == 0f && brakeUsed && worldX() < runwayX + RUNWAY_LEN - 40f) {
                     addCoins(2);
-                    landMsg = "FREIOU!";
+                    landMsg = Lines.get("stage.flight.braked");
                     landMsgT = 2f;
                 }
                 holdT += dt;

@@ -29,6 +29,8 @@ final class WakeBonus extends Bonus {
     String[] words = {"", "", ""};                 // what the banner shows now: pt, en, es
     final List<String> seen = new ArrayList<>();   // every pt word shown so far
     final WakeFriends friends;
+    /** The weekday of the chapter: its name, wake up line and look variation. */
+    final Weekday weekday;
     /** Last tap result and where, for the view's sparkle. */
     int lastJoy = WakeFriends.NONE;
     float joyAt = 9f, joyX, joyY;
@@ -44,6 +46,7 @@ final class WakeBonus extends Bonus {
         pajama = rnd.nextInt(3);
         blanketColor = rnd.nextInt(3);
         friends = new WakeFriends(rnd, 0, viewW);
+        weekday = new Weekday(game.chapterNo);
     }
 
     @Override

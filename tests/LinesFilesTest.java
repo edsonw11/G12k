@@ -26,7 +26,7 @@ public final class LinesFilesTest {
     /** The letters the pixel font draws: its glyphs plus the accented capitals PixelFont builds. */
     private static final String ACCENTED = "ÀÁÂÃÉÊÍÓÔÕÚÇÑ";
     /** Literals equal to a line that are still fine in Java: the word bank (three languages) and the short effect texts drawn on screen. */
-    private static final Set<String> ALLOWED = new HashSet<>(java.util.Arrays.asList("BOM DIA!", "BOA NOITE!", "DEVAGAR!", "CUIDADO!", "DE NOVO!", "TCHIBUM!", "DECOLAR!"));
+    private static final Set<String> ALLOWED = new HashSet<>(java.util.Arrays.asList("BOM DIA!", "BOA NOITE!", "DEVAGAR!", "CUIDADO!", "DE NOVO!", "TCHIBUM!", "DECOLAR!", "MUITO BEM!", "VERMELHO"));
 
     private static int failures;
 
@@ -45,6 +45,7 @@ public final class LinesFilesTest {
         }
         sameKeys(files);
         valuesAreWellFormed(files);
+        teachingLines(files);
         sameKeysSpelledInJava(files.get("pt").keySet());
         noOldPhrasesInJava(files.get("pt"));
         catalogsAnswer(source);
@@ -97,6 +98,35 @@ public final class LinesFilesTest {
         check(sameAsKey.isEmpty(), "pt: no value is its own key " + sameAsKey);
     }
 
+    /** Keys allowed to run past six words in en and es (none for now). */
+    private static final Set<String> LONG_OK = new HashSet<>();
+    /** Words that are the same in pt and en or es because they are sounds, not words. */
+    private static final Set<String> SAME_AS_PT_OK = new HashSet<>(java.util.Arrays.asList("VERDE", "PISTA", "HAHAHA!", "HA HA HA!", "GLUB GLUB!", "SLURP!"));
+    /** Portuguese function words that must not show up in the English or Spanish text (para and que are Spanish too, so they are out as well). */
+    private static final String[] PT_STOP_WORDS = {" VOCE ", " VOCÊ ", " PARA ", " QUE ", " UMA ", " NAO ", " NÃO ", " MUITO ", " COM ", " TEM ", " OBRIGADO", " ESTÁ ", " MEU ", " MINHA "};
+
+    /** The speech teaches: short, no Portuguese left over, nothing copied from pt but sounds. */
+    static void teachingLines(Map<String, Map<String, String>> files) {
+        Map<String, String> pt = files.get("pt");
+        for (String lang : new String[]{"en", "es"}) {
+            List<String> tooLong = new ArrayList<>(), stop = new ArrayList<>(), copied = new ArrayList<>();
+            for (Map.Entry<String, String> e : files.get(lang).entrySet()) {
+                String v = e.getValue().trim();
+                if (v.split("\\s+").length > 6 && !LONG_OK.contains(e.getKey())) tooLong.add(e.getKey() + " = " + v);
+                String padded = " " + v + " ";
+                for (String w : PT_STOP_WORDS) {
+                    if (lang.equals("es") && (w.equals(" ESTÁ ") || w.equals(" COM "))) continue; // plain Spanish words that look like pt
+                    if (padded.contains(w)) stop.add(e.getKey() + " has" + w + "= " + v);
+                }
+                if (v.equals(pt.get(e.getKey())) && !SAME_AS_PT_OK.contains(v)) copied.add(e.getKey() + " = " + v);
+            }
+            check(tooLong.isEmpty(), lang + ": at most 6 words per line " + tooLong);
+            check(stop.isEmpty(), lang + ": no Portuguese stop words " + stop);
+            check(copied.isEmpty(), lang + ": no value copied from pt " + copied);
+        }
+        check(files.get("en").get("stage.drive.takeoff").equals("TAKE OFF!") && files.get("es").get("stage.drive.takeoff").equals("DESPEGA!"), "the drive banners are in the catalog in en and es");
+    }
+
     private static Set<String> placeholders(String v) {
         Set<String> out = new TreeSet<>();
         if (v == null) return out;
@@ -133,7 +163,8 @@ public final class LinesFilesTest {
         }
         check(back.isEmpty(), "no moved line is a literal in Java again " + back);
         for (String old : new String[]{"VAMOS DE JIPE!", "É ISSO AÍ, NÉ ", "NÉÉÉ, ", "VAMOS FAZER BAGUNÇA!", "HORA DO JANTAR!", "NO DIA SEGUINTE...", "AI, MINHAS COSTAS!", "A BALEIA ESTÁ DORMINDO!",
-                "QUEM É? NINGUÉM?!", "RUMO À ESCOLA!", "NÃÃÃO! MINHA MÁQUINA!", "CHEGAMOS NA FAZENDA!"}) {
+                "QUEM É? NINGUÉM?!", "RUMO À ESCOLA!", "NÃÃÃO! MINHA MÁQUINA!", "CHEGAMOS NA FAZENDA!",
+                "FAIXA FECHADA!", "TONTO!", "PUF!", "CHEGADA!", "GORJETA!", "OBRIGADO!", "CARRINHO VERDE!", "JIPE!", "TENTE OUTRA", "RODADA COMPLETA!", "BUM! -", "ARREMETE!"}) {
             check(!code.contains("\"" + old), "the old phrase is gone from Java: " + old);
         }
     }

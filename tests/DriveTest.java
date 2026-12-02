@@ -31,7 +31,7 @@ public final class DriveTest {
         safariShowsTheAnimalBeforeItsName();
         safariPhotoRewardsOncePerAnimal();
         safariIdleChildStillFinishesAndCardsNeverMeet();
-        motoHasTwoRidersAndTheBoyIsSteered();
+        motoIsOneBikeWithTheBoyPilotingAndTheBoyIsSteered();
         for (String line : report) System.out.println(line);
         if (failures > 0) {
             System.out.println("DRIVE FAILED: " + failures);
@@ -58,7 +58,7 @@ public final class DriveTest {
         // the real roads: every car that ever appears, over several trips
         int[] seen = new int[Drive.EVERYDAY_LOOKS];
         int total = 0;
-        for (int kind : new int[]{Drive.TRUCK, Drive.FUSCA}) {
+        for (int kind : new int[]{Drive.TRUCK, Drive.CLASSIC_CAR}) {
             for (long seed = 1; seed <= 6; seed++) {
                 Game g = GameTest.started();
                 g.tripSeed = seed * 313;
@@ -90,7 +90,7 @@ public final class DriveTest {
 
     static void trafficNeverUsesThePlayersLook() throws IOException {
         String renderer = new String(Files.readAllBytes(SRC.resolve("DriveRenderer.java")), StandardCharsets.UTF_8);
-        String[] player = {"truck_rear", "fusca_rear", "jeep_rear", "moto_0", "moto_1"};
+        String[] player = {"truck_rear", "classic_car_rear", "jeep_rear", "moto_0", "moto_1"};
         boolean clash = false, missing = false;
         for (int look = 0; look <= Drive.L_STOPBUS; look++) {
             for (int color = 0; color < Drive.LOOK_COLORS[look]; color++) {
@@ -100,7 +100,7 @@ public final class DriveTest {
                 if (look < Drive.L_BUS && !renderer.contains("R.drawable." + name)) missing = true;
             }
         }
-        check(!clash, "traffic: no car in the traffic looks like the player's pickup, fusca, jeep or moto");
+        check(!clash, "traffic: no car in the traffic looks like the player's pickup, little green car, jeep or moto");
         check(!missing, "traffic: every traffic sprite exists and is named in the renderer");
         check(!renderer.contains("getIdentifier"), "renderer: sprites are named with R.drawable (a lookup by name fell back to cones and stones)");
     }
@@ -108,7 +108,7 @@ public final class DriveTest {
     /** Free lane: around every car there is always a lane without a car or a solid obstacle; lane changes happen and blink first. */
     static void trafficHasLaneChangesAndAlwaysAFreeLane() {
         int changes = 0, blinks = 0, jams = 0, checked = 0;
-        for (int kind : new int[]{Drive.TRUCK, Drive.FUSCA}) {
+        for (int kind : new int[]{Drive.TRUCK, Drive.CLASSIC_CAR}) {
             for (long seed = 1; seed <= 6; seed++) {
                 Game g = GameTest.started();
                 g.tripSeed = seed * 71;
@@ -415,18 +415,16 @@ public final class DriveTest {
         }
     }
 
-    static void motoHasTwoRidersAndTheBoyIsSteered() throws IOException {
-        check(Drive.MOTO_RIDERS.length == 2 && Drive.MOTO_RIDERS[Drive.MOTO_CONTROLLED].equals("BOY"), "moto: two riders and the one you steer is the boy");
+    static void motoIsOneBikeWithTheBoyPilotingAndTheBoyIsSteered() throws IOException {
+        check(Drive.MOTO_RIDERS.length == 1 && Drive.MOTO_RIDERS[Drive.MOTO_CONTROLLED].equals("BOY"),
+                "moto: ONE rider on the bike (no passenger) and he is the boy you steer");
         String renderer = new String(Files.readAllBytes(SRC.resolve("DriveRenderer.java")), StandardCharsets.UTF_8);
-        boolean sprites = true;
-        for (String n : Drive.MOTO_SPRITES) {
-            sprites &= Files.exists(RES.resolve(n + ".png")) && Files.exists(RES.resolve(n + "_hd.png")) && Files.exists(RES.resolve(n + "_hd4.png"))
-                    && renderer.contains("R.drawable." + n);
-        }
-        check(sprites, "moto: the boy's small bike and dad's big bike exist in 16 and 32 bits and the renderer draws them");
-        check(renderer.contains("bike(c, d, motoBoy[fr], cx,") && renderer.contains("bike(c, d, motoDad[fr], mateX,"),
-                "moto: the boy's bike is drawn where you steer (cx) and dad's bike beside it");
-        check(renderer.indexOf("motoDad[fr], mateX") < renderer.indexOf("motoBoy[fr], cx"), "moto: dad is drawn first, the boy in front of him (both visible)");
+        String ride = renderer.substring(renderer.indexOf("private void motoRide("), renderer.indexOf("private void motoButtons("));
+        check(ride.split("motoArt\\.draw\\(", -1).length == 2, "moto: exactly one bike is drawn, where you steer (cx)");
+        check(!renderer.contains("motoDad") && !renderer.contains("mateX") && !renderer.contains("motoBoy"), "moto: the second bike of dad is gone");
+        boolean oldSprites = false;
+        for (String n : new String[]{"moto_boy_0", "moto_boy_1", "moto_dad_0", "moto_dad_1"}) oldSprites |= Files.exists(RES.resolve(n + ".png"));
+        check(!oldSprites, "moto: the two baked bike sprites are gone (the bike and the boy are layers)");
         Game g = GameTest.started();
         Drive d = new Drive(g, Drive.JEEP);
         g.drive = d;

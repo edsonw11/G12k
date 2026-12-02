@@ -1,5 +1,10 @@
 package com.g12k.papai;
 
+import com.g12k.papai.platform.Checkpoint;
+import com.g12k.papai.platform.GapRules;
+import com.g12k.papai.platform.JumpArc;
+import com.g12k.papai.platform.PlankMotion;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -10,6 +15,8 @@ import java.util.List;
  * he falls in the water (TCHIBUM), loses 1 or 2 coins and a fish or a turtle carries him up to the bridge again, a bit
  * further ahead. Coins hang in the air above the hazards (only a jumping boy reaches them), fish leap from the river
  * through a coin, seagulls fly by and drop feathers (a bonus), crabs wave from the posts. The companion always jumps fine.
+ * Some planks move: a moving plank tilts down on a timer, so the landing must be timed. Holding the button longer makes a higher
+ * and longer jump (wide gaps need it). The plank in the middle is a checkpoint: after it, a fall brings him back there.
  * It gets harder: more hazards, wider gaps, more sway. At the end the bridge reaches a beach with palm trees.
  */
 final class BridgeStage extends Stage {
@@ -17,13 +24,15 @@ final class BridgeStage extends Stage {
     static final int PLANKS = 200;
     static final float LENGTH = PLANKS * PLANK;
     static final float GOAL = LENGTH + 36;
-    static final float WALK = 21f, AIR_SPEED = 56f, JUMP_V = 150f, GRAVITY = 420f;
+    static final float WALK = 21f, AIR_SPEED = 56f, JUMP_V = JumpArc.TAKEOFF_V, GRAVITY = JumpArc.GRAVITY;
     static final float WATER_DROP = 46f, SHAKE_RANGE = 52f;
     static final float BLINK = 1.3f, IDLE_HINT = 4f;
     /** The screen height of the water line, and how often the river life shows up (seconds between two). */
     static final float WATER_Y = 140f, FISH_EVERY = 2.2f, GULL_EVERY = 4.5f;
     /** Plank states. */
-    static final int SOLID = 0, GAP = 1, CRACKED = 2, FELL = 3;
+    static final int SOLID = 0, GAP = 1, CRACKED = 2, FELL = 3, MOVER = 4;
+    /** The checkpoint plank in the middle of the bridge. */
+    static final int CHECKPOINT_PLANK = PLANKS / 2;
     /** Boy states. */
     static final int WALKING = 0, FALLING = 1, SWIMMING = 2, RIDING = 3;
     /** Rescue animals. */
@@ -69,6 +78,9 @@ final class BridgeStage extends Stage {
     // the boy
     float x = 14, h, vy;
     boolean air;
+    final JumpArc arc = new JumpArc();
+    final Checkpoint checkpoint = new Checkpoint(CHECKPOINT_PLANK * PLANK + PLANK / 2f);
+    final long moveSeed;
     int state = WALKING;
     float blink, stateTime, fallX, targetX, rideDur;
     int rescueKind;
@@ -88,6 +100,7 @@ final class BridgeStage extends Stage {
 
     BridgeStage(Game game, long seed) {
         super(game, seed);
+        moveSeed = seed;
         build();
     }
 
@@ -116,10 +129,12 @@ final class BridgeStage extends Stage {
     private void build() {
         int i = 22;
         while (i < PLANKS - 14) {
+            if (i > CHECKPOINT_PLANK - 10 && i < CHECKPOINT_PLANK + 5) i = CHECKPOINT_PLANK + 5; // solid ground around the checkpoint
             float d = (float) i / PLANKS;
-            int maxGap = d < 0.25f ? 1 : d < 0.55f ? 2 : 3;
-            int hazard = rnd.nextFloat() < 0.35f + 0.3f * d ? GAP : CRACKED;
-            int width = hazard == GAP ? 1 + rnd.nextInt(maxGap) : 1 + (d > 0.4f && rnd.nextInt(3) == 0 ? 1 : 0);
+            int maxGap = d < 0.25f ? 1 : d < 0.55f ? 2 : d < 0.75f ? 3 : 4;
+            int hazard = rnd.nextFloat() < 0.35f + 0.3f * d ? GAP : (d > 0.12f && rnd.nextInt(3) == 0 ? MOVER : CRACKED);
+            int width = hazard == GAP ? 1 + rnd.nextInt(maxGap) : hazard == MOVER ? 2
+                    : 1 + (d > 0.4f && rnd.nextInt(3) == 0 ? 1 : 0);
             int start = i;
             for (int k = 0; k < width; k++) plank[i + k] = hazard;
             float c = hazard == GAP ? width * PLANK : width * PLANK + 6;
@@ -150,6 +165,7 @@ final class BridgeStage extends Stage {
 
     /** True when the plank at this index holds a person (solid, or the start and the beach). */
     boolean standable(int i) {
+        if (i >= 0 && i < PLANKS && plank[i] == MOVER) return PlankMotion.holds(i, time, moveSeed);
         return i < 0 || i >= PLANKS || plank[i] == SOLID;
     }
 
@@ -253,7 +269,8 @@ final class BridgeStage extends Stage {
             return;
         }
         air = true;
-        vy = JUMP_V;
+        arc.start();
+        vy = arc.velocity();
         jumps++;
         sound(Game.S_JUMP);
     }
@@ -291,6 +308,7 @@ final class BridgeStage extends Stage {
                 ride();
         }
         for (int i = 0; i < PLANKS; i++) if (plank[i] == FELL) fall[i] += dt;
+        if (state == WALKING && !air) checkpoint.update(x);
         companion(dt);
         if (spawnOn) {
             nature(dt);
@@ -312,12 +330,11 @@ final class BridgeStage extends Stage {
     private void walk(float dt) {
         x += (air ? AIR_SPEED : WALK) * dt;
         if (air) {
-            vy -= GRAVITY * dt;
-            h += vy * dt;
-            if (h <= 0) {
-                h = 0;
+            boolean landed = arc.step(dt, touching);
+            h = arc.height();
+            vy = arc.velocity();
+            if (landed) {
                 air = false;
-                vy = 0;
                 land();
                 if (state == WALKING && jumpBuffer > 0) {
                     jumpBuffer = 0;
@@ -330,8 +347,7 @@ final class BridgeStage extends Stage {
     }
 
     private void land() {
-        int i = plankAt(x);
-        if (!standable(i)) tumble(i);
+        if (!GapRules.lands(x, PLANK, this::standable)) tumble(plankAt(x));
     }
 
     /** The boy steps on a missing or cracked plank: the plank drops and he goes with it. */
@@ -368,9 +384,9 @@ final class BridgeStage extends Stage {
         stateTime = 0;
         int i = Math.max(0, plankAt(fallX));
         while (i < PLANKS - 1 && !(standable(i) && standable(i + 1) && plank[i] == SOLID && plank[i + 1] == SOLID)) i++;
-        targetX = i * PLANK + PLANK;
+        targetX = checkpoint.respawn(fallX, i * PLANK + PLANK);
         rescueKind = rnd.nextBoolean() ? FISH_RIDE : TURTLE_RIDE;
-        rideDur = 1.4f + Math.max(0, targetX - fallX) / 60f;
+        rideDur = Math.min(3.5f, 1.4f + Math.abs(targetX - fallX) / 120f);
         sound(Game.S_BOING);
         if (rescueKind == FISH_RIDE) {
             talk(0, Lines.get("stage.bridge.a_friendly_fish"));

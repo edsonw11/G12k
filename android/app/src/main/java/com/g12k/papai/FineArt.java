@@ -75,8 +75,8 @@ final class FineArt {
     }
 
     /** The small round green car, facing right. x is the left end, y the ground. Length about 60. */
-    static void fusca(Canvas c, Pix px, float x, float y, boolean doorOpen) {
-        if (own(c, px, px.fuscaSide, x, y)) {
+    static void classicCar(Canvas c, Pix px, float x, float y, boolean doorOpen) {
+        if (own(c, px, px.classicCarSide, x, y)) {
             if (doorOpen) openDoor(c, px, x + 32, y - 24, 8, 10, 0xFFA0CE78);
             return;
         }

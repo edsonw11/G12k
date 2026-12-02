@@ -55,8 +55,9 @@ final class LettersBonusView implements BonusView {
                 px.circle(c, t.x[i], t.y[i], 2f, 0xFF6F7FB0);
             }
         }
-        float tw = Pix.textWidth("TRACE A LETRA!", 1);
-        if (!ended) px.text(c, tw <= b.viewW - 8 ? "TRACE A LETRA!" : "TRACE!", cx, 26, 1, WHITE);
+        String trace = Lines.get("bonus.letters.trace");
+        float tw = Pix.textWidth(trace, 1);
+        if (!ended) px.text(c, tw <= b.viewW - 8 ? trace : Lines.get("bonus.letters.trace_short"), cx, 26, 1, WHITE);
         if (ended) {
             px.sparkle(c, cx - 40, 60, Math.min(1, b.afterTrace / 0.8f));
             px.sparkle(c, cx + 40, 60, Math.min(1, b.afterTrace / 0.8f));

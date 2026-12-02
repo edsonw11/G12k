@@ -1,27 +1,22 @@
 package com.g12k.papai;
 
+import com.g12k.papai.crossing.CrossingLight;
+import com.g12k.papai.crossing.CrossingRules;
+import com.g12k.papai.input.ControlPad;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The crossing at the school gate: three streets to cross holding hands. The big light cycles green, yellow, red;
- * the child waits for the walking man, looks left and right (the two eye arrows), then taps VAI and they cross on the zebra.
- * The colors are named in Portuguese, English and Spanish, the passing cars are counted aloud, round 2 brings two lanes and
- * the school bus. No fail state (see TrafficLightRules). Glue only: the rules, the cars and the street life live in their
- * own classes. No Android classes.
+ * The street crossing at the school gate: two lanes and a zebra. The child walks the pair with the stick to the far side,
+ * but only when the walkers have their light (the cars are on red) and no car is near. The lamp shows its color with the
+ * word in the chosen language, a small see-through eye button looks sideways and shows the cars that hide at the ends of the
+ * street, and a wrong step bumps the pair gently back to the curb with a hint. Three streets, each quicker. Glue only: the
+ * rules (crossing package), the cars and the street life live in their own classes. No Android classes.
  */
 final class TrafficLightStage extends Stage {
-    static final String[][] WORDS = {
-            {"VERDE", "GREEN", "VERDE"},
-            {"AMARELO", "YELLOW", "AMARILLO"},
-            {"VERMELHO", "RED", "ROJO"},
-            {"ÔNIBUS", "BUS", "AUTOBÚS"},
-    };
-    static final int W_GREEN = 0, W_YELLOW = 1, W_RED = 2, W_BUS = 3;
-    static final String[] NUMBERS = {"ZERO", "UM", "DOIS", "TRÊS", "QUATRO", "CINCO", "SEIS", "SETE", "OITO", "NOVE", "DEZ",
-            "ONZE", "DOZE"};
     static final int COINS_PER_CROSSING = 2, COINS_PERFECT = 1, COINS_END = 5;
-    static final float WORD_TIME = 2.6f, SPEAK_GAP = 1.6f;
+    static final float SPEAK_GAP = 1.2f, WORD_TIME = 2.2f;
 
     static final class Pop {
         float x, y, t;
@@ -29,31 +24,27 @@ final class TrafficLightStage extends Stage {
         boolean sparkle;
     }
 
-    final TrafficLightRules rules;
+    final CrossingRules rules = new CrossingRules();
     final TrafficLightTraffic traffic;
     final TrafficLightLife life;
-    final CarCounter counter = new CarCounter();
+    final ControlPad pad;
     final List<Pop> pops = new ArrayList<>();
-    /** The cars counted in this round, and a little bounce when it grows. */
-    int counted;
-    float countPop;
-    /** The word card: index into WORDS while wordTime runs. */
-    int word = -1;
+    /** The color word flashes beside the lamp for this long after the light changes. */
     float wordTime;
-    private final boolean[] trioSpoken = new boolean[WORDS.length];
-    private float speakCool, honkCool;
-    /** The "OLHA!" nudge on the arrows after a GO without looking. */
-    float nagTime;
-    boolean busSeen;
-    private int lastState = TrafficLightRules.WAIT;
+    /** The pair shakes and the stars spin while this runs (after a bump). */
+    float bumpTime;
+    /** The threat the last look showed: the cars in danger are marked while the look lasts. */
+    float lastThreat = CrossingRules.NO_THREAT;
     /** When the current street started (for the fade in). */
     float roundStart;
+    private float speakCool, honkCool;
+    private boolean saidNoCars;
 
     TrafficLightStage(Game g, long seed) {
         super(g, seed);
-        rules = new TrafficLightRules(rnd);
         traffic = new TrafficLightTraffic(rnd, viewW);
         life = new TrafficLightLife(rnd, viewW);
+        pad = new ControlPad(viewW, game.safeL, game.safeR);
         talk(0, Lines.get("stage.traffic.hold_my_hand_call", "call", game.who().call));
     }
 
@@ -72,33 +63,45 @@ final class TrafficLightStage extends Stage {
         return 0;
     }
 
+    /** The word of the lamp now, in the catalog language. */
+    String lampWord() {
+        return CrossingWords.color(Lines.catalog(), rules.light.color());
+    }
+
     @Override
     void tick(float dt) {
         if (speakCool > 0) speakCool -= dt;
         if (honkCool > 0) honkCool -= dt;
         if (wordTime > 0) wordTime -= dt;
-        if (countPop > 0) countPop -= dt;
-        if (nagTime > 0) nagTime -= dt;
-        counter.tick(dt);
-        int passedNow = traffic.tick(dt, rules.light, rules.round);
-        if (passedNow > 0) onCarsPassed();
-        life.tick(dt, rules.walkGreen());
-        int ev = rules.tick(dt, traffic.zebraClear());
-        if ((ev & TrafficLightRules.EV_LIGHT) != 0) onLight();
-        if ((ev & TrafficLightRules.EV_WALK) != 0) onWalk();
-        if ((ev & TrafficLightRules.EV_ASSIST) != 0) talk(0, Lines.get("stage.traffic.look_with_me_left_right"));
-        if ((ev & TrafficLightRules.EV_LOOK) != 0) sound(Game.S_WHOOSH);
-        if (rules.state == TrafficLightRules.CROSSING && lastState != TrafficLightRules.CROSSING) onGo();
-        lastState = rules.state;
-        if ((ev & TrafficLightRules.EV_ARRIVED) != 0) onArrived();
-        if ((ev & TrafficLightRules.EV_ROUND) != 0) onRound();
+        if (bumpTime > 0) bumpTime -= dt;
+        traffic.tick(dt, rules.light.phase, rules.round);
+        life.tick(dt, rules.light.walk());
+        float threat = traffic.threat(rules.light.walk());
+        int lane = CrossingRules.laneAt(rules.t);
+        boolean hit = lane >= 0 && traffic.carOnZebra(lane);
+        boolean lookedBefore = rules.look.active();
+        float tBefore = rules.t;
+        int ev = rules.tick(dt, -pad.stick.axisY(), threat, traffic.zebraClear(), hit);
+        lastThreat = threat;
+        if (tBefore < CrossingRules.STEP_OFF && rules.t >= CrossingRules.STEP_OFF && (ev & CrossingRules.EV_BUMP) == 0) talk(1, Lines.get("stage.traffic.lets_go"));
+        if (rules.lateCarDue() && traffic.spawnLate()) rules.lateCarSent();
+        if (lookedBefore && !rules.look.active() && threat >= CrossingRules.DANGER && !saidNoCars) {
+            saidNoCars = true;
+            talk(1, Lines.get("stage.traffic.no_cars_coming"));
+        }
+        if ((ev & CrossingRules.EV_LIGHT) != 0) onLight();
+        if ((ev & CrossingRules.EV_WALK) != 0) onWalk();
+        if ((ev & CrossingRules.EV_ASSIST) != 0) talk(0, Lines.get("stage.traffic.look_with_me_left_right"));
+        if ((ev & CrossingRules.EV_BUMP) != 0) onBump();
+        if ((ev & CrossingRules.EV_ARRIVED) != 0) onArrived();
+        if ((ev & CrossingRules.EV_ROUND) != 0) onRound();
         for (int i = pops.size() - 1; i >= 0; i--) {
             Pop p = pops.get(i);
             p.t += dt;
             p.y -= dt * 14;
             if (p.t > 1.2f) pops.remove(i);
         }
-        if ((ev & TrafficLightRules.EV_DONE) != 0) {
+        if ((ev & CrossingRules.EV_DONE) != 0) {
             addCoins(COINS_END);
             finish();
         }
@@ -106,90 +109,52 @@ final class TrafficLightStage extends Stage {
 
     // ------------------------------------------------------------------ events
 
-    private void onCarsPassed() {
-        for (TrafficLightTraffic.Car c : traffic.passed) {
-            if (c.kind == TrafficLightTraffic.BUS && !busSeen) {
-                busSeen = true;
-                showWord(W_BUS, true);
-            }
-            if (rules.state == TrafficLightRules.WAIT || rules.state == TrafficLightRules.WOBBLE) {
-                // a friendly honk now and then while they wait (the birds on the wire fly off)
-                if (honkCool <= 0 && rnd.nextInt(3) == 0) honk(c);
-            }
-        }
-    }
-
-    /** The child tapped a car: the next number, said aloud, shown on the car. */
-    private void onCounted(TrafficLightTraffic.Car car) {
-        counted = counter.count;
-        countPop = 0.4f;
-        pop((car.lo() + car.hi()) / 2f, car.lane == 0 ? 84 : 62, String.valueOf(counted), counted % 5 == 0);
-        if (counted < NUMBERS.length) say("pt", NUMBERS[counted]);
-        sound(counted % 5 == 0 ? Game.S_COIN : Game.S_FRUIT);
-        if (counted == 3) talk(0, Lines.get("stage.traffic.so_many_cars"));
-        if (honkCool <= 0 && rnd.nextInt(3) == 0) honk(car);
-    }
-
-    private void honk(TrafficLightTraffic.Car c) {
-        if (c == null) return;
-        c.honk = 1f;
-        honkCool = 0.8f;
-        sound(Game.S_HONK);
-        life.scare();
-    }
-
+    /** The lamp changed: its word is shown and said in the language the child chose. */
     private void onLight() {
-        switch (rules.light) {
-            case TrafficLightRules.CAR_GREEN: showWord(W_GREEN, false); break;
-            case TrafficLightRules.CAR_YELLOW: showWord(W_YELLOW, false); sound(Game.S_BEEP); break;
-            case TrafficLightRules.ALL_RED: showWord(W_RED, false); break;
-            default: break;
+        wordTime = WORD_TIME;
+        if (rules.light.phase == CrossingLight.P_YELLOW) sound(Game.S_BEEP);
+        if (speakCool <= 0) {
+            say(Lines.catalog().language(), lampWord());
+            speakCool = SPEAK_GAP;
         }
+        saidNoCars = false;
     }
 
     private void onWalk() {
         sound(Game.S_GREEN);
-        talk(0, rules.round == 0 ?  Lines.get("stage.traffic.the_light_turned_green_look")  :  Lines.get("stage.traffic.green_light_look_both_ways"));
+        talk(0, CrossingWords.walkNow(Lines.catalog()));
+        if (rules.round == 0 && rules.bumps == 0 && rules.crossed == 0) talk(1, Lines.get("stage.traffic.look_tip"));
     }
 
-    /** The word card, spoken: the first time a word shows it is said in the three languages, then in Portuguese only. */
-    private void showWord(int w, boolean force) {
-        word = w;
-        wordTime = WORD_TIME;
-        if (!force && speakCool > 0 && trioSpoken[w]) return;
-        say("pt", WORDS[w][0]);
-        if (!trioSpoken[w]) {
-            say("en", WORDS[w][1]);
-            say("es", WORDS[w][2]);
-            trioSpoken[w] = true;
+    private void onBump() {
+        sound(Game.S_SKID);
+        bumpTime = 0.9f;
+        pop(traffic.zebraX, 148, "!", false);
+        talk(0, CrossingWords.bumpHint(Lines.catalog(), rules.light.color(), rules.bumpReason));
+        if (rules.bumpReason == CrossingRules.R_CAR && honkCool <= 0) {
+            TrafficLightTraffic.Car c = traffic.honkNearest();
+            if (c != null) sound(Game.S_HONK);
+            honkCool = 0.8f;
+            life.scare();
         }
-        speakCool = SPEAK_GAP;
-    }
-
-    private void onGo() {
-        sound(Game.S_GO);
-        talk(1, Lines.get("stage.traffic.lets_go"));
     }
 
     private void onArrived() {
-        int n = COINS_PER_CROSSING + (rules.perfect ? COINS_PERFECT : 0);
+        boolean good = rules.perfect && rules.looked;
+        int n = COINS_PER_CROSSING + (good ? COINS_PERFECT : 0);
         addCoins(n);
         sound(Game.S_FRUIT);
-        float y = 54;
-        pop(traffic.zebraX, y, "+" + n, true);
-        if (counted > 0) pop(traffic.zebraX, y + 14, counted + " CARROS", false);
-        if (rules.crossed >= TrafficLightRules.ROUNDS) talk(0, Lines.get("stage.traffic.we_arrived_at_school_well"));
-        else talk(0, rules.perfect ?  Lines.get("stage.traffic.yes_you_waited_for_green")  :  Lines.get("stage.traffic.well_done_we_crossed"));
+        pop(traffic.zebraX, 54, "+" + n, true);
+        if (rules.crossed >= CrossingRules.ROUNDS) talk(0, Lines.get("stage.traffic.we_arrived_at_school_well"));
+        else talk(0, good ? Lines.get("stage.traffic.yes_you_waited_for_green") : Lines.get("stage.traffic.well_done_we_crossed"));
     }
 
     private void onRound() {
         traffic.setRound(rules.round);
         roundStart = time;
         life.newNeighbor();
-        counted = 0;
-        counter.reset();
-        busSeen = false;
-        if (rules.round == 1) talk(0, Lines.get("stage.traffic.now_it_is_two_ways"));
+        saidNoCars = false;
+        if (rules.round == 1) talk(0, Lines.get("stage.traffic.cars_faster"));
         else talk(0, Lines.get("stage.traffic.the_last_street_school_is"));
     }
 
@@ -204,43 +169,26 @@ final class TrafficLightStage extends Stage {
 
     // ------------------------------------------------------------------ touch
 
-    /** The three big zones: left third looks left, right third looks right, the middle is VAI. */
-    int zoneOf(float x) {
-        if (x < viewW * 0.3f) return -1;
-        if (x > viewW * 0.7f) return 1;
-        return 0;
+    @Override
+    boolean fingerDown(int id, float x, float y) {
+        ControlPad.Role role = pad.down(id, x, y, true, true);
+        if (role == ControlPad.Role.NONE) return false;
+        if (role == ControlPad.Role.BUTTON && rules.lookAround()) sound(Game.S_WHOOSH);
+        return true;
     }
 
     @Override
-    void onDown(float x, float y) {
-        if (y < CarCounter.AREA_BOTTOM && rules.state != TrafficLightRules.ARRIVED && rules.state != TrafficLightRules.DONE) {
-            TrafficLightTraffic.Car car = counter.tap(traffic, x, y);
-            if (car != null) {
-                onCounted(car);
-                return;
-            }
-        }
-        int z = zoneOf(x);
-        if (z != 0) {
-            boolean counts = rules.tapLook(z);
-            if (rules.state == TrafficLightRules.WAIT) sound(counts ? Game.S_TWEET : Game.S_BUTTON);
-            if (counts && rules.lookedLeft && rules.lookedRight) talk(1, Lines.get("stage.traffic.no_cars_coming"));
-            return;
-        }
-        switch (rules.tapGo()) {
-            case TrafficLightRules.EARLY:
-                talk(0, Lines.get("stage.traffic.wait_for_green"));
-                sound(Game.S_SKID);
-                TrafficLightTraffic.Car c = traffic.honkNearest();
-                if (c != null) honk(c);
-                break;
-            case TrafficLightRules.NEED_LOOK:
-                nagTime = 1.6f;
-                sound(Game.S_BUTTON);
-                talk(0, rules.assisting ?  Lines.get("stage.traffic.look_with_me_left_right")  :  Lines.get("stage.traffic.first_look_both_ways"));
-                break;
-            default:
-                break;
-        }
+    boolean fingerMove(int id, float x, float y) {
+        return pad.move(id, x, y);
+    }
+
+    @Override
+    boolean fingerUp(int id) {
+        return pad.up(id) != ControlPad.Role.NONE;
+    }
+
+    @Override
+    void fingersCancel() {
+        pad.reset();
     }
 }

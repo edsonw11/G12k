@@ -23,8 +23,9 @@ final class LettersBonus extends Bonus {
     static final int ROUNDS = 3, N = 3;
     static final int LETTER = 0, PICTURE = 1, SYLLABLE = 2;
     static final String[] LANGS = {"pt", "en", "es"};
+    private static final String[] TAUGHT = {"en", "es"}; // the rounds rotate only the taught languages
     static final String VOWELS = "AEIOU", CONSONANTS = "BCDFGLMNPSTV", ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    static final float ADVANCE_AT = 1.5f, TRACE_MAX = 8f, TRACE_CELL = 9f, CARD_Y = 84, CARD_H = 84, BTN_Y = 122, BTN_H = 48, GAP = 6;
+    static final float ADVANCE_AT = 1.5f, TRACE_MAX = 8f, TRACE_CELL = 9f, CARD_Y = 84, CARD_H = 84, BTN_Y = 122, BTN_H = 48;
 
     /** A picture and its word. */
     static final class Item {
@@ -86,7 +87,7 @@ final class LettersBonus extends Bonus {
     /** 1 to 5, the chapter by default. The test can set it and call newRound(). */
     int level;
     int roundsDone, kind = LETTER, lastKind = -1;
-    String lang = "pt", lastLang = "";
+    String lang = "en", lastLang = "";
     String letter = "A";
     Item target;
     String syllable;
@@ -170,7 +171,7 @@ final class LettersBonus extends Bonus {
         later.clear();
         java.util.Arrays.fill(shake, 0);
         do {
-            lang = LANGS[rnd.nextInt(LANGS.length)];
+            lang = TAUGHT[rnd.nextInt(TAUGHT.length)];
         } while (lang.equals(lastLang));
         lastLang = lang;
         kind = pickKind();
@@ -268,11 +269,8 @@ final class LettersBonus extends Bonus {
 
     /** The card or button of option i. */
     float[] rect(int i) {
-        float cx = viewW / 2f;
-        boolean cards = kind == LETTER;
-        float w = Math.min(cards ? 76f : 64f, (viewW - 8f - (N - 1) * GAP) / N);
-        float x = cx - (N * w + (N - 1) * GAP) / 2 + i * (w + GAP);
-        return cards ? new float[]{x, CARD_Y, w, CARD_H} : new float[]{x, BTN_Y, w, BTN_H};
+        if (kind == LETTER) return ChoiceLayout.rect(i, N, viewW, 76f, CARD_Y, CARD_H);
+        return ChoiceLayout.rect(i, N, viewW, 64f, BTN_Y, BTN_H);
     }
 
     /** The speaker button that repeats the sound (only on LETTER rounds). */

@@ -1,5 +1,8 @@
 package com.g12k.papai;
 
+import com.g12k.papai.progress.CheckpointCodec;
+import com.g12k.papai.progress.ProgressStore;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,12 +34,33 @@ final class RunGoals {
     private TrailPlanner field;
     private float runEnd;
     private final Map<Integer, int[]> saved = new HashMap<>();
+    private ProgressStore store;
+    /** Nodes of a chapter looked at when loading saved checkpoints. */
+    private static final int MAX_NODES = 16;
     private Drive lastDrive;
     private int lastPhotos;
     private boolean wordCelebrated;
 
     RunGoals(Game g) {
         this.g = g;
+    }
+
+    /** Connects the store: the checkpoints saved by an earlier run of the app are loaded now, new ones are written to it. */
+    void attachStore(ProgressStore s) {
+        store = s;
+        saved.clear();
+        if (s == null) return;
+        for (int c = 1; c <= Chapter.COUNT; c++) {
+            for (int n = 0; n < MAX_NODES; n++) {
+                int[] cp = CheckpointCodec.load(s, c, n);
+                if (cp != null) saved.put(c * 100 + n, cp);
+            }
+        }
+    }
+
+    /** The checkpoint kept for a node: {reached, lettersMask}, or null. */
+    int[] savedFor(int chapter, int node) {
+        return saved.get(chapter * 100 + node);
     }
 
     private int key() {
@@ -67,6 +91,15 @@ final class RunGoals {
     /** The node got its flag: the next time it is played, it starts from the beginning. */
     void nodeFinished(int chapter, int node) {
         saved.remove(chapter * 100 + node);
+        if (store != null) CheckpointCodec.clear(store, chapter, node);
+    }
+
+    /** A new week: every saved checkpoint of every phase is forgotten. */
+    void forgetCheckpoints() {
+        if (store != null) {
+            for (int c = 1; c <= Chapter.COUNT; c++) for (int n = 0; n < MAX_NODES; n++) CheckpointCodec.clear(store, c, n);
+        }
+        saved.clear();
     }
 
     /** True when this node shows the level clear card at its end. */
@@ -208,6 +241,7 @@ final class RunGoals {
 
     private void reached(int c) {
         saved.put(key(), new int[]{checkpoints.reached(), checkpoints.lettersMask()});
+        if (store != null) CheckpointCodec.save(store, g.chapterNo, g.nodeAt, checkpoints.reached(), checkpoints.lettersMask());
         g.sounds.add(Game.S_UNLOCK);
         g.fx.text(checkpoints.at(c) - 20, Game.GROUND - 70, "BANDEIRA!");
         for (int k = 0; k < 10; k++) g.fx.sparkle(checkpoints.at(c), Game.GROUND - 40, 70);

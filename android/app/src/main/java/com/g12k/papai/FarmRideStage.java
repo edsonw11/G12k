@@ -427,7 +427,7 @@ final class FarmRideStage extends Stage {
             if (!o.used && dx > 0 && dx <= 26f) {
                 o.used = true;
                 jump();
-                pops.add(new Pop("PULOU!", o.x, 100f, 0xFFFFFFFF));
+                pops.add(new Pop(Lines.get("stage.farm.jumped"), o.x, 100f, 0xFFFFFFFF));
                 return;
             }
         }
@@ -463,7 +463,7 @@ final class FarmRideStage extends Stage {
                     nearMissTold = true;
                     talk(1, Lines.get("stage.farm.i_jumped"));
                 }
-                if (h > 3f) pops.add(new Pop("PULOU!", o.x, 100f, 0xFFFFFFFF));
+                if (h > 3f) pops.add(new Pop(Lines.get("stage.farm.jumped"), o.x, 100f, 0xFFFFFFFF));
             }
         }
         for (Item it : items) {

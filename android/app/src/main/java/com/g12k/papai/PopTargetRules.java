@@ -51,7 +51,7 @@ final class PopTargetRules {
 
     /** The language of the words of a round: "pt" for letters, "en" or "es". */
     static String langFor(int chapter, int round) {
-        if (chapter <= 2) return "pt";
+        if (chapter <= 2) return Lines.catalog().language();
         if (chapter == 3) return "en";
         if (chapter == 4) return "es";
         return round % 2 == 0 ? "en" : "es";
@@ -59,7 +59,7 @@ final class PopTargetRules {
 
     private void startRound() {
         lang = langFor(chapter, roundNo);
-        mode = "pt".equals(lang) ? LETTER : (roundNo % 2 == 0 ? HIT_WORD : CATCH_WORD);
+        mode = chapter <= 2 ? LETTER : (roundNo % 2 == 0 ? HIT_WORD : CATCH_WORD);
         rnd = new Random(seed * 1000003L + roundNo * 7919L + attempt * 104729L);
         answers.clear();
         List<Item> pool = pool();
@@ -81,7 +81,7 @@ final class PopTargetRules {
 
     static Item letter(char ch) {
         String s = String.valueOf(ch);
-        return new Item("L" + s, s, "", "pt", s);
+        return new Item("L" + s, s, "", Lines.catalog().language(), s);
     }
 
     /** Short nouns of the word bank as target items: the Portuguese word big, the foreign word under it. */
@@ -135,11 +135,11 @@ final class PopTargetRules {
         Item a = answer();
         switch (mode) {
             case LETTER:
-                return "ACERTE A LETRA " + a.label;
+                return Lines.get("bonus.pop.banner_letter", "label", a.label);
             case CATCH_WORD:
-                return "PEGUE A PALAVRA " + key(a);
+                return Lines.get("bonus.pop.banner_catch", "word", key(a));
             default:
-                return "ACERTE A PALAVRA " + key(a);
+                return Lines.get("bonus.pop.banner_hit", "word", key(a));
         }
     }
 

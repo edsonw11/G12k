@@ -15,7 +15,7 @@ MAX_EXTRA = 0.15   # ... and may exceed it by at most this much (of the original
 REQUIRED = (
     ["kid_0", "kid_1", "kid_jump", "kid_tank_0", "kid_tank_1", "coin", "heart", "star",
      "fruit_0", "fruit_1", "fruit_2", "fruit_3", "dog_0", "dog_1", "cat_0", "cat_1",
-     "truck_side", "fusca_side", "jeep_side", "truck_rear", "fusca_rear", "jeep_rear"]
+     "truck_side", "classic_car_side", "jeep_side", "truck_rear", "classic_car_rear", "jeep_rear"]
     + ["raccoon_0", "raccoon_1", "bird_0", "bird_1", "monster_0", "monster_1", "zombie_0", "zombie_1",
        "zombie_cone_0", "zombie_cone_1", "zombie_cool_0", "zombie_cool_1", "zombie_skate",
        "police_front_0", "police_front_1", "police_rear_0", "police_rear_1"]

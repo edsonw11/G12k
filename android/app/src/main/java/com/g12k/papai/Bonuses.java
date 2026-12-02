@@ -27,6 +27,7 @@ final class Bonuses {
 
     static Bonus create(int kind, Game g, long seed) {
         switch (kind) {
+            case TEETH: return new TeethBonus(g, seed);
             case BED: return new BedBonus(g, seed);
             case SHOWER: return new ShowerBonus(g, seed);
             case HAIR: return new HairBonus(g, seed);
@@ -45,7 +46,7 @@ final class Bonuses {
             case NUMBERS: return new NumbersBonus(g, seed);
             case LETTERS: return new LettersBonus(g, seed);
             case POP: return new PopBonus(g, seed);
-            default: return new TeethBonus(g, seed);
+            default: throw new IllegalArgumentException("unknown bonus kind: " + kind);
         }
     }
 

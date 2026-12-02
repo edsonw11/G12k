@@ -85,12 +85,12 @@ final class FineStageView implements StageView {
     private void familyCar(Canvas c, Pix px, FineStage s) {
         c.save();
         if (s.carTilt > 0.01f) c.rotate(-s.carTilt, s.carL + 10f, FineStage.BASE);
-        if (s.fusca) FineArt.fusca(c, px, s.carL, FineStage.BASE, s.doorCarOpen);
+        if (s.classicCar) FineArt.classicCar(c, px, s.carL, FineStage.BASE, s.doorCarOpen);
         else FineArt.pickup(c, px, s.carL, FineStage.BASE, s.doorCarOpen);
         c.restore();
         // the passengers still inside show their heads in the window
         if (s.step < FineStage.PASSENGERS_OUT || s.doorCarOpen || s.step == FineStage.PASSENGERS_OUT) {
-            float hy = FineStage.BASE - (s.fusca ? 22f : 18f);
+            float hy = FineStage.BASE - (s.classicCar ? 22f : 18f);
             for (int i = 0; i < s.people; i++) {
                 if (s.pOut[i]) continue;
                 px.ball(c, s.seatX(i), hy, 3f, FineArt.SKIN);

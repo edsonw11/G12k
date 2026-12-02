@@ -35,6 +35,12 @@ public final class MoonStageTest {
         idleHelpHopsCraters(k);
         wordsAreSpoken(k);
         botBeatsIdle(k);
+        stickFingerDoesNotJump(k);
+        stickWalksBothWays(k);
+        walkingBackNeverLosesTheRover(k);
+        jumpButtonCharges(k);
+        tapFallbackStillJumps(k);
+        gameRoutesFingersToPad(k);
         k.finish("MoonStageTest");
     }
 
@@ -552,5 +558,114 @@ public final class MoonStageTest {
 
     static void vehiclesComeEarly(StageKit k) {
         k.check(MoonStage.ROVER_X <= 260 && MoonStage.TRUCK_X < MoonStage.LENGTH / 2 + 100, "the rover comes in the first seconds and the truck in the first half");
+    }
+
+    static float[] jumpAt(MoonStage s) {
+        return com.g12k.papai.input.ActionButtonLayout.jumpTouch(s.viewW, s.game.safeL, s.game.safeR, false);
+    }
+
+    /** Regression: a finger that owns the joystick must never make the boy jump. */
+    static void stickFingerDoesNotJump(StageKit k) {
+        MoonStage s = quiet(320, 5);
+        k.check(s.fingerDown(1, 60, 120), "the stick finger is owned by the pad");
+        s.fingerMove(1, 90, 120);
+        run(s, 0.3f);
+        s.fingerUp(1);
+        k.check(s.jumps == 0 && !s.air, "a joystick finger does not jump");
+    }
+
+    /** Regression: pushing the stick back on the very frame the boy reaches the rover must not lose the pickup. */
+    static void walkingBackNeverLosesTheRover(StageKit k) {
+        MoonStage s = quiet(320, 6);
+        s.x = MoonStage.ROVER_X - 27.9f;
+        s.fingerDown(1, 60, 120);
+        s.fingerMove(1, 60 - 31, 120);
+        run(s, 0.5f);
+        k.check(s.phase == MoonStage.ROVER_WAIT && s.vehicle == MoonStage.ROVER, "reaching the rover with the stick pushed back still picks it");
+        MoonStage j = quiet(320, 6);
+        j.x = MoonStage.ROVER_X - 60;
+        j.fingerDown(1, 60, 120);
+        j.fingerMove(1, 60 + 31, 120);
+        j.jump();
+        for (int i = 0; i < 400 && j.air; i++) {
+            j.update(DT);
+            if (j.x > MoonStage.ROVER_X) j.fingerMove(1, 60 - 31, 120);
+        }
+        run(j, 6f);
+        k.check(j.phase == MoonStage.RIDING || j.roverUsed, "walking back after passing the rover in the air still boards it");
+    }
+
+    static void stickWalksBothWays(StageKit k) {
+        MoonStage s = quiet(320, 6);
+        float x0 = s.x;
+        run(s, 1f);
+        float auto = s.x - x0;
+        s.fingerDown(1, 60, 120);
+        float x1 = s.x;
+        s.fingerMove(1, 60 + 31, 120);
+        run(s, 1f);
+        float fast = s.x - x1;
+        k.check(fast > auto * 1.2f && s.facingRight, "pushing the stick right walks faster");
+        s.fingerMove(1, 60 - 31, 120);
+        float x2 = s.x;
+        run(s, 1f);
+        k.check(s.x < x2 && !s.facingRight, "pushing the stick left walks back");
+        s.fingerUp(1);
+        float x3 = s.x;
+        run(s, 1f);
+        k.check(s.x - x3 > 0 && s.facingRight, "letting go of the stick walks on by itself again");
+        MoonStage t = quiet(320, 7);
+        t.x = MoonStage.ROCKET_X + 8;
+        t.fingerDown(1, 60, 120);
+        t.fingerMove(1, 29, 120);
+        run(t, 3f);
+        k.check(t.x >= MoonStage.ROCKET_X + 8, "the boy cannot walk back past the rocket");
+    }
+
+    static void jumpButtonCharges(StageKit k) {
+        float[] b;
+        MoonStage tap = quiet(320, 8);
+        b = jumpAt(tap);
+        tap.fingerDown(1, b[0], b[1]);
+        run(tap, 0.02f);
+        tap.fingerUp(1);
+        run(tap, 0.1f);
+        MoonStage full = quiet(320, 8);
+        full.fingerDown(1, b[0], b[1]);
+        run(full, 0.5f);
+        k.check(!full.air && full.jumps == 0, "holding the button charges and does not jump yet");
+        full.fingerUp(1);
+        run(full, 0.1f);
+        k.check(tap.jumps == 1 && full.jumps == 1, "releasing the button jumps once");
+        k.check(full.maxHeight > tap.maxHeight * 1.3f, "a full charge jumps higher than a tap");
+    }
+
+    static void tapFallbackStillJumps(StageKit k) {
+        MoonStage s = quiet(320, 9);
+        k.check(!s.fingerDown(1, 200, 100), "a tap in the middle is left to the old controls");
+        s.onDown(200, 100);
+        k.check(s.air && s.jumps == 1 && s.vy == MoonStage.JUMP_V, "the old tap still jumps at full power");
+    }
+
+    /** The game gives the stick and the button their own fingers and keeps the old taps for the rest. */
+    static void gameRoutesFingersToPad(StageKit k) {
+        MoonStage s = quiet(320, 10);
+        Game g = s.game;
+        g.mode = Game.Mode.PLAY;
+        g.phase = Game.Phase.STAGE;
+        g.stage = s;
+        float[] b = jumpAt(s);
+        g.touchDown(1, 60, 120);
+        g.touchDown(2, b[0], b[1]);
+        run(s, 0.1f);
+        g.touchUp(1, 60, 120);
+        k.check(s.jumps == 0 && s.pad.buttonHeld(), "lifting the stick finger does not jump or drop the button");
+        g.touchUp(2, b[0], b[1]);
+        run(s, 0.05f);
+        k.check(s.jumps == 1, "lifting the button finger jumps");
+        while (s.air) s.update(DT);
+        g.touchDown(3, 200, 100);
+        g.touchUp(3, 200, 100);
+        k.check(s.jumps == 2, "a tap in the middle still jumps through the game");
     }
 }

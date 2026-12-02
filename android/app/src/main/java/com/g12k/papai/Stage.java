@@ -49,6 +49,31 @@ abstract class Stage {
     void onUp(float x, float y) {
     }
 
+    /**
+     * Touch controls with their own fingers (a joystick, a button). A stage that owns the finger returns true: the game then
+     * keeps that finger away from onDown / onMove / onUp and the TouchRouter. Other fingers keep the old tap controls.
+     */
+    boolean fingerDown(int id, float x, float y) {
+        return false;
+    }
+
+    boolean fingerMove(int id, float x, float y) {
+        return false;
+    }
+
+    boolean fingerUp(int id) {
+        return false;
+    }
+
+    /** The system took every finger away: whatever the owned fingers held is let go. */
+    void fingersCancel() {
+    }
+
+    /** True when every finger holds its own control (two thumbs): each lift and each move reaches onUp / onMove. */
+    boolean fingerPerJob() {
+        return false;
+    }
+
     /** True while an engine sound should play (vehicles). */
     boolean engine() {
         return false;

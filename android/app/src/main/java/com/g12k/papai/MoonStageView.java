@@ -38,6 +38,7 @@ final class MoonStageView implements StageView {
         hints(c, px, s, cam);
         countdown(c, px, s, w);
         hud(c, px, s, w);
+        if (s.padShown()) ControlsOverlay.draw(c, px, s.pad, w, s.game.safeL, s.game.safeR, "PULAR");
         wordCard(c, px, s, w);
     }
 

@@ -34,9 +34,9 @@ final class Node {
             case WAKE: return !isStage && kind == Bonuses.WAKE;
             case MORNING: return !isStage && Bonuses.in(Bonuses.ROUTINE, kind);
             case RUN:
-            case RUN2: return isStage && (kind == Stages.FLIGHT || kind == Stages.HELICOPTER || kind == Stages.FINE || kind == Stages.FINE_FUSCA);
+            case RUN2: return isStage && (kind == Stages.FLIGHT || kind == Stages.HELICOPTER || kind == Stages.FINE || kind == Stages.FINE_CLASSIC_CAR);
             case ADVENTURE: return isStage && kind == stage;
-            case SCHOOL: return isStage && (kind == Stages.BOSS || (stage != NONE && kind == stage));
+            case SCHOOL: return isStage && (kind == Stages.BOSS || kind == Stages.FINALE || (stage != NONE && kind == stage));
             case CLASS: return !isStage && Bonuses.in(Bonuses.SCHOOL, kind);
             case LUNCH: return !isStage && kind == Bonuses.LUNCH;
             case NIGHT: return !isStage && (kind == Bonuses.SLEEP || kind == Bonuses.DINNER);

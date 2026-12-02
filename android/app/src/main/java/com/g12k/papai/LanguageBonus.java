@@ -137,17 +137,13 @@ final class LanguageBonus extends Bonus {
 
     // layout, virtual pixels
 
-    float cellW() {
-        return Math.min(type == PHRASE ? 112f : 70f, (viewW - 8f) / Math.max(1, n));
+    float[] cellRect(int i) {
+        return ChoiceLayout.rect(i, n, viewW, type == PHRASE ? 112f : 70f, CARD_Y, CARD_H);
     }
 
     float cellCx(int i) {
-        return viewW / 2f + (i - (n - 1) / 2f) * cellW();
-    }
-
-    float[] cellRect(int i) {
-        float w = cellW();
-        return new float[]{cellCx(i) - w / 2, CARD_Y, w, CARD_H};
+        float[] r = cellRect(i);
+        return r[0] + r[2] / 2;
     }
 
     float[] speakerRect() {

@@ -2,6 +2,10 @@ package com.g12k.papai;
 
 import android.graphics.Canvas;
 
+import com.g12k.papai.combat.BossPhases;
+import com.g12k.papai.combat.EnemyFish;
+import com.g12k.papai.combat.HarpoonRules;
+
 /** Draws the coral reef dive: water, far rocks, the whale shark, sand and coral, the creatures, the divers and the HUD. */
 final class DiveStageView implements StageView {
     private static final SceneTheme.Mood MOOD = new SceneTheme.Mood();
@@ -23,6 +27,7 @@ final class DiveStageView implements StageView {
         things(c, px, s, cam, true);
         divers(c, px, s);
         things(c, px, s, cam, false);
+        combat(c, px, s, cam);
         bubbles(c, px, w, s.time);
         pops(c, px, s, cam);
         if (s.inkTime > 0) {
@@ -31,6 +36,7 @@ final class DiveStageView implements StageView {
         }
         hints(c, px, s, w);
         hud(c, px, s, w);
+        combatHud(c, px, s, w);
         wordCard(c, px, s, w);
     }
 
@@ -165,6 +171,31 @@ final class DiveStageView implements StageView {
 
     private static float lean(DiveStage s, float y) {
         return Math.max(-1, Math.min(1, (y - s.y) * -0.1f));
+    }
+
+    /** The fish enemies, the shark boss, the harpoon shots and the treasure. */
+    private void combat(Canvas c, Pix px, DiveStage s, float cam) {
+        DiveCombat k = s.combat;
+        for (EnemyFish f : k.fish) DiveCombatArt.puffer(c, px, f, f.x() - cam, s.time);
+        BossPhases b = k.boss;
+        if (b != null && !b.gone()) {
+            boolean away = b.defeated();
+            boolean dizzy = b.state() == BossPhases.State.DIZZY || away;
+            int dir = away ? 1 : -1;
+            DiveCombatArt.shark(c, px, b.x(), b.y(), dir, s.time, b.flashing(), dizzy, b.state() == BossPhases.State.HURT ? b.spin() : 0f);
+            if (b.state() == BossPhases.State.TELEGRAPH) DiveCombatArt.lane(c, px, b.laneY(), s.viewW, s.time);
+        }
+        if (k.treasureOn) DiveCombatArt.treasure(c, px, k.treasureX - cam, k.treasureY, s.time);
+        for (HarpoonRules.Shot sh : k.harpoon.shots()) DiveCombatArt.shot(c, px, sh, sh.x - cam, s.boyScreenX(), s.y, s.time);
+    }
+
+    /** Hearts, the boss bar and the harpoon button (only in the second half). */
+    private void combatHud(Canvas c, Pix px, DiveStage s, int w) {
+        DiveCombat k = s.combat;
+        if (!k.fighting()) return;
+        DiveCombatArt.hearts(c, px, 3, 14, k.hearts.hearts(), k.hearts.max());
+        if (k.boss != null && !k.boss.defeated()) DiveCombatArt.bossBar(c, px, 3, 26, k.boss);
+        DiveCombatArt.fireButton(c, px, w - 26, 150, k.harpoon.ready());
     }
 
     private void bubbles(Canvas c, Pix px, int w, float time) {

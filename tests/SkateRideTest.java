@@ -288,8 +288,8 @@ public class SkateRideTest {
         boolean found = false;
         for (DevMenu.Item it : items) if (it.type == DevMenu.SKATE && it.text.equals("SKATE DO PEDRO")) found = true;
         check(found, "the TELAS page has the SKATE DO PEDRO item");
-        int rows = (items.size() + 1) / 2;
-        check(DevMenu.TOP + rows * DevMenu.ROW <= Game.H, "the page still fits the screen (" + items.size() + " items)");
+        float[] last = menu.itemRect(items.size() - 1, 320, items.size());
+        check(last[3] >= 12 && DevMenu.STEP >= 16, "the menu rows stay comfortable to touch, a long page scrolls (" + items.size() + " items)");
         g.devPlaySkate();
         check(g.mode == Game.Mode.PLAY && g.skate.pickupOn && g.skate.pickupX - g.x < 120 && g.withPedro(), "it starts a walk with the pickup right ahead");
         for (int i = 0; i < 60 * 12 && !g.skate.active(); i++) g.update(DT);

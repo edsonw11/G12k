@@ -26,7 +26,7 @@ final class Renderer {
     final Bitmap[] fruit = new Bitmap[4];
     // the companions: [who][0, 1 = running frames, 2 = jump]
     final Bitmap[][] comp = new Bitmap[Game.COMPANIONS][3];
-    private final Bitmap kidTank0, kidTank1, pedroTank0, pedroTank1, fuscaSide, trike, trash0, trash1;
+    private final Bitmap kidTank0, kidTank1, pedroTank0, pedroTank1, classicCarSide, trike, trash0, trash1;
     private final Bitmap[] cats = new Bitmap[2];
     private final Bitmap[][] zombies = new Bitmap[4][2];
     final PixelFont font;
@@ -35,6 +35,7 @@ final class Renderer {
     private final PrankView prankView = new PrankView();
     private final SkateView skateView;
     private final WeatherView weatherView = new WeatherView();
+    private DevPanelView devPanelView;
     private Game cur; // the game being drawn this frame
     private final StageViews stageViews = new StageViews();
     private final MapView mapView = new MapView();
@@ -94,7 +95,7 @@ final class Renderer {
         kidTank1 = load(res, R.drawable.kid_tank_1);
         pedroTank0 = load(res, R.drawable.pedro_tank_0);
         pedroTank1 = load(res, R.drawable.pedro_tank_1);
-        fuscaSide = load(res, R.drawable.fusca_side);
+        classicCarSide = load(res, R.drawable.classic_car_side);
         trike = load(res, R.drawable.trike);
         trash0 = load(res, R.drawable.trash_0);
         trash1 = load(res, R.drawable.trash_1);
@@ -116,7 +117,7 @@ final class Renderer {
         skateView = new SkateView(res);
         pix = new Pix(font, kid0, kid1, kidJump, coin, star, heart, dog0, dog1, cats[0], cats[1], fruit, comp);
         pix.truckSide = truckSide;
-        pix.fuscaSide = fuscaSide;
+        pix.classicCarSide = classicCarSide;
     }
 
     // ------------------------------------------------------------------ bonus screens
@@ -220,6 +221,10 @@ final class Renderer {
         if (g.transition.active()) passage(c, g);
         sprite(c, g.muted ? soundOff : soundOn, g.muteRect()[0] + 5, g.muteRect()[1] + 5);
         ExitView.draw(c, pix, g);
+        if (g.dev) { // the dev build only: the NOTA button over every screen
+            if (devPanelView == null) devPanelView = new DevPanelView(font);
+            devPanelView.noteButton(c, g);
+        }
     }
 
     private final android.graphics.Path iris = new android.graphics.Path();
@@ -710,16 +715,16 @@ final class Renderer {
 
     private void truck(Canvas c, Game g, float cam) {
         if (g.mode == Game.Mode.TITLE) return;
-        boolean fuscaWaits = g.phase == Game.Phase.RUN && g.fuscaUnlocked && !g.fuscaUsed;
+        boolean classicCarWaits = g.phase == Game.Phase.RUN && g.classicCarUnlocked && !g.classicCarUsed;
         boolean atGarage = (g.phase == Game.Phase.RUN && g.truckUnlocked && !g.truckLost && g.cross != Game.Cross.BEFORE)
-                || g.phase == Game.Phase.BOARD || fuscaWaits;
+                || g.phase == Game.Phase.BOARD || classicCarWaits;
         boolean atSchool = g.cameByTruck && (g.phase == Game.Phase.ENDING || g.mode == Game.Mode.END);
         if (!atGarage && !atSchool) return;
         float sx = g.truckX - cam;
         if (sx > g.viewW + 10 || sx < -100) return;
         float bounce = g.engineOn() && ((int) (g.time * 20)) % 2 == 0 ? 1 : 0;
-        Bitmap b = atSchool ? (g.cameByJeep ? jeepSide : g.cameByFusca ? fuscaSide : truckSide)
-                : (fuscaWaits || (g.phase == Game.Phase.BOARD && g.boardingFusca) ? fuscaSide : truckSide);
+        Bitmap b = atSchool ? (g.cameByJeep ? jeepSide : g.cameByClassicCar ? classicCarSide : truckSide)
+                : (classicCarWaits || (g.phase == Game.Phase.BOARD && g.boardingClassicCar) ? classicCarSide : truckSide);
         oval(c, sx + 43, Game.GROUND + 2, 40, 3, 0x55000000);
         sprite(c, b, sx + (b == truckSide ? 0 : 14), Game.GROUND - b.getHeight() + 1 - bounce);
         boolean blink = atGarage && ((int) (g.time * 4)) % 2 == 0;
@@ -1068,16 +1073,16 @@ final class Renderer {
         float bx = mx + 13, bw = 44;
         rect(c, bx - 1, 6, bw + 2, 7, OUTLINE);
         rect(c, bx, 7, bw, 5, 0xFF5A3A3A);
-        boolean forFusca = !driving && g.truckLost && !g.fuscaUsed;
-        boolean full = driving ? g.tickets >= Game.TICKETS_FOR_PLANE : forFusca ? g.fuscaUnlocked : g.truckUnlocked;
+        boolean forClassicCar = !driving && g.truckLost && !g.classicCarUsed;
+        boolean full = driving ? g.tickets >= Game.TICKETS_FOR_PLANE : forClassicCar ? g.classicCarUnlocked : g.truckUnlocked;
         float f = driving ? Math.min(1f, g.tickets / (float) Game.TICKETS_FOR_PLANE)
-                : forFusca ? Math.min(1f, g.fuscaFruits / (float) Game.FRUITS_FOR_FUSCA)
+                : forClassicCar ? Math.min(1f, g.classicCarFruits / (float) Game.FRUITS_FOR_CLASSIC_CAR)
                 : Math.min(1f, g.fruits / (float) Game.FRUITS_FOR_TRUCK);
         int fill = full ? (((int) (g.time * 8)) % 2 == 0 ? 0xFFFFD23A : 0xFFFF8A3A) : (driving ? 0xFF3D7BE0 : 0xFFFF5252);
         rect(c, bx, 7, bw * f, 5, fill);
         rect(c, bx, 7, bw * f, 1, 0x66FFFFFF);
         if (driving) miniPlane(c, bx + bw + 3, 3, full);
-        else if (forFusca) miniFusca(c, bx + bw + 3, 3, full);
+        else if (forClassicCar) miniClassicCar(c, bx + bw + 3, 3, full);
         else miniTruck(c, bx + bw + 3, 3, g.truckUnlocked);
         // progress path: home to school
         float x0 = Math.max(g.viewW / 2f - 30, bx + bw + 32), x1 = Math.min(g.viewW / 2f + 70, g.muteRect()[0] - 14);
@@ -1128,7 +1133,7 @@ final class Renderer {
         rect(c, x, y + 1, 2, 3, on ? 0xFFE53935 : 0xFF7E848C);
     }
 
-    private void miniFusca(Canvas c, float x, float y, boolean on) {
+    private void miniClassicCar(Canvas c, float x, float y, boolean on) {
         p.setColor(OUTLINE);
         c.drawCircle(x + 8, y + 6, 6, p);
         rect(c, x, y + 5, 16, 4, OUTLINE);
@@ -1312,14 +1317,12 @@ final class Renderer {
     /** The validation menu of the -dev build: tabs, then the items in two columns. */
     private void devMenu(Canvas c, Game g) {
         int w = g.viewW;
-        c.drawColor(0xFF263248);
-        font.draw(c, "VALIDAÇÃO: TOQUE PARA VER", 4, 3, 1, 0xFFFFD23A, 0);
-        for (int i = 0; i < DevMenu.TABS.length; i++) {
-            float[] r = g.devMenu.tabRect(i, w);
-            boolean on = i == g.devMenu.page;
-            rect(c, r[0], r[1], r[2], r[3], on ? 0xFFFF8A3D : 0xFF3E4C66);
-            font.drawCentered(c, DevMenu.TABS[i], r[0] + r[2] / 2, r[1] + 4, 1, WHITE, 0);
+        if (g.devPanel != null) {
+            if (devPanelView == null) devPanelView = new DevPanelView(font);
+            devPanelView.draw(c, g);
+            return;
         }
+        c.drawColor(0xFF263248);
         java.util.List<DevMenu.Item> items = g.devMenu.items(g);
         for (int i = 0; i < items.size(); i++) {
             DevMenu.Item it = items.get(i);
@@ -1329,6 +1332,19 @@ final class Renderer {
             String text = it.text;
             while (text.length() > 1 && PixelFont.width(text, 1) > r[2] - 4) text = text.substring(0, text.length() - 1);
             font.draw(c, text, r[0] + 2, r[1] + 3, 1, it.type == DevMenu.INFO ? 0xFFCFE3FF : WHITE, 0);
+        }
+        rect(c, 0, 0, w, DevMenu.TOP - 1, 0xFF263248); // the header hides the rows that scrolled up
+        font.draw(c, "VALIDAÇÃO", 4, 3, 1, 0xFFFFD23A, 0);
+        for (int i = 0; i < DevMenu.TOOLS.length; i++) { // the dev tools: speech lines, sounds, notes
+            float[] r = g.devMenu.toolRect(i, w);
+            rect(c, r[0], r[1], r[2], r[3], 0xFF2E9B4E);
+            font.drawCentered(c, DevMenu.TOOLS[i], r[0] + r[2] / 2, r[1] + 1, 1, WHITE, 0);
+        }
+        for (int i = 0; i < DevMenu.TABS.length; i++) {
+            float[] r = g.devMenu.tabRect(i, w);
+            boolean on = i == g.devMenu.page;
+            rect(c, r[0], r[1], r[2], r[3], on ? 0xFFFF8A3D : 0xFF3E4C66);
+            font.drawCentered(c, DevMenu.TABS[i], r[0] + r[2] / 2, r[1] + 4, 1, WHITE, 0);
         }
     }
 
@@ -1347,6 +1363,7 @@ final class Renderer {
         int w = g.viewW;
         chip(c, g.hdRect(), g.hd ? "32 BITS" : "16 BITS", g.hd ? 0xFF7E57C2 : 0xFF26A69A);
         chip(c, g.chapterRect(), "FASE " + g.chapterNo, 0xFFFF8A3D);
+        chip(c, g.languageRect(), g.language.label(), 0xFF3A7BD5);
         if (g.dev) chip(c, g.devRect(), "MENU", 0xFFE0483A);
         float b = (float) Math.abs(Math.sin(g.time * 2.5f)) * 3;
         font.drawCentered(c, "PAPAI VAI ME LEVAR", w / 2f, 26 - b, 2, 0xFFFFD23A, OUTLINE);

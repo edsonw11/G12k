@@ -168,6 +168,7 @@ public final class BridgeStageTest {
         t.h = d.h - 12;
         t.air = true;
         t.vy = 0;
+        t.arc.startAt(t.h, 0);
         t.update(DT);
         k.check(d.taken && t.game.coins == before + 1, "a jumping boy catches the coin in the air");
     }
@@ -224,7 +225,10 @@ public final class BridgeStageTest {
                     int w = 0;
                     while (h + w < BridgeStage.PLANKS && s.plank[h + w] != BridgeStage.SOLID) w++;
                     float dist = h * BridgeStage.PLANK - s.x;
-                    if (dist < 4 + w * 2 && dist > 0) s.jump();
+                    if (dist < 4 + w * 2 && dist > 0) {
+                        s.touching = w >= 4; // a wide gap needs a long hold
+                        s.jump();
+                    }
                 }
             }
             s.update(DT);

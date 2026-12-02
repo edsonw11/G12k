@@ -1,28 +1,30 @@
 package com.g12k.papai;
 
-import java.util.Random;
+import com.g12k.papai.crossing.CrossingLight;
+import com.g12k.papai.crossing.CrossingRules;
+import com.g12k.papai.input.ActionButtonLayout;
 
-/** The crossing at the school gate: the light cycle, the green window, gentle early taps, looking, rounds, idle and a bot. */
+/** The street crossing stage: the stick and the eye button, the safe step, the cars of the street, the words and a full run. */
 public final class TrafficLightStageTest {
     static final float DT = StageKit.DT;
 
     public static void main(String[] args) {
         StageKit k = new StageKit();
         k.contract("traffic light", TrafficLightStage::new);
-        lightCycles(k);
-        earlyTapIsAGentleWobble(k);
-        earlyTapsNeverFail(k);
-        mustLookBothWays(k);
-        lookOnRedDoesNotCount(k);
-        nagsBringHelp(k);
-        idleGetsHintThenHelp(k);
-        roundsAndLanes(k);
-        neverCrossWithACarOnTheZebra(k);
-        carsStopAtTheLine(k);
-        countsAndWords(k);
-        zones(k);
-        botBeatsIdle(k);
+        lineCatalogs();
+        stickWalksThePair(k);
+        eyeButtonLooks(k);
+        neverStepsOutOnUnsafe(k);
+        impatientChildOnlyBumps(k);
+        botCompletesThreeStreets(k);
+        trafficThreatAndLateCar(k);
+        carsStopAtTheLineOnRed(k);
+        wordsFollowTheLanguage(k);
         k.finish("TrafficLightStageTest");
+    }
+
+    static void lineCatalogs() {
+        Lines.install(new LineCatalog(FileLineSource.ofProject(), "en"));
     }
 
     static TrafficLightStage stage(int w, long seed) {
@@ -31,222 +33,178 @@ public final class TrafficLightStageTest {
         return new TrafficLightStage(g, seed);
     }
 
+    static void stick(TrafficLightStage s, boolean up) {
+        if (!s.pad.stick.active()) s.fingerDown(1, 40, 120);
+        s.fingerMove(1, 40, up ? 60 : 120);
+    }
+
+    static void tapEye(TrafficLightStage s) {
+        float[] b = ActionButtonLayout.jumpTouch(s.viewW, s.game.safeL, s.game.safeR, false);
+        s.fingerDown(2, b[0], b[1]);
+        s.fingerUp(2);
+    }
+
+    /** One frame of a patient child: looks, then pushes the stick up when the walk light is on and the street is clear. */
+    static void bot(TrafficLightStage s) {
+        CrossingRules r = s.rules;
+        boolean go = r.state == CrossingRules.PLAY && r.light.walk();
+        if (go && r.t == 0 && !r.looked) tapEye(s);
+        boolean safe = CrossingRules.isSafe(true, s.lastThreat);
+        stick(s, go && (r.t >= CrossingRules.STEP_OFF || (r.looked && !r.look.active() && safe)));
+        s.update(DT);
+    }
+
+    static void stickWalksThePair(StageKit k) {
+        TrafficLightStage s = stage(320, 1);
+        stick(s, true);
+        k.check(s.pad.stick.axisY() < -0.9f, "the stick up is a full push forward");
+        // wait for the walk and push: the pair moves along the street
+        for (float t = 0; t < 40 && !s.rules.light.walk(); t += DT) s.update(DT);
+        float t0 = s.rules.t;
+        for (float t = 0; t < 1; t += DT) {
+            stick(s, true);
+            s.update(DT);
+        }
+        k.check(s.rules.t > t0 + 0.05f && s.rules.state == CrossingRules.PLAY, "the stick walks the pair toward the far side (t " + s.rules.t + ")");
+    }
+
+    static void eyeButtonLooks(StageKit k) {
+        TrafficLightStage s = stage(320, 2);
+        k.check(!s.rules.look.active(), "no look at the start");
+        tapEye(s);
+        k.check(s.rules.look.active() && s.rules.looked, "the eye button looks sideways");
+        float[] c = ActionButtonLayout.jumpVisual(320, 0, 0, false);
+        k.check(Math.abs(c[2] * 2 * MotoButtonLayout.MM_PER_VPX - MotoButtonLayout.VISIBLE_MM) < 0.1f, "the eye button is about 11.5 mm across");
+        k.check(ActionButtonLayout.alpha(false) == 0.3f && ActionButtonLayout.alpha(true) == 0.7f, "it is see-through: 0.3 at rest, 0.7 pressed");
+        run(s, CrossingLook_TIME() + 1);
+        k.check(!s.rules.look.active(), "the look ends by itself");
+    }
+
+    static float CrossingLook_TIME() {
+        return com.g12k.papai.crossing.CrossingLook.LOOK_TIME;
+    }
+
     static void run(TrafficLightStage s, float seconds) {
         for (float t = 0; t < seconds && !s.finished(); t += DT) s.update(DT);
     }
 
-    static void runUntilWalk(TrafficLightStage s) {
-        for (float t = 0; t < 40 && !s.rules.walkGreen() && !s.finished(); t += DT) s.update(DT);
-    }
-
-    static void lightCycles(StageKit k) {
-        TrafficLightRules r = new TrafficLightRules(new Random(1));
-        k.check(r.light == TrafficLightRules.CAR_GREEN && !r.walkGreen(), "it starts with the cars on green and the red man");
-        int start = r.countdown();
-        k.check(start >= 7 && start <= 9, "the timer shows the seconds to the walking man (" + start + ")");
-        boolean sawYellow = false, sawRed = false, sawWalk = false, timerDown = true;
-        int last = start;
-        for (float t = 0; t < 30 && !sawWalk; t += DT) {
-            r.tick(DT, true);
-            if (r.light == TrafficLightRules.CAR_YELLOW) sawYellow = true;
-            if (r.light == TrafficLightRules.ALL_RED) sawRed = true;
-            if (r.light == TrafficLightRules.WALK) sawWalk = true;
-            if (!sawWalk && r.countdown() > last) timerDown = false;
-            last = r.countdown();
-        }
-        k.check(sawYellow && sawRed && sawWalk, "green, yellow, red, then the walking man");
-        k.check(timerDown, "the timer only counts down while waiting");
-        // the walking man waits for the zebra to be clear
-        TrafficLightRules b = new TrafficLightRules(new Random(2));
-        for (float t = 0; t < 20; t += DT) b.tick(DT, false);
-        k.check(b.light == TrafficLightRules.ALL_RED, "no walking man while a car is on the zebra");
-        // and the light cycles back to green when nobody crosses
-        for (float t = 0; t < 2; t += DT) b.tick(DT, true);
-        k.check(b.walkGreen(), "the walking man comes when the zebra is clear");
-        for (float t = 0; t < TrafficLightRules.WALK_TIME + 0.5f; t += DT) b.tick(DT, true);
-        k.check(b.light == TrafficLightRules.CAR_GREEN || b.state == TrafficLightRules.CROSSING, "the light cycles on (or the companion took him across)");
-    }
-
-    static void earlyTapIsAGentleWobble(StageKit k) {
-        TrafficLightStage s = stage(320, 1);
-        int coins = s.game.coins;
-        s.onDown(160, 100);
-        k.check(s.rules.state == TrafficLightRules.WOBBLE && s.rules.earlyTaps == 1, "VAI on red: a wobble");
-        k.check(s.game.coins == coins, "a GO on red costs no coins");
-        boolean honked = false;
-        for (TrafficLightTraffic.Car c : s.traffic.cars) if (c.honk > 0) honked = true;
-        k.check(honked && s.game.sounds.contains(Game.S_HONK), "a car honks");
-        run(s, TrafficLightRules.WOBBLE_TIME + 0.1f);
-        k.check(s.rules.state == TrafficLightRules.WAIT && s.rules.crossT() == 0,
-                "after the wobble they are back at the curb");
-        k.check(!s.rules.perfect, "the round is not perfect any more");
-    }
-
-    static void earlyTapsNeverFail(StageKit k) {
-        TrafficLightStage s = stage(320, 3);
-        float t = 0;
-        int minCoins = s.game.coins;
-        for (; t < Stage.MAX_IDLE && !s.finished(); t += DT) {
-            if (((int) (t * 60)) % 12 == 0 && !s.rules.walkGreen()) s.onDown(160, 100); // taps VAI on red all the time
-            s.update(DT);
-            minCoins = Math.min(minCoins, s.game.coins);
-        }
-        k.check(s.finished(), "a child who always taps on red still finishes (" + (int) t + " s, " + s.rules.earlyTaps + " early taps)");
-        k.check(s.rules.stars() == 1 && minCoins >= 10, "one star, and the coins never went down");
-    }
-
-    static void mustLookBothWays(StageKit k) {
-        TrafficLightStage s = stage(320, 4);
-        runUntilWalk(s);
-        k.check(s.rules.walkGreen(), "the walking man turns green");
-        k.check(s.rules.tapGo() == TrafficLightRules.NEED_LOOK && s.rules.state == TrafficLightRules.WAIT, "VAI without looking: look first");
-        k.check(s.rules.tapLook(-1) && s.rules.lookedLeft, "looking left counts on green");
-        k.check(s.rules.tapGo() == TrafficLightRules.NEED_LOOK || s.rules.assisting, "still the right side to look");
-        TrafficLightStage t = stage(320, 4);
-        runUntilWalk(t);
-        t.onDown(10, 150);
-        t.onDown(310, 150);
-        t.onDown(160, 150);
-        k.check(t.rules.state == TrafficLightRules.CROSSING, "left, right, VAI: they cross");
-        run(t, TrafficLightRules.CROSS_TIME + 0.1f);
-        k.check(t.rules.crossed == 1 && t.rules.state == TrafficLightRules.ARRIVED && t.rules.perfectRounds == 1, "on the far side: a perfect crossing");
-    }
-
-    static void lookOnRedDoesNotCount(StageKit k) {
-        TrafficLightRules r = new TrafficLightRules(new Random(5));
-        k.check(!r.tapLook(-1) && !r.lookedLeft && r.lookTime > 0, "on red the boy turns his head but it does not count yet");
-    }
-
-    static void nagsBringHelp(StageKit k) {
-        TrafficLightStage s = stage(320, 6);
-        runUntilWalk(s);
-        for (int i = 0; i < TrafficLightRules.NAGS_BEFORE_HELP; i++) s.onDown(160, 100);
-        k.check(s.rules.assisting, "VAI twice without looking: the companion shows how");
-        run(s, TrafficLightRules.LOOK_TIME * 2 + 0.2f);
-        k.check(s.rules.state == TrafficLightRules.CROSSING && s.rules.lookedLeft && s.rules.lookedRight, "then they look both ways and cross");
-    }
-
-    static void idleGetsHintThenHelp(StageKit k) {
-        TrafficLightStage s = stage(320, 7);
-        boolean hinted = false, helped = false, hintOnRed = false;
-        for (float t = 0; t < 60 && s.rules.crossed == 0; t += DT) {
-            s.update(DT);
-            if (s.rules.hint() != TrafficLightRules.HINT_NONE) {
-                hinted = true;
-                if (!s.rules.walkGreen()) hintOnRed = true;
-            }
-            if (s.rules.assisting) helped = true;
-        }
-        k.check(hinted && !hintOnRed, "an idle child sees the hint hand, only on the walking man");
-        k.check(helped && s.rules.crossed == 1, "then the companion helps them across");
-        float t = StageKit.idle(stage(420, 8));
-        k.check(t > 0 && t < Stage.MAX_IDLE, "an idle child finishes the three streets (" + (int) t + " s)");
-    }
-
-    static void roundsAndLanes(StageKit k) {
-        TrafficLightStage s = stage(320, 9);
-        k.check(s.traffic.lanes == 1 && s.rules.round == 0, "the first street has one lane");
-        boolean twoLanes = false, bus = false;
-        float t = 0;
-        for (; t < Stage.MAX_IDLE && !s.finished(); t += DT) {
-            bot(s);
-            s.update(DT);
-            if (s.rules.round >= 1 && s.traffic.lanes == 2) twoLanes = true;
-            for (TrafficLightTraffic.Car c : s.traffic.cars) if (c.kind == TrafficLightTraffic.BUS) bus = true;
-        }
-        k.check(twoLanes && bus, "the next streets have two lanes and the school bus");
-        k.check(s.finished() && s.rules.crossed == TrafficLightRules.ROUNDS, "three crossings finish the stage");
-        k.check(s.rules.stars() == 3 && s.progress() == 1f, "three stars for three good crossings");
-        k.check(s.game.coins == 10 + 3 * (TrafficLightStage.COINS_PER_CROSSING + TrafficLightStage.COINS_PERFECT) + TrafficLightStage.COINS_END,
-                "coins for every crossing and the end (" + s.game.coins + ")");
-    }
-
-    static void neverCrossWithACarOnTheZebra(StageKit k) {
-        boolean safe = true, walkOnClear = true;
-        for (long seed = 1; seed <= 6; seed++) {
+    /** Every step off the curb that is not a bump happens on the walkers' light with no car near. */
+    static void neverStepsOutOnUnsafe(StageKit k) {
+        boolean safe = true;
+        for (long seed = 1; seed <= 4; seed++) {
             TrafficLightStage s = stage(seed % 2 == 0 ? 240 : 420, seed);
             for (float t = 0; t < Stage.MAX_IDLE && !s.finished(); t += DT) {
-                if (seed % 3 == 0) bot(s);
-                s.update(DT);
-                if (s.rules.state == TrafficLightRules.CROSSING && !s.traffic.zebraClear()) safe = false;
-                if (s.rules.walkGreen() && s.rules.lightTime < DT * 1.5f && !s.traffic.zebraClear()) walkOnClear = false;
+                float before = s.rules.t;
+                int bumps = s.rules.bumps;
+                if (seed <= 2) bot(s);
+                else {
+                    stick(s, true);
+                    s.update(DT);
+                }
+                boolean stepped = before < CrossingRules.STEP_OFF && s.rules.t >= CrossingRules.STEP_OFF && s.rules.bumps == bumps;
+                if (stepped && !(s.rules.light.walk() && s.lastThreat >= CrossingRules.DANGER)) safe = false;
+                if (s.rules.t >= CrossingRules.STEP_OFF && s.rules.state == CrossingRules.PLAY && !s.rules.light.walk()) safe = false;
             }
         }
-        k.check(walkOnClear, "the walking man only turns green with the zebra clear");
-        k.check(safe, "no car ever drives on the zebra while they cross");
+        k.check(safe, "the pair only steps onto the street on the walk light with no car near, and the walk is held while they cross");
     }
 
-    static void carsStopAtTheLine(StageKit k) {
-        TrafficLightStage s = stage(320, 10);
-        runUntilWalk(s);
-        run(s, 4);
-        boolean moving = false, waiting = false;
-        for (TrafficLightTraffic.Car c : s.traffic.cars) {
-            boolean before = (s.traffic.stopX(c.lane) - c.x) * c.dir() >= -1;
-            if (before && c.v > 1 && Math.abs(s.traffic.stopX(c.lane) - c.x) < 4) moving = true;
-            if (before && c.v < 1) waiting = true;
-        }
-        k.check(!moving, "on the walking man the cars stand still at the line");
-        k.check(waiting || s.traffic.cars.isEmpty(), "cars wait in line for the green");
-    }
-
-    /** Like runUntilWalk, but taps every car it sees (a child who counts). */
-    static void tapCarsUntilWalk(TrafficLightStage s) {
-        for (float t = 0; t < 60 && !s.rules.walkGreen(); t += DT) {
+    static void impatientChildOnlyBumps(StageKit k) {
+        TrafficLightStage s = stage(320, 5);
+        boolean bumped = false;
+        float coins = s.game.coins;
+        for (float t = 0; t < 12 && !bumped; t += DT) {
+            stick(s, true);
             s.update(DT);
-            for (TrafficLightTraffic.Car c : s.traffic.cars) {
-                if (!c.tapped && c.lo() > 0 && c.hi() < s.viewW) s.onDown((c.lo() + c.hi()) / 2f, CarCounter.base(c.lane) - 8);
-            }
+            if (s.rules.state == CrossingRules.BUMPED) bumped = true;
         }
-    }
-
-    static void countsAndWords(StageKit k) {
-        TrafficLightStage s = stage(320, 11);
-        tapCarsUntilWalk(s);
-        k.check(s.counted >= 1, "the cars the child taps are counted (" + s.counted + ")");
-        boolean saidGreen = false, saidRed = false, saidRojo = false, saidNumber = false;
-        int greens = 0;
-        run(s, 40);
-        for (String[] v : s.game.voice) {
-            if (v[0].equals("en") && v[1].equals("YELLOW")) saidGreen = true;
-            if (v[0].equals("en") && v[1].equals("RED")) saidRed = true;
-            if (v[0].equals("es") && v[1].equals("ROJO")) saidRojo = true;
-            if (v[0].equals("pt") && v[1].equals("UM")) saidNumber = true;
-            if (v[0].equals("en") && v[1].equals("GREEN")) greens++;
+        k.check(bumped && s.rules.bumps == 1, "pushing at once on the cars' green bumps the pair back");
+        for (float t = 0; t < CrossingRules.BUMP_TIME + 0.2f; t += DT) {
+            stick(s, false);
+            s.update(DT);
         }
-        k.check(saidGreen && saidRed && saidRojo, "the colors are said in English and Spanish");
-        k.check(saidNumber, "the counting is said aloud");
-        k.check(greens <= 1, "each word is said in three languages only once");
+        k.check(s.game.coins >= coins && !s.finished(), "a bump takes no coins and never ends the stage");
+        k.check(s.rules.t == 0 && s.rules.state == CrossingRules.PLAY, "after the bump the pair is at the curb, ready to try again");
     }
 
-    static void zones(StageKit k) {
-        TrafficLightStage s = stage(240, 12);
-        k.check(s.zoneOf(5) == -1 && s.zoneOf(235) == 1 && s.zoneOf(120) == 0, "left third looks left, right third looks right, middle is VAI");
-        k.check(s.title().equals("O SEMÁFORO!") && s.music() == 0, "title and music");
-        k.check(Stages.create(Stages.TRAFFIC, StageKit.game(320), 1) instanceof TrafficLightStage
-                && Stages.label(Stages.TRAFFIC).equals("O SEMÁFORO"), "registered as Stages.TRAFFIC");
-        boolean listed = false;
-        for (int x : Stages.ALL) if (x == Stages.TRAFFIC) listed = true;
-        k.check(listed, "listed in Stages.ALL (dev menu and stage:16)");
-    }
-
-    /** Plays well: waits for the walking man, looks left and right, then VAI. */
-    static void bot(TrafficLightStage s) {
-        TrafficLightRules r = s.rules;
-        if (r.state != TrafficLightRules.WAIT || !r.walkGreen()) return;
-        if (!r.lookedLeft) s.onDown(5, 150);
-        else if (!r.lookedRight) s.onDown(s.viewW - 5, 150);
-        else s.onDown(s.viewW / 2f, 150);
-    }
-
-    static void botBeatsIdle(StageKit k) {
+    static void botCompletesThreeStreets(StageKit k) {
         TrafficLightStage s = stage(320, 13);
         float t = 0;
+        boolean fast = false;
+        float speed0 = s.traffic.speedMul;
         for (; t < Stage.MAX_IDLE && !s.finished(); t += DT) {
             bot(s);
-            s.update(DT);
+            if (s.rules.round == 2) fast = s.traffic.speedMul > speed0;
         }
+        k.check(s.finished() && s.rules.crossed == CrossingRules.ROUNDS, "three safe crossings finish the stage (" + (int) t + " s)");
+        k.check(fast, "the cars are faster in the last street");
+        k.check(s.rules.stars() >= 1 && s.progress() == 1f, "the stage is full when it ends");
+        int perfect = s.rules.perfectRounds;
+        k.check(s.game.coins == 10 + 3 * COINS(0) + perfect * TrafficLightStage.COINS_PERFECT + TrafficLightStage.COINS_END,
+                "coins for every crossing, the perfect ones and the end (" + s.game.coins + ")");
         float idle = StageKit.idle(stage(320, 13));
-        k.check(s.finished() && t < idle, "the bot (" + (int) t + " s) is faster than the idle child (" + (int) idle + " s)");
+        k.check(idle > 0 && t < idle, "the bot (" + (int) t + " s) is faster than the idle child (" + (int) idle + " s)");
+    }
+
+    static int COINS(int unused) {
+        return TrafficLightStage.COINS_PER_CROSSING;
+    }
+
+    static void trafficThreatAndLateCar(StageKit k) {
+        TrafficLightStage s = stage(320, 3);
+        TrafficLightTraffic tr = s.traffic;
+        tr.cars.clear();
+        k.check(tr.threat(false) == CrossingRules.NO_THREAT, "an empty street has no threat");
+        TrafficLightTraffic.Car c = tr.make(TrafficLightTraffic.CAR, 0);
+        c.x = tr.zebraX - 60;
+        tr.cars.add(c);
+        float d = tr.threat(false);
+        k.check(d > 30 && d < 60, "a car coming 60 px away is a threat of about " + d);
+        c.v = 0;
+        k.check(tr.threat(false) == CrossingRules.NO_THREAT, "a standing car is no threat");
+        c.v = 40;
+        c.x = tr.zebraX + TrafficLightTraffic.ZEBRA_HALF + 80;
+        k.check(tr.threat(false) == CrossingRules.NO_THREAT, "a car that passed the zebra is no threat");
+        k.check(!tr.carOnZebra(0), "no car on the zebra");
+        c.x = tr.zebraX + 4;
+        k.check(tr.carOnZebra(0) && !tr.carOnZebra(1), "a car body over the zebra is seen in its lane");
+        tr.cars.clear();
+        k.check(tr.spawnLate() && tr.cars.size() == 1 && tr.cars.get(0).runner, "a late motorbike appears in a free lane");
+        TrafficLightTraffic.Car late = tr.cars.get(0);
+        late.x = tr.zebraX - 200;
+        for (int i = 0; i < 20; i++) tr.tick(DT, CrossingLight.P_RED, 1);
+        k.check(late.v > 90 && tr.threat(true) < CrossingRules.NO_THREAT, "the late car runs the red light and it is a threat even on the walk");
+    }
+
+    static void carsStopAtTheLineOnRed(StageKit k) {
+        TrafficLightStage s = stage(320, 10);
+        for (float t = 0; t < 40 && !s.rules.light.walk(); t += DT) s.update(DT);
+        run(s, 3);
+        boolean behind = true;
+        for (TrafficLightTraffic.Car c : s.traffic.cars) {
+            if (c.lane == 0 && c.x < s.traffic.zebraX && c.x > s.traffic.stopX(0) + 1) behind = false;
+            if (c.lane == 1 && c.x > s.traffic.zebraX && c.x < s.traffic.stopX(1) - 1) behind = false;
+        }
+        k.check(s.traffic.threat(true) == CrossingRules.NO_THREAT, "no car is coming while the walkers go");
+        k.check(behind, "the cars that have not passed wait behind the stop line");
+        k.check(s.traffic.lanes == 2, "the street has two lanes");
+    }
+
+    static void wordsFollowTheLanguage(StageKit k) {
+        for (String lang : new String[]{"en", "es"}) {
+            Lines.install(new LineCatalog(FileLineSource.ofProject(), lang));
+            TrafficLightStage s = stage(320, 4);
+            k.check(s.lampWord().equals(lang.equals("en") ? "GREEN" : "VERDE"), lang + ": the lamp starts with the word of green: " + s.lampWord());
+            boolean sawYellow = false, spokeYellow = false;
+            for (float t = 0; t < 12 && !sawYellow; t += DT) {
+                s.update(DT);
+                if (s.rules.light.color() == CrossingLight.YELLOW) sawYellow = true;
+            }
+            String yellow = lang.equals("en") ? "YELLOW" : "AMARILLO";
+            for (String[] v : s.game.voice) if (v[0].equals(lang) && v[1].equals(yellow)) spokeYellow = true;
+            k.check(sawYellow && s.lampWord().equals(yellow), lang + ": yellow shows " + yellow);
+            k.check(spokeYellow, lang + ": the voice says " + yellow + " in " + lang);
+        }
+        lineCatalogs();
     }
 }

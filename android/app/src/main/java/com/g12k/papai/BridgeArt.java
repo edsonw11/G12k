@@ -25,6 +25,20 @@ final class BridgeArt {
         }
     }
 
+    /** A moving plank: a lighter board with a gold stripe that turns red while it tilts down (tilt 0..1). */
+    static void movingPlank(Canvas c, Pix px, float x, float y, float tilt) {
+        px.box(c, x, y, 8, 4, WOOD_LIGHT);
+        px.rect(c, x + 1, y + 1, 6, 1, tilt > 0.05f ? CRAB : GOLD);
+        px.rect(c, x + 1, y + 3, 6, 1, WOOD);
+    }
+
+    /** The halfway flag: a pole with a bright pennant. */
+    static void flag(Canvas c, Pix px, float x, float deckY) {
+        px.rect(c, x, deckY - 30, 2, 32, WHITE);
+        px.box(c, x + 2, deckY - 30, 12, 8, GOLD);
+        px.rect(c, x + 4, deckY - 28, 8, 2, WHITE);
+    }
+
     static void post(Canvas c, Pix px, float x, float deckY) {
         px.box(c, x, deckY - 20, 4, 26, WOOD_DARK);
         px.rect(c, x + 1, deckY - 19, 1, 22, WOOD);

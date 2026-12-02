@@ -404,15 +404,15 @@ final class FlightStageView implements StageView {
 
     private void messages(Canvas c, Pix px, FlightStage f, int w) {
         if (f.phase == FlightStage.PREPARE) {
-            px.text(c, f.helicopter ? "TENTE DE NOVO" : "PREPARAR", w / 2f, f.helicopter ? 44 : 52, 2, f.helicopter ? 0xFFFFE04A : 0xFFFFFFFF);
+            px.text(c, f.helicopter ? f.tryAgainText : f.prepareText, w / 2f, f.helicopter ? 44 : 52, 2, f.helicopter ? 0xFFFFE04A : 0xFFFFFFFF);
             int n = 3 - (int) (f.phaseT / FlightStage.PREPARE_T * 3f);
             if (n >= 1) px.text(c, "" + n, w / 2f, 76, 3, 0xFFFFE04A);
         } else if (f.phase == FlightStage.CRASH) {
-            px.text(c, "PUF!", w / 2f, 52, 2, 0xFFFFFFFF);
+            px.text(c, f.helicopter ? f.crashHeliText : f.crashText, w / 2f, 52, 2, 0xFFFFFFFF);
         }
         if (f.landMsgT > 0f) px.text(c, f.landMsg, w / 2f, 40, 1, 0xFFFFE04A);
         if (!f.helicopter && f.phase == FlightStage.ROLLOUT && !f.touching && f.f > 0.05f) {
-            px.text(c, "FREAR", w / 2f, 60, 2, 0xFFFFFFFF);
+            px.text(c, f.brakeText, w / 2f, 60, 2, 0xFFFFFFFF);
             px.hand(c, w / 2f + 30, 100);
         }
         if (!f.helicopter && f.phase == FlightStage.LANDING && !f.touching && f.y > f.pathY(f.worldX()) + FlightStage.BAND) {
@@ -477,6 +477,7 @@ final class FlightStageView implements StageView {
     /** Hearts, the prompt banner, the FIRE button and the small messages of the helicopter. */
     private void shootHud(Canvas c, Pix px, FlightStage f, int w, float t) {
         TargetArt.hearts(c, px, 8, 21, f.soft() ? LivesRules.MAX : f.lives.shown(), LivesRules.MAX, f.hitFlash, t);
+        TargetArt.goalCounter(c, px, 8, 36, f.shootGoal.remaining());
         if (f.phase == FlightStage.CRUISE || f.phase == FlightStage.CLIMB) {
             String text = f.rules.banner();
             float bx = Math.max(40f, (w - TargetArt.bannerWidth(text)) / 2f);
@@ -484,7 +485,7 @@ final class FlightStageView implements StageView {
             TargetArt.fireButton(c, px, f.fireX(), FlightStage.FIRE_Y, FlightStage.FIRE_W, FlightStage.FIRE_H, f.fireFlash > 0f, f.gun.ready(), t);
         }
         if (f.tryMsgT > 0f) px.text(c, f.tryMsg, w / 2f, 46, 2, 0xFFFFE04A);
-        if (f.roundMsgT > 0f) px.text(c, "RODADA COMPLETA!", w / 2f, 62, 2, 0xFFFFFFFF);
+        if (f.roundMsgT > 0f) px.text(c, f.roundText, w / 2f, 62, 2, 0xFFFFFFFF);
     }
 
     private void arrows(Canvas c, Pix px, FlightStage f, int w) {

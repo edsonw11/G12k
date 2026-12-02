@@ -15,7 +15,7 @@ import java.util.List;
 final class NumbersBonus extends Bonus {
     static final int LISTEN = 0, COUNT = 1, POP = 2;
     static final int MAX_OBJ = 20, MAX_BALLOONS = 6, TYPES = 9;
-    static final float CHIP_Y = 26, AREA_Y = 46, AREA_H = 68, WORD_Y = 116, BTN_Y = 134, BTN_H = 42, GAP = 6;
+    static final float CHIP_Y = 26, AREA_Y = 46, AREA_H = 68, WORD_Y = 116, BTN_Y = 134, BTN_H = 42;
     static final float COUNT_START = 0.8f;
 
     static final String[] PT = {"ZERO", "UM", "DOIS", "TRÊS", "QUATRO", "CINCO", "SEIS", "SETE", "OITO", "NOVE", "DEZ",
@@ -206,17 +206,12 @@ final class NumbersBonus extends Bonus {
 
     /** x, y, w, h of an answer button. */
     float[] buttonRect(int i) {
-        float cx = viewW / 2f;
         if (kind == LISTEN) {
-            if (n == 3) {
-                float bw = Math.min(72f, (viewW - 8f - 2 * GAP) / 3);
-                return new float[]{cx - (3 * bw + 2 * GAP) / 2 + i * (bw + GAP), 66, bw, 76};
-            }
-            float bw = Math.min(104f, (viewW - 8f - GAP) / 2);
-            return new float[]{cx - (2 * bw + GAP) / 2 + (i % 2) * (bw + GAP), i < 2 ? 50 : 112, bw, 56};
+            if (n == 3) return ChoiceLayout.rect(i, 3, viewW, 72f, 66, 76);
+            // four words in a 2 by 2 grid: the rows keep the same gap as the columns
+            return ChoiceLayout.rect(i % 2, 2, viewW, 104f, i < 2 ? 50 : 50 + 56 + ChoiceLayout.MIN_GAP, 56);
         }
-        float bw = Math.min(64f, (viewW - 8f - (n - 1) * GAP) / n);
-        return new float[]{cx - (n * bw + (n - 1) * GAP) / 2 + i * (bw + GAP), BTN_Y, bw, BTN_H};
+        return ChoiceLayout.rect(i, n, viewW, 64f, BTN_Y, BTN_H);
     }
 
     /** Center of a balloon, bobbing a little. */

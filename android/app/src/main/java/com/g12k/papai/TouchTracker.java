@@ -5,8 +5,8 @@ package com.g12k.papai;
  * fingers leaves the other one down. The first finger still down is the primary one (the one the single finger screens
  * follow). Up to MAX fingers. No Android classes.
  */
-final class TouchTracker {
-    static final int MAX = 10;
+public final class TouchTracker {
+    public static final int MAX = 10;
 
     private final int[] ids = new int[MAX];
     private final float[] xs = new float[MAX];

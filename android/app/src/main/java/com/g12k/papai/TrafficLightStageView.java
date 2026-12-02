@@ -3,6 +3,10 @@ package com.g12k.papai;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 
+import com.g12k.papai.crossing.CrossingLight;
+import com.g12k.papai.crossing.CrossingRules;
+import com.g12k.papai.input.ActionButtonLayout;
+
 /**
  * Draws the crossing: the sky with clouds and birds, the far side (houses, shops, the school in the last round), the lights,
  * the street with its zebra and the cars, the pair holding hands at the curb, the buttons, the word card, the car counter,
@@ -11,9 +15,13 @@ import android.graphics.Canvas;
 final class TrafficLightStageView implements StageView {
     static final float FAR_WALK = 80, ROAD_TOP = 92, MID = 117, ROAD_BOTTOM = 142, NEAR_WALK = 146;
     static final float FAR_BASE = TrafficLightTraffic.FAR_BASE, NEAR_BASE = TrafficLightTraffic.NEAR_BASE, FEET_START = 156, FEET_END = 89, WIRE = 20;
-    static final float BUTTON_Y = 160, GO_Y = 168;
+    /** The street ends beyond this distance from the zebra stay hidden until a look. */
+    static final float HIDE_X = 78;
+    /** The height of each car kind: the look marker floats above the car. */
+    private static final float[] CAR_HEIGHT = {30f, 26f, 28f, 32f, 24f, 42f};
     private static final int[] SKY = {0xFF7CC8F8, 0xFF90D2FA, 0xFFA6DCFB, 0xFFBDE6FC};
-    private static final int[] WORD_BG = {0xEE2E7D32, 0xEEC79100, 0xEEC62828, 0xEEE0A000};
+    /** The pill behind the lamp word, by CrossingLight color: red, yellow, green. */
+    private static final int[] WORD_BG = {0xEEC62828, 0xEEC79100, 0xEE2E7D32};
     private static final int[] HOUSE_WALLS = {0xFFFFE0B2, 0xFFB3E5FC, 0xFFF8BBD0, 0xFFC8E6C9, 0xFFFFF9C4};
     private static final int[] ROOFS = {0xFFD84315, 0xFF6D4C41, 0xFF1565C0};
     private static final String[][] SHOPS = {{"PADARIA", "FRUTAS"}, {"FLORES", "SORVETE"}, {"LIVROS", "PADARIA"}};
@@ -27,11 +35,9 @@ final class TrafficLightStageView implements StageView {
         wire(c, px, s, w);
         street(c, px, s, w);
         depthSorted(c, px, s);
+        haze(c, px, s, w);
         buttons(c, px, s, w);
-        wordCard(c, px, s, w);
-        counter(c, px, s, w);
         pops(c, px, s);
-        hint(c, px, s, w);
         hud(c, px, s, w);
         finalPanel(c, px, s, w);
         fade(c, px, s, w);
@@ -55,7 +61,7 @@ final class TrafficLightStageView implements StageView {
         int round = s.rules.round;
         // far trees behind everything
         for (float x = 8; x < w; x += 46) TrafficLightArt.tree(c, px, x + (round * 13) % 20, FAR_WALK - 2, 30, s.time);
-        if (round >= TrafficLightRules.ROUNDS - 1) {
+        if (round >= CrossingRules.ROUNDS - 1) {
             TrafficLightArt.house(c, px, zx - 120, FAR_WALK, 40, HOUSE_WALLS[2], ROOFS[1]);
             TrafficLightArt.school(c, px, zx, FAR_WALK, s.time);
             TrafficLightArt.house(c, px, zx + 82, FAR_WALK, 40, HOUSE_WALLS[4], ROOFS[0]);
@@ -85,8 +91,21 @@ final class TrafficLightStageView implements StageView {
         float carX = zx - 36, walkX = zx + 30;
         px.box(c, carX - 1.5f, 72, 3, FAR_WALK + 8 - 72, 0xFF546E7A);
         px.box(c, walkX - 1.5f, 74, 3, FAR_WALK + 8 - 74, 0xFF546E7A);
-        TrafficLightArt.trafficLight(c, px, carX, 28, s.rules.light, s.time);
-        TrafficLightArt.walkSignal(c, px, walkX, 40, s.rules.walkGreen(), s.rules.countdown(), s.rules.state == TrafficLightRules.WOBBLE, s.time);
+        TrafficLightArt.trafficLight(c, px, carX, 28, s.rules.light.color(), s.time);
+        TrafficLightArt.walkSignal(c, px, walkX, 40, s.rules.light.walk(), s.rules.light.secondsToWalk(), s.rules.light.walk() && s.rules.light.walkLeft() < 2f, s.time);
+        lampWord(c, px, s, carX);
+    }
+
+    /** The word of the lamp color in the chosen language, on a pill in that color, left of the light. */
+    private void lampWord(Canvas c, Pix px, TrafficLightStage s, float carX) {
+        String word = s.lampWord();
+        int color = s.rules.light.color();
+        int scale = carX - 14 - (Pix.textWidth(word, 2) + 8) > 4 ? 2 : 1;
+        float tw = Pix.textWidth(word, scale) + 8;
+        float cx = carX - 14 - tw / 2;
+        float pop = s.wordTime > TrafficLightStage.WORD_TIME - 0.2f ? 2 : 0;
+        px.roundBox(c, cx - tw / 2, 40 - pop, tw, 8 * scale + 5, 3, WORD_BG[color]);
+        px.text(c, word, cx, 42 - pop, scale, 0xFFFFFFFF);
     }
 
     private void wire(Canvas c, Pix px, TrafficLightStage s, int w) {
@@ -158,13 +177,10 @@ final class TrafficLightStageView implements StageView {
             if (car.lane != lane) continue;
             float bounce = car.v > 5 && ((int) (car.wheel / 6)) % 2 == 0 ? -0.5f : 0;
             TrafficLightArt.vehicle(c, px, car.kind, car.color, car.lo(), base + bounce, car.dir(), car.wheel, s.time);
-            if (car.tapped) { // the number the child gave this car
-                float bx = (car.lo() + car.hi()) / 2, by = base - CarCounter.HEIGHT[car.kind] - 10 + (s.time < 0 ? 0 : (float) Math.sin(s.time * 5 + car.number) * 1f);
-                px.ball(c, bx, by, 6, 0xFFFFD23F);
-                px.text(c, String.valueOf(car.number), bx, by - 3, 1, 0xFF2B1D1A);
-            } else if (s.rules.state == TrafficLightRules.WAIT && !s.rules.walkGreen() && car.v > 0 && s.counter.count < 2) {
-                float bx = (car.lo() + car.hi()) / 2, by = base - CarCounter.HEIGHT[car.kind] - 10;
-                px.circle(c, bx, by, 5 + 1.5f * (float) Math.abs(Math.sin(s.time * 5)), 0x55FFE680);
+            if (s.rules.look.active() && car.v > 5 || s.rules.look.active() && car.runner) { // the look shows which cars are coming
+                float bx = (car.lo() + car.hi()) / 2, by = base - CAR_HEIGHT[car.kind] - 10 + (float) Math.sin(s.time * 8) * 1.2f;
+                px.ball(c, bx, by, 5, 0xFFE53935);
+                px.text(c, "!", bx, by - 3, 1, 0xFFFFFFFF);
             }
             if (car.honk > 0) {
                 float cx = (car.lo() + car.hi()) / 2;
@@ -175,13 +191,10 @@ final class TrafficLightStageView implements StageView {
     }
 
     static float pairFeet(TrafficLightStage s) {
-        TrafficLightRules r = s.rules;
-        if (r.state == TrafficLightRules.WOBBLE) {
-            float k = Math.min(1f, r.stateTime / TrafficLightRules.WOBBLE_TIME);
-            return FEET_START - (float) Math.sin(k * Math.PI) * 7;
-        }
-        float t = r.crossT();
-        return FEET_START + (FEET_END - FEET_START) * t;
+        CrossingRules r = s.rules;
+        float feet = FEET_START + (FEET_END - FEET_START) * r.t;
+        if (r.state == CrossingRules.BUMPED) feet -= (float) Math.sin(Math.min(1f, r.stateTime / 0.35f) * Math.PI) * 4f; // the bump hop
+        return feet;
     }
 
     private static float neighborFeet(TrafficLightStage s) {
@@ -199,12 +212,11 @@ final class TrafficLightStageView implements StageView {
     }
 
     private void pair(Canvas c, Pix px, TrafficLightStage s, float feet) {
-        TrafficLightRules r = s.rules;
+        CrossingRules r = s.rules;
         float zx = s.traffic.zebraX;
-        boolean walking = r.state == TrafficLightRules.CROSSING;
+        boolean walking = r.state == CrossingRules.PLAY && r.t > 0 && r.t < 1 && (r.assisting || Math.abs(s.pad.stick.axisY()) > 0.1f);
         boolean step = walking && ((int) (s.time * 7)) % 2 == 1;
-        float shake = r.state == TrafficLightRules.WOBBLE ? (float) Math.sin(r.stateTime * 40) * 1.2f : 0;
-        boolean faceLeft = r.lookTime > 0 && r.lookDir < 0;
+        float shake = s.bumpTime > 0 ? (float) Math.sin(s.bumpTime * 50) * 1.2f : 0;
         boolean trio = s.game.companion == Game.C_TRIO;
         int who = trio ? Game.C_PEDRO : s.game.companion;
         float compX = zx - 7 + shake, boyX = zx + 6 + shake;
@@ -213,20 +225,23 @@ final class TrafficLightStageView implements StageView {
         // the joined hands
         float handY = feet - kid.getHeight() * 0.48f;
         px.rect(c, compX + 2, handY, boyX - compX - 4, 2, 0xFFF6CCA6);
-        draw(c, px, comp, compX, feet, faceLeft);
-        draw(c, px, kid, boyX, feet, faceLeft);
+        draw(c, px, comp, compX, feet, false);
+        draw(c, px, kid, boyX, feet, false);
         if (trio) {
             Bitmap bia = px.comp[Game.C_BIA][step ? 1 : 0];
             px.rect(c, boyX + 2, handY, 8, 2, 0xFFF6CCA6);
-            draw(c, px, bia, boyX + 12, feet, faceLeft);
+            draw(c, px, bia, boyX + 12, feet, false);
         }
-        // looking: a big eye above the heads, its pupil to that side
-        if (r.lookTime > 0) {
+        if (s.bumpTime > 0) { // a soft bump: little stars, no harm
+            for (int i = 0; i < 3; i++) px.sparkle(c, zx + (i - 1) * 12, feet - comp.getHeight() - 2, (s.bumpTime * 1.5f + i * 0.3f) % 1f);
+        }
+        // looking: a big eye above the heads, its pupil sweeping from one side to the other
+        if (r.look.active()) {
             float ey = feet - comp.getHeight() - 10;
+            float sweep = (float) Math.sin(s.time * 6) * 4;
             px.oval(c, zx, ey, 7, 4.5f, Pix.OUTLINE);
             px.oval(c, zx, ey, 6, 3.6f, 0xFFFFFFFF);
-            px.ball(c, zx + r.lookDir * 3, ey, 2, 0xFF3E2723);
-            px.poly(c, 0xFFFFEB3B, zx + r.lookDir * 14, ey, zx + r.lookDir * 9, ey - 3, zx + r.lookDir * 9, ey + 3);
+            px.ball(c, zx + sweep * 0.75f, ey, 2, 0xFF3E2723);
         }
     }
 
@@ -238,41 +253,33 @@ final class TrafficLightStageView implements StageView {
 
     // ------------------------------------------------------------------ the controls and the learning
 
+    /** Behind the pair's view, the ends of the street are hidden by bushes: only a look shows the cars there. */
+    private void haze(Canvas c, Pix px, TrafficLightStage s, int w) {
+        float hide = 1f - s.rules.look.reveal();
+        if (hide <= 0) return;
+        int alpha = (int) (hide * 0xC8);
+        float zx = s.traffic.zebraX;
+        int bush = (alpha << 24) | 0x2E6B34;
+        px.rect(c, 0, ROAD_TOP, zx - HIDE_X, ROAD_BOTTOM - ROAD_TOP, bush);
+        px.rect(c, zx + HIDE_X, ROAD_TOP, w - zx - HIDE_X, ROAD_BOTTOM - ROAD_TOP, bush);
+    }
+
+    /** The joystick ring while a finger holds it and the small see-through look button (an eye: no plate, no text). */
     private void buttons(Canvas c, Pix px, TrafficLightStage s, int w) {
-        TrafficLightRules r = s.rules;
-        if (r.state == TrafficLightRules.ARRIVED || r.state == TrafficLightRules.DONE) return;
-        boolean walk = r.walkGreen();
-        float beat = (float) Math.abs(Math.sin(s.time * 6));
-        float nag = s.nagTime > 0 ? 1 : 0;
-        float pl = walk && !r.lookedLeft ? Math.max(beat * 0.6f, nag * beat) : 0;
-        float pr = walk && !r.lookedRight ? Math.max(beat * 0.6f, nag * beat) : 0;
-        TrafficLightArt.lookButton(c, px, 24, BUTTON_Y, -1, walk && r.lookedLeft, pl);
-        TrafficLightArt.lookButton(c, px, w - 24, BUTTON_Y, 1, walk && r.lookedRight, pr);
-        boolean ready = walk && r.lookedLeft && r.lookedRight;
-        if (r.state != TrafficLightRules.CROSSING) TrafficLightArt.goButton(c, px, s.traffic.zebraX, GO_Y, ready, ready ? beat : 0, s.time);
-    }
-
-    private void wordCard(Canvas c, Pix px, TrafficLightStage s, int w) {
-        if (s.wordTime <= 0 || s.word < 0) return;
-        String[] words = TrafficLightStage.WORDS[s.word];
-        float x0 = 40, x1 = s.traffic.zebraX - 32;
-        float cw = Math.max(Pix.textWidth(words[0], 1), Math.max(Pix.textWidth(words[1], 1), Pix.textWidth(words[2], 1))) + 6;
-        cw = Math.min(Math.max(cw, 40), x1 - x0 + 6);
-        float cx = (x0 + x1) / 2;
-        float pop = s.wordTime > TrafficLightStage.WORD_TIME - 0.2f ? 2 : 0;
-        px.roundBox(c, cx - cw / 2, 147 - pop, cw, 29, 3, WORD_BG[s.word]);
-        px.text(c, words[0], cx, 149 - pop, 1, 0xFFFFFFFF);
-        px.text(c, words[1], cx, 158 - pop, 1, 0xFFFFF59D);
-        px.text(c, words[2], cx, 167 - pop, 1, 0xFFFFCC80);
-    }
-
-    private void counter(Canvas c, Pix px, TrafficLightStage s, int w) {
-        if (s.counted <= 0 || s.rules.state == TrafficLightRules.DONE) return;
-        float x = s.traffic.zebraX + 30;
-        float bounce = s.countPop > 0 ? (float) Math.sin(s.countPop / 0.4f * Math.PI) * 3 : 0;
-        TrafficLightArt.carIcon(c, px, x, 152, 1);
-        String n = String.valueOf(s.counted);
-        px.text(c, n, x + 18 + Pix.textWidth(n, 2) / 2f, 149 - bounce, 2, 0xFFFFFFFF);
+        CrossingRules r = s.rules;
+        if (r.state == CrossingRules.ARRIVED || r.state == CrossingRules.DONE) return;
+        ControlsOverlay.stick(c, px, s.pad.stick);
+        float[] b = ActionButtonLayout.jumpVisual(w, s.game.safeL, s.game.safeR, s.pad.leftHanded);
+        float a = ActionButtonLayout.alpha(s.pad.buttonHeld() || r.look.active());
+        int a255 = (int) (255 * a);
+        int white = a255 << 24 | 0xFFFFFF;
+        px.circle(c, b[0], b[1], b[2], (a255 / 3) << 24 | 0xFFFFFF);
+        px.oval(c, b[0], b[1], 8, 5, white);
+        px.ball(c, b[0], b[1], 3, a255 << 24 | 0x3E2723);
+        // the first time: a hand points at the eye while the walkers go and the child has not looked yet
+        if (r.round == 0 && r.crossed == 0 && r.light.walk() && !r.looked && r.t < CrossingRules.STEP_OFF) {
+            px.hand(c, b[0] + 4, b[1] + 14 + (float) Math.abs(Math.sin(s.time * 5)) * 3);
+        }
     }
 
     private void pops(Canvas c, Pix px, TrafficLightStage s) {
@@ -282,40 +289,26 @@ final class TrafficLightStageView implements StageView {
         }
     }
 
-    private void hint(Canvas c, Pix px, TrafficLightStage s, int w) {
-        TrafficLightTraffic.Car target = s.rules.state == TrafficLightRules.WAIT && !s.rules.walkGreen() ? s.counter.hint(s.traffic) : null;
-        if (target != null) {
-            float bob = (float) Math.abs(Math.sin(s.time * 5)) * 3;
-            px.hand(c, (target.lo() + target.hi()) / 2f, CarCounter.base(target.lane) - 14 + bob);
-        }
-        int h = s.rules.hint();
-        if (h == TrafficLightRules.HINT_NONE) return;
-        float bob = (float) Math.abs(Math.sin(s.time * 5)) * 3;
-        if (h == TrafficLightRules.HINT_LEFT) px.hand(c, 26, BUTTON_Y + 4 + bob);
-        else if (h == TrafficLightRules.HINT_RIGHT) px.hand(c, w - 22, BUTTON_Y + 4 + bob);
-        else px.hand(c, s.traffic.zebraX + 14, GO_Y + 2 + bob);
-    }
-
     // ------------------------------------------------------------------ HUD and the end
 
     private void hud(Canvas c, Pix px, TrafficLightStage s, int w) {
         px.sprite(c, px.coin, 3, 3, 1);
         String coins = String.valueOf(s.game.coins);
         px.text(c, coins, 12 + Pix.textWidth(coins, 1) / 2f, 4, 1, 0xFFFFFFFF);
-        for (int i = 0; i < TrafficLightRules.ROUNDS; i++) TrafficLightArt.bigStar(c, px, 48 + i * 12, 7, 4.5f, i < s.rules.crossed);
+        for (int i = 0; i < CrossingRules.ROUNDS; i++) TrafficLightArt.bigStar(c, px, 48 + i * 12, 7, 4.5f, i < s.rules.crossed);
     }
 
     private void finalPanel(Canvas c, Pix px, TrafficLightStage s, int w) {
-        TrafficLightRules r = s.rules;
-        boolean end = (r.state == TrafficLightRules.ARRIVED && r.crossed >= TrafficLightRules.ROUNDS) || r.state == TrafficLightRules.DONE;
+        CrossingRules r = s.rules;
+        boolean end = (r.state == CrossingRules.ARRIVED && r.crossed >= CrossingRules.ROUNDS) || r.state == CrossingRules.DONE;
         if (!end) {
-            if (r.state == TrafficLightRules.ARRIVED) for (int i = 0; i < 3; i++) px.sparkle(c, s.traffic.zebraX + (i - 1) * 16, FEET_END - 30, (r.stateTime * 0.8f + i * 0.2f) % 1f);
+            if (r.state == CrossingRules.ARRIVED) for (int i = 0; i < 3; i++) px.sparkle(c, s.traffic.zebraX + (i - 1) * 16, FEET_END - 30, (r.stateTime * 0.8f + i * 0.2f) % 1f);
             return;
         }
-        float t = r.state == TrafficLightRules.DONE ? 10 : r.stateTime;
+        float t = r.state == CrossingRules.DONE ? 10 : r.stateTime;
         float cx = w / 2f, top = 96;
         px.roundBox(c, cx - 70, top, 140, 50, 5, 0xEE1E3A5F);
-        px.text(c, "MUITO BEM!", cx, top + 4, 2, 0xFFFFD23A);
+        px.text(c, Lines.get("stage.traffic.well_done_title"), cx, top + 4, 2, 0xFFFFD23A);
         for (int i = 0; i < 3; i++) {
             boolean shown = t > 0.4f + i * 0.35f;
             float rr = shown ? 7 + (float) Math.max(0, 1 - (t - 0.4f - i * 0.35f) * 4) * 4 : 7;
@@ -329,9 +322,9 @@ final class TrafficLightStageView implements StageView {
 
     /** A soft white fade between two streets. */
     private void fade(Canvas c, Pix px, TrafficLightStage s, int w) {
-        TrafficLightRules r = s.rules;
+        CrossingRules r = s.rules;
         float a = 0;
-        if (r.state == TrafficLightRules.ARRIVED && r.crossed < TrafficLightRules.ROUNDS) a = Math.max(0, (r.stateTime - (TrafficLightRules.ARRIVE_TIME - 0.4f)) / 0.4f);
+        if (r.state == CrossingRules.ARRIVED && r.crossed < CrossingRules.ROUNDS) a = Math.max(0, (r.stateTime - (CrossingRules.ARRIVE_TIME - 0.4f)) / 0.4f);
         else if (r.round > 0 && s.time - s.roundStart < 0.4f) a = 1 - (s.time - s.roundStart) / 0.4f;
         if (a <= 0) return;
         int alpha = Math.min(255, (int) (a * 255));

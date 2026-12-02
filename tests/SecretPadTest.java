@@ -292,6 +292,10 @@ public final class SecretPadTest {
             for (int i = 0; i < c.nodes.size(); i++) if (c.nodes.get(i).isRun()) g.secretKeys.setWordComplete(ch, i); // every door is there, never entered
             g.devOpenMap(ch);
             all = child.playChapter(g, 700);
+            if (all && ch == Chapter.COUNT) { // the finale ends the last phase on the title: no map left to count the doors on
+                k.check(g.mode == Game.Mode.TITLE, "phase " + ch + ": an idle child finishes it, the finale ends the week");
+                break;
+            }
             k.check(all && g.map.secrets.size() == 2, "phase " + ch + ": an idle child finishes it with the doors showing and never enters them");
             float[] b = MapBot.mid(g.buttonRect());
             for (int i = 0; i < 90; i++) g.update(DT);

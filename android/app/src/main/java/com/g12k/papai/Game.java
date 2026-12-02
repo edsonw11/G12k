@@ -1,5 +1,8 @@
 package com.g12k.papai;
 
+import com.g12k.papai.input.TouchRouter;
+import com.g12k.papai.progress.LanguageChoice;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -44,7 +47,7 @@ final class Game {
     static final float SCHOOL_DOOR_X = 7280f;
     static final int FRUITS_FOR_TRUCK = 12;
     static final int TICKETS_FOR_PLANE = 6;
-    static final int FRUITS_FOR_FUSCA = 8;
+    static final int FRUITS_FOR_CLASSIC_CAR = 8;
     // powers won in the bonus screens
     static final int POWER_NONE = Powers.NONE, POWER_MAGNET = Powers.MAGNET, POWER_SHIELD = Powers.SHIELD;
 
@@ -90,6 +93,9 @@ final class Game {
     }
 
     int viewW = 320;
+    /** The language of the speech lines; the title chip changes it and tells languageListener (the app saves it and reloads the catalog). */
+    LanguageChoice language = LanguageChoice.DEFAULT;
+    java.util.function.Consumer<LanguageChoice> languageListener;
     int safeL, safeR; // screen cutout (notch) margins, in virtual pixels: the HUD stays clear of them
     Mode mode = Mode.TITLE;
     Phase phase = Phase.RUN;
@@ -107,6 +113,10 @@ final class Game {
     /** The -dev build: a MENU chip on the title opens the validation menu. */
     boolean dev;
     final DevMenu devMenu = new DevMenu();
+    /** The NOTA button and its requests (-dev build only), the note files, and the list screen open over the validation menu (null: the menu itself). */
+    final DevNotes devNotes = new DevNotes();
+    com.g12k.papai.notes.NoteStore noteStore = new com.g12k.papai.notes.MemoryNoteStore();
+    DevPanel devPanel;
     /** Something was started from the validation menu: go back to it when it ends. */
     boolean devReturn;
     /** The validation menu started the skate ride on the street: it goes back to the menu when the ride is over. */
@@ -141,6 +151,7 @@ final class Game {
     ClearCard clearCard;
     /** Every finger on the screen, by pointer id (the helicopter: one thumb steers, the other fires). */
     final TouchTracker touch = new TouchTracker();
+    final TouchRouter router = new TouchRouter();
     /** Where the run of this node started (the house, or the park in RUA 2). */
     private float runStartX = START_X;
     private MapLayout layout;
@@ -183,8 +194,8 @@ final class Game {
     float pickTime, reactCooldown, fearTime, backTime;
     /** Holding the back arrow: the pair walks back. */
     boolean backHeld, walkingBack;
-    boolean truckLost, fuscaUnlocked, fuscaUsed, boardingFusca, cameByFusca;
-    int fuscaFruits, policeStops;
+    boolean truckLost, classicCarUnlocked, classicCarUsed, boardingClassicCar, cameByClassicCar;
+    int classicCarFruits, policeStops;
 
     final List<Thing> things = new ArrayList<>();
     private final List<Thing> pending = new ArrayList<>();
@@ -253,11 +264,11 @@ final class Game {
         backHeld = false;
         walkingBack = false;
         truckLost = false;
-        fuscaUnlocked = false;
-        fuscaUsed = false;
-        boardingFusca = false;
-        cameByFusca = false;
-        fuscaFruits = 0;
+        classicCarUnlocked = false;
+        classicCarUsed = false;
+        boardingClassicCar = false;
+        cameByClassicCar = false;
+        classicCarFruits = 0;
         policeStops = 0;
         speech.clear();
         introTime = 0;
@@ -293,6 +304,7 @@ final class Game {
         level.build();
         skate.plan();
         devSkate = false;
+        devPanel = null;
     }
 
     void start() {
@@ -304,10 +316,51 @@ final class Game {
         return new float[]{safeL + 4, 48, 56, 18};
     }
 
+    private static final String[] WEEKDAY_TAGS = {"MON", "TUE", "WED", "THU", "FRI"};
+
+    /** The id of the screen shown, written in every note. */
+    String devScreenTag() {
+        String detail = "";
+        if (devPanel != null) detail = devPanel.title();
+        else if (inStage()) detail = stage.getClass().getSimpleName();
+        else if (mode == Mode.PLAY && phase == Phase.BONUS && bonuses.current != null) {
+            detail = bonuses.current.getClass().getSimpleName();
+            if (!bonuses.history.isEmpty()) detail += "#" + bonuses.history.get(bonuses.history.size() - 1);
+        }
+        return com.g12k.papai.notes.ScreenTag.of(mode.name(), mode == Mode.PLAY ? phase.name() : "", detail, chapterNo,
+                WEEKDAY_TAGS[new Weekday(chapterNo).index()]);
+    }
+
+    /** The line or sound picked on the open list screen, "" when none. */
+    String devSubject() {
+        return devPanel == null ? "" : devPanel.selectedSubject();
+    }
+
+    void devOpenPanel(DevPanel panel) {
+        devPanel = panel;
+        sounds.add(S_BUTTON);
+    }
+
+    void devClosePanel() {
+        devPanel = null;
+        sounds.add(S_BUTTON);
+    }
+
+    /** The voice says a line in the current language. */
+    void devSpeak(String text) {
+        voice.add(new String[]{Lines.catalog().language(), text});
+    }
+
     /** Validation menu: one bonus screen, then back to the menu. */
     void devPlayBonus(int kind) {
         startFromMenu();
         bonuses.show(new int[]{kind}, Phase.RUN);
+    }
+
+    /** Validation menu: the wake up screen of one weekday (1 Monday to 5 Friday). */
+    void devPlayWakeDay(int day) {
+        chapterNo = Math.max(1, Math.min(Chapter.COUNT, day));
+        devPlayBonus(Bonuses.WAKE);
     }
 
     /** Validation menu: one special stage, then back to the menu. */
@@ -316,14 +369,29 @@ final class Game {
         stage(kind, "", () -> phase = Phase.RUN);
     }
 
-    /** Validation menu: one car drive (Drive.TRUCK, FUSCA or JEEP) with its weather and tunnels, then back to the menu. */
+    /** Validation menu: the dive, already at the shark arena (the check of the boss screen). */
+    void devPlayDiveBoss() {
+        startFromMenu();
+        stageTweak = st -> ((DiveStage) st).combat.jumpToBoss();
+        stage(Stages.DIVE, "", () -> phase = Phase.RUN);
+    }
+
+    private java.util.function.Consumer<Stage> stageTweak;
+
+    /** Validation menu: one car drive (Drive.TRUCK, CLASSIC_CAR or JEEP) with its weather and tunnels, then back to the menu. */
     void devPlayDrive(int kind) {
+        devPlayDrive(kind, false);
+    }
+
+    /** The same drive, optionally already on the motorbike (the check of the moto screen). */
+    void devPlayDrive(int kind, boolean onMoto) {
         startFromMenu();
         transition.start(Lines.get(kind == Drive.JEEP ? "game.banner.ride_jeep" : "game.banner.ride_car"), () -> {
             courseStart = 0.55f;
             courseSpan = 0.45f;
             drive = new Drive(this, kind);
             phase = Phase.DRIVE;
+            if (onMoto) drive.startMoto();
         });
     }
 
@@ -361,6 +429,14 @@ final class Game {
         flags[ch] = (1 << c.indexOf(NodeKind.SCHOOL)) - 1;
         for (int i = 0; i < c.nodes.size(); i++) if (c.nodes.get(i).isRun()) secretKeys.setWordComplete(ch, i);
         devOpenMap(ch);
+    }
+
+    /** Validation menu and the screen checks: the finale at a step (0 school entrance, 1 party, 2 credits, 3 question). */
+    void devPlayFinale(int step) {
+        startFromMenu();
+        FinaleStage s = new FinaleStage(this, bonuses.rnd.nextLong());
+        s.jumpTo(FinaleStage.Step.values()[Math.max(0, Math.min(3, step))]);
+        startStage(s, () -> phase = Phase.RUN);
     }
 
     private void startFromMenu() {
@@ -425,6 +501,8 @@ final class Game {
         } else {
             map.syncSecrets(secretKeys, secretDoors);
         }
+        map.setOpenAll(dev);
+        if (dev) bestChapter = Chapter.COUNT; // the validation build: every phase is open
         mode = Mode.MAP;
     }
 
@@ -517,7 +595,7 @@ final class Game {
         int keepFruits = fruits;
         float magnet = powers.magnetTime;
         int shield = powers.shieldHits;
-        boolean byTruck = cameByTruck, byJeep = cameByJeep, byFusca = cameByFusca;
+        boolean byTruck = cameByTruck, byJeep = cameByJeep, byClassicCar = cameByClassicCar;
         reset();
         stage = null;
         afterStage = null;
@@ -528,7 +606,7 @@ final class Game {
         if (kind == NodeKind.SCHOOL) {
             cameByTruck = byTruck;
             cameByJeep = byJeep;
-            cameByFusca = byFusca;
+            cameByClassicCar = byClassicCar;
         }
     }
 
@@ -553,12 +631,39 @@ final class Game {
 
     /** ESCOLA: the crossing stage (when there is one), the boss at the gate in the last phase, then the walk to the door. */
     private void schoolNode(Node n) {
-        Runnable arrive = this::schoolArrival;
         boolean boss = chapter.boss && stagesOn;
+        Runnable arrive = boss ? this::finale : this::schoolArrival; // after the boss the week ends with the finale, not at the gate
         Runnable gate = boss ? () -> stage(Stages.BOSS, Lines.get("game.banner.gate_open"), arrive) : arrive;
         if (n.stage != Node.NONE && stagesOn) stage(n.stage, "", gate);
         else if (boss) gate.run();
         else transition.start(Lines.get("game.banner.arrived"), arrive);
+    }
+
+    /** The finale of the week: into the school, the party, the credits, the question. Its answer decides what comes next. */
+    private void finale() {
+        finaleReplay = false;
+        stage(Stages.FINALE, "", this::finaleOver);
+    }
+
+    /** The question of the finale was answered (FinaleStage calls this): yes plays the week again, no goes to the title. */
+    void finaleAnswer(boolean again) {
+        finaleReplay = again;
+    }
+
+    /** The week is over: its flags and checkpoints go (the album, the words and the language are kept), then the map or the title. */
+    private void finaleOver() {
+        restartWeek();
+        if (finaleReplay) openMap();
+        else toTitle();
+    }
+
+    /** A new week from the first phase: no flag, no checkpoint. The coins, the album, the words and the language stay. */
+    void restartWeek() {
+        java.util.Arrays.fill(flags, 0);
+        goals.forgetCheckpoints();
+        chapterNo = 1;
+        map = null;
+        saveVersion++;
     }
 
     /** The school door scene: the boy runs to the door, confetti, then the node ends. */
@@ -767,6 +872,10 @@ final class Game {
     private void stage(int kind, String back, Runnable then) {
         guardScreen(true, kind);
         Stage s = Stages.create(kind, this, bonuses.rnd.nextLong());
+        if (s != null && stageTweak != null) {
+            stageTweak.accept(s);
+            stageTweak = null;
+        }
         if (s == null) {
             then.run();
             return;
@@ -776,6 +885,8 @@ final class Game {
     }
 
     private String afterCaption = "";
+    /** The answer of the finale: true plays the week again. */
+    boolean finaleReplay;
 
     private void updateStage(float dt) {
         stage.update(dt);
@@ -922,6 +1033,11 @@ final class Game {
         return new float[]{safeL + 4, 26, 56, 18};
     }
 
+    /** The EN / ES / PT chip on the title screen, top right next to the sound button. */
+    float[] languageRect() {
+        return LanguageChipLayout.rect(viewW, safeR);
+    }
+
     float[] buttonRect() {
         if (mode == Mode.TITLE && hd) return new float[]{viewW / 2f - 46, 70, 92, 22}; // over the big cartoon family heads
         if (mode == Mode.TITLE) return new float[]{viewW / 2f - 50, 80, 100, 28}; // above the house roofs: never covers dad and son
@@ -935,6 +1051,10 @@ final class Game {
 
     /** The Android back button. Returns true when the app must close (back on the title). */
     boolean onBack() {
+        if (dev && mode == Mode.DEV && devPanel != null) { // a list screen of the validation menu: back goes one step up
+            devPanel.back(this);
+            return false;
+        }
         switch (exit.onBack(mode)) {
             case OPEN: openExit(); return false;
             case CONTINUE: exit.resume(); return false;
@@ -991,6 +1111,12 @@ final class Game {
         }
         switch (mode) {
             case TITLE:
+                if (inside(languageRect(), px, py)) {
+                    language = language.next();
+                    if (languageListener != null) languageListener.accept(language);
+                    sounds.add(S_BUTTON);
+                    return;
+                }
                 if (inside(hdRect(), px, py)) {
                     hd = !hd;
                     sounds.add(S_BUTTON);
@@ -1037,6 +1163,10 @@ final class Game {
                 if (phase == Phase.DRIVE) {
                     if (drive == null || transition.active()) return;
                     if (drive.tapAt(px, py)) return; // the headlight bulb
+                    if (drive.moto) { // the bike: a drag steers, a swipe is a trick, a short touch steers like a tap
+                        drive.motoDown(px, py);
+                        return;
+                    }
                     drive.tap(px < viewW / 2f ? -1 : 1);
                     return;
                 }
@@ -1068,6 +1198,10 @@ final class Game {
                 }
                 break;
             case DEV:
+                if (devPanel != null) {
+                    devPanel.down(this, px, py);
+                    return;
+                }
                 if (devMenu.onDown(this, px, py)) return;
                 sounds.add(S_BUTTON);
                 break;
@@ -1079,34 +1213,62 @@ final class Game {
 
     /** A finger went down: tracked by its pointer id; the screens still get the position as before. */
     void touchDown(int id, float px, float py) {
+        if (devNotes.down(this, id, px, py)) return; // the NOTA button keeps its finger: the game never hears it
         touch.down(id, px, py);
+        if (inStage() && !exit.freezing() && stage.fingerDown(id, px, py)) return;
+        router.down(id, inStage() || backHeldAt(px, py), inStage() && stage.fingerPerJob());
         onDown(px, py);
     }
 
-    /** A finger moved: the screens follow the first finger still down. */
-    void touchMove(int id, float px, float py) {
-        if (touch.move(id, px, py) && id == touch.primary()) onMove(px, py);
+    /** True when a finger at this place would hold the walk back arrow of the run. */
+    private boolean backHeldAt(float px, float py) {
+        return mode == Mode.PLAY && phase == Phase.RUN && backAllowed() && inside(backRect(), px, py);
     }
 
     /**
-     * A finger went up. While another finger is still down only this finger's release is told to the screens (so a stage
-     * with one finger per job sees it) and the other finger keeps the game held; the last finger up is a normal release.
+     * A finger moved. A stage hears the moves of the fingers that belong to it (by pointer id); the other screens
+     * follow the first finger still down.
+     */
+    void touchMove(int id, float px, float py) {
+        if (devNotes.owns(id)) return;
+        if (!touch.move(id, px, py)) return;
+        if (inStage() && stage.fingerMove(id, px, py)) return;
+        if (inStage() ? router.move(id) : id == touch.primary()) onMove(px, py);
+    }
+
+    /**
+     * A finger went up. While another finger is still down the stage only hears the lift of a finger that owns a hold
+     * (or when no hold is left), so a tap finger never cuts the gas of the other one; the last finger up is a normal
+     * release.
      */
     void touchUp(int id, float px, float py) {
+        if (devNotes.owns(id)) {
+            devNotes.up(this, id, px, py);
+            return;
+        }
         if (!touch.up(id)) return;
+        if (inStage() && stage.fingerUp(id)) {
+            if (!touch.any()) onUp();
+            return;
+        }
+        boolean reachStage = router.up(id);
         if (!touch.any()) {
             onUp(px, py);
             return;
         }
         if (exit.freezing()) return;
         bonuses.onUp(px, py);
-        if (inStage()) stage.onUp(px, py);
+        if (mode == Mode.PLAY && phase == Phase.DRIVE && drive != null && drive.moto && !inside(drive.gasRect(), px, py)) drive.motoUp(px); // not the TURBO finger
+        if (inStage() && reachStage) stage.onUp(px, py);
         if (backHeld && touch.countIn(backRect()) == 0) backHeld = false;
     }
 
     /** The system took the touch away: no finger is down any more. */
     void touchCancel() {
+        devNotes.cancel();
         touch.clear();
+        router.clear();
+        if (inStage()) stage.fingersCancel();
         onUp();
     }
 
@@ -1118,16 +1280,34 @@ final class Game {
 
     void onUp(float px, float py) {
         if (exit.freezing()) return;
+        if (mode == Mode.DEV && devPanel != null) {
+            devPanel.up(this, px, py);
+            return;
+        }
+        if (mode == Mode.DEV) {
+            devMenu.onUp(this, px, py);
+            return;
+        }
         bonuses.onUp(px, py);
         if (inStage()) stage.onUp(px, py);
+        if (mode == Mode.PLAY && phase == Phase.DRIVE && drive != null) drive.motoUp(px);
         onUp();
     }
 
     void onMove(float px, float py) {
         if (exit.freezing()) return;
+        if (mode == Mode.DEV && devPanel != null) {
+            devPanel.move(py);
+            return;
+        }
+        if (mode == Mode.DEV) {
+            devMenu.onMove(py);
+            return;
+        }
         if (mode == Mode.MAP && map != null && mapFollow) map.walker.retarget(mapLayout().nearest(px, py));
         bonuses.onMove(px, py);
         if (inStage()) stage.onMove(px, py);
+        if (mode == Mode.PLAY && phase == Phase.DRIVE && drive != null) drive.motoMove(px, py);
     }
 
     private void press() {
@@ -1176,6 +1356,7 @@ final class Game {
                 case RUN: updateRun(dt); break;
                 case BOARD: updateBoard(dt); break;
                 case DRIVE:
+                    if (drive.moto) drive.setGas(touch.countIn(drive.gasRect()) > 0); // the wheelie button is a held finger
                     drive.update(dt);
                     if (drive != null && drive.finished) nextCourse();
                     break;
@@ -1300,10 +1481,10 @@ final class Game {
         }
 
         boolean truckWaits = truckUnlocked && !truckLost && cross == Cross.DONE && x >= GARAGE_X - 30;
-        boolean fuscaWaits = fuscaUnlocked && !fuscaUsed && x >= truckX - 30;
-        if (truckWaits || fuscaWaits) {
+        boolean classicCarWaits = classicCarUnlocked && !classicCarUsed && x >= truckX - 30;
+        if (truckWaits || classicCarWaits) {
             x = truckWaits ? GARAGE_X - 30 : truckX - 30;
-            boardingFusca = fuscaWaits;
+            boardingClassicCar = classicCarWaits;
             phase = Phase.BOARD;
             boardTime = 0;
             pranks.trikeLeft = 0;
@@ -1486,7 +1667,7 @@ final class Game {
                 t.t = 0;
                 thiefDodged = true;
                 sounds.add(S_FRUIT);
-                fx.text(x + 4, feetY - 40, "UAU!");
+                fx.text(x + 4, feetY - 40, Lines.get("stage.city.wow"));
                 for (int i = 0; i < 6; i++) fx.sparkle(x + 4, feetY - 24, 60);
             } else if (t.kind == DOG && hb[1] < pl && t.state == 0) {
                 t.state = 1;
@@ -1533,7 +1714,7 @@ final class Game {
             t.state = T_STOMPED;
             t.t = 0;
             thiefDodged = true;
-            fx.text(t.x + 8, GROUND - 40, "UAU!");
+            fx.text(t.x + 8, GROUND - 40, Lines.get("stage.city.wow"));
             burst(t.x + 4, GROUND - 24, 6);
             return;
         }
@@ -1597,21 +1778,21 @@ final class Game {
         fruits++;
         sounds.add(S_FRUIT);
         meterPop = 0.3f;
-        if (truckLost && !fuscaUnlocked && !fuscaUsed && phase == Phase.RUN) {
-            fuscaFruits++;
-            if (fuscaFruits >= FRUITS_FOR_FUSCA && x + 260 < STOP_X - 120) {
-                fuscaUnlocked = true;
+        if (truckLost && !classicCarUnlocked && !classicCarUsed && phase == Phase.RUN) {
+            classicCarFruits++;
+            if (classicCarFruits >= FRUITS_FOR_CLASSIC_CAR && x + 260 < STOP_X - 120) {
+                classicCarUnlocked = true;
                 truckX = x + 260;
                 truckV = 0;
                 sounds.add(S_UNLOCK);
-                fx.text(x + 6, feetY - 50, "UAU!");
+                fx.text(x + 6, feetY - 50, Lines.get("stage.city.wow"));
                 meterPop = 1.2f;
             }
         }
         if (!truckUnlocked && fruits >= FRUITS_FOR_TRUCK) {
             truckUnlocked = true;
             sounds.add(S_UNLOCK);
-            fx.text(x + 6, feetY - 50, "UAU!");
+            fx.text(x + 6, feetY - 50, Lines.get("stage.city.wow"));
             meterPop = 1.2f;
         }
     }
@@ -1678,11 +1859,11 @@ final class Game {
         if (before < 2.5f && boardTime >= 2.5f) flash = 0.5f;
         if (boardTime >= 2.8f) {
             phase = Phase.DRIVE;
-            if (boardingFusca) {
-                fuscaUsed = true;
+            if (boardingClassicCar) {
+                classicCarUsed = true;
                 courseStart = runProgress();
                 courseSpan = 1 - courseStart;
-                drive = new Drive(this, Drive.FUSCA);
+                drive = new Drive(this, Drive.CLASSIC_CAR);
             } else {
                 drive = new Drive(this);
                 courseStart = 0.55f;
@@ -1738,36 +1919,36 @@ final class Game {
 
     /** The police stopped the car: no more car, they go on foot (and with 8 more fruits there is the little green car). */
     private void loseRide() {
-        boolean wasFusca = drive.kind == Drive.FUSCA;
+        boolean wasClassicCar = drive.kind == Drive.CLASSIC_CAR;
         policeStops++;
         if (stagesOn) { // the fine as a scene: everybody gets out, the tow truck takes the car away
-            stage(wasFusca ? Stages.FINE_FUSCA : Stages.FINE, Lines.get("game.banner.on_foot"), () -> onFoot(wasFusca));
+            stage(wasClassicCar ? Stages.FINE_CLASSIC_CAR : Stages.FINE, Lines.get("game.banner.on_foot"), () -> onFoot(wasClassicCar));
             return;
         }
         drive = null;
-        onFoot(wasFusca);
+        onFoot(wasClassicCar);
     }
 
     /** After the fine: no more car, on foot from here. */
-    private void onFoot(boolean wasFusca) {
+    private void onFoot(boolean wasClassicCar) {
         phase = Phase.RUN;
-        if (wasFusca) fuscaUsed = true;
+        if (wasClassicCar) classicCarUsed = true;
         else truckLost = true;
-        boardingFusca = false;
+        boardingClassicCar = false;
         cross = Cross.DONE;
-        x = wasFusca ? Math.min(STOP_X - 500, x + 300) : GARAGE_X + 90;
+        x = wasClassicCar ? Math.min(STOP_X - 500, x + 300) : GARAGE_X + 90;
         feetY = GROUND;
         vy = 0;
         grounded = true;
         boostTime = 0;
         bumpTime = 0;
         safeTime = 1f;
-        fuscaFruits = 0;
+        classicCarFruits = 0;
         introTime = INTRO_TIME - 0.8f;
         flash = 0.5f;
         speech.clear();
         speech.say(0, Lines.get("game.ride.lets_walk_call", "call", who().call), 1.6f);
-        if (!wasFusca) speech.say(1, Lines.get("game.ride.grab_some_fruit"), 1.3f);
+        if (!wasClassicCar) speech.say(1, Lines.get("game.ride.grab_some_fruit"), 1.3f);
         reactCooldown = 3.2f;
     }
 
@@ -1786,7 +1967,7 @@ final class Game {
         vy = 0;
         grounded = true;
         cameByJeep = byJeep;
-        cameByFusca = drive.kind == Drive.FUSCA;
+        cameByClassicCar = drive.kind == Drive.CLASSIC_CAR;
         flash = 0.5f;
         arriveAtSchool(true);
     }

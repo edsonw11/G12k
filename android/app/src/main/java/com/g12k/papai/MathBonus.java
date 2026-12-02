@@ -17,7 +17,7 @@ final class MathBonus extends Bonus {
     static final int TYPES = 9;     // object kinds 0..8 are sprites (4 fruits, coin, star, heart, dog, cat)
     static final int BIRD = 9;      // drawn by the view, used by the take away questions
     static final int MAX_OBJ = 10;
-    static final float AREA_Y = 30, AREA_H = 68, NUM_Y = 102, BTN_Y = 127, BTN_H = 46, GAP = 6;
+    static final float AREA_Y = 30, AREA_H = 68, NUM_Y = 102, BTN_Y = 127, BTN_H = 46;
     static final float FLY_AT = 2.2f;
     static final float ADVANCE_AT = 2.2f;
     static final float OBJ_HIT = 12f;   // half size of the touch box of an object (at least 24 x 24 virtual pixels)
@@ -255,10 +255,8 @@ final class MathBonus extends Bonus {
     }
 
     float[] buttonRect(int i) {
-        float cx = viewW / 2f;
-        if (kind == MORE) return new float[]{i == 0 ? 6 : cx + 3, 34, cx - 9, 132};
-        float bw = Math.min(64f, (viewW - 8f - (n - 1) * GAP) / n);
-        return new float[]{cx - (n * bw + (n - 1) * GAP) / 2 + i * (bw + GAP), BTN_Y, bw, BTN_H};
+        if (kind == MORE) return new float[]{i == 0 ? 6 : viewW / 2f + 3, 34, viewW / 2f - 9, 132};
+        return ChoiceLayout.rect(i, n, viewW, 64f, BTN_Y, BTN_H);
     }
 
     /** Where the hint hand points: the middle of the right button. */

@@ -1,5 +1,7 @@
 package com.g12k.papai;
 
+import com.g12k.papai.input.ControlPad;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -118,6 +120,8 @@ final class MoonStage extends Stage {
     // the rover and the truck
     float roverX = ROVER_X;
     boolean roverUsed, truckUsed;
+    /** The furthest point the boy has walked to: a stop is picked once this reaches it, even if the stick walked him back. */
+    float reach;
     float truckX = TRUCK_X;
     int vehicle = ROVER;
     boolean saidTruck;
@@ -148,12 +152,15 @@ final class MoonStage extends Stage {
     boolean saidRocket, saidMoon, saidAstronaut, saidEarth, saidRock, saidStar, saidCrater, saidSpace, saidRover, saidFlag;
     boolean saidLanded, saidTouch, saidMeteor, saidShower, saidPad, saidRace;
     boolean touching;
+    /** The joystick (walk left and right) and the JUMP button (hold to charge, release to jump). */
+    final ControlPad pad;
     // the last frames of lift (lag of the companions): x offset and height of the boy
     final float[] histH = new float[24];
     int histI;
 
     MoonStage(Game game, long seed) {
         super(game, seed);
+        pad = new ControlPad(viewW, game.safeL, game.safeR);
         build();
     }
 
@@ -483,8 +490,54 @@ final class MoonStage extends Stage {
         touching = false;
     }
 
+    /** True while a stage phase takes the JUMP button (the button is drawn then). */
+    boolean padShown() {
+        return phase == WALKING || phase == ROVER_WAIT || phase == RIDING || phase == FLAG_WAIT;
+    }
+
+    @Override
+    boolean fingerDown(int id, float x, float y) {
+        ControlPad.Role role = pad.down(id, x, y, phase == WALKING, padShown());
+        if (role == ControlPad.Role.NONE) return false;
+        idle = 0;
+        if (role == ControlPad.Role.BUTTON) {
+            if (phase != WALKING) onDown(x, y); // board, hop or plant: one press is enough
+            else if (!air && climbT <= 0) pad.charge.start();
+        }
+        return true;
+    }
+
+    @Override
+    boolean fingerMove(int id, float x, float y) {
+        return pad.move(id, x, y);
+    }
+
+    @Override
+    boolean fingerUp(int id) {
+        ControlPad.Role role = pad.up(id);
+        if (role == ControlPad.Role.BUTTON) {
+            float power = pad.charge.release();
+            if (power > 0 && phase == WALKING && !air && climbT <= 0) jump(power);
+        }
+        return role != ControlPad.Role.NONE;
+    }
+
+    @Override
+    void fingersCancel() {
+        pad.reset();
+    }
+
+    /** How fast the boy walks for a stick push: 1 alone, up to BOOST_MULT to the right, backwards to the left. */
+    static float walkFactor(float axisX) {
+        return axisX >= 0 ? 1 + (BOOST_MULT - 1) * axisX : 1 + 1.75f * axisX;
+    }
+
     void jump() {
-        vy = JUMP_V;
+        jump(1f);
+    }
+
+    void jump(float power) {
+        vy = JUMP_V * power;
         air = true;
         airTime = 0;
         jumps++;
@@ -737,6 +790,7 @@ final class MoonStage extends Stage {
     }
 
     private void tickWalking(float dt) {
+        reach = Math.max(reach, x);
         if (climbT > 0) {
             climbT -= dt;
             float p = 1 - Math.max(0, climbT) / CLIMB_T;
@@ -755,7 +809,16 @@ final class MoonStage extends Stage {
                 boost -= dt;
                 if (rnd.nextFloat() < 0.4f) dust(x - 6, 1, 4);
             }
-            x += speed * dt;
+            if (pad.stick.active()) {
+                idle = 0;
+                float f = walkFactor(pad.stick.axisX());
+                speed *= f;
+                facingRight = f >= 0;
+            } else {
+                facingRight = true;
+            }
+            x = Math.max(ROCKET_X + 8, x + speed * dt);
+            pad.charge.tick(dt);
             if (air) {
                 airTime += dt;
                 h += vy * dt;
@@ -773,7 +836,7 @@ final class MoonStage extends Stage {
             hitMeteors();
             collect(h);
             if (!air && climbT <= 0) {
-                footAcc += speed * dt;
+                footAcc += Math.abs(speed) * dt;
                 if (footAcc >= 16) {
                     footAcc = 0;
                     prints.add(new float[]{x, prints.size() % 2});
@@ -783,9 +846,10 @@ final class MoonStage extends Stage {
         triggers();
         tickRace();
         tickShower(dt);
-        // the stops: the rover, the flag, the rocket
+        reach = Math.max(reach, x);
+        // the stops: the rover, the flag, the rocket (judged by the furthest point reached, so walking back never loses one)
         if (climbT <= 0 && !air) {
-            if (!roverUsed && x >= ROVER_X - 28) {
+            if (!roverUsed && reach >= ROVER_X - 28) {
                 vehicle = ROVER;
                 phase = ROVER_WAIT;
                 phaseT = 0;
@@ -794,7 +858,7 @@ final class MoonStage extends Stage {
                     talk(0, Lines.get("stage.moon.a_moon_buggy_tap_it"));
                     sound(Game.S_BEEP);
                 }
-            } else if (roverUsed && !truckUsed && x >= TRUCK_X - 28) {
+            } else if (roverUsed && !truckUsed && reach >= TRUCK_X - 28) {
                 vehicle = TRUCK;
                 phase = ROVER_WAIT;
                 phaseT = 0;
@@ -804,12 +868,12 @@ final class MoonStage extends Stage {
                     word("MOON TRUCK", "CAMIONETA LUNAR");
                     sound(Game.S_BEEP);
                 }
-            } else if (!flagDone && x >= FLAG_X - 18) {
+            } else if (!flagDone && reach >= FLAG_X - 18) {
                 phase = FLAG_WAIT;
                 phaseT = 0;
                 talk(0, Lines.get("stage.moon.lets_plant_the_flag"));
                 sound(Game.S_BEEP);
-            } else if (flagDone && x >= ROCKET2_X - 30) {
+            } else if (flagDone && reach >= ROCKET2_X - 30) {
                 phase = COUNT;
                 phaseT = 0;
                 countT = 0;

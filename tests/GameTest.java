@@ -34,7 +34,7 @@ public final class GameTest {
         everyCompanionReachesTheSchool();
         newRideMeansTheCatchphrase();
         policeChaseCanBeEscaped();
-        policeStopsTheCarAndTheFuscaComes();
+        policeStopsTheCarAndTheClassicCarComes();
         pedroAndTheBoyGetUpToMischief();
         theThreeCousinsMakeTwiceTheMess();
         holdingBackWalksBack();
@@ -387,9 +387,9 @@ public final class GameTest {
         float ti = driveCourse(g3, idle, false);
         check(idle.finished && ti < Stage.MAX_IDLE, "drive: the idle child still finishes the long road (" + (int) ti + " s, hits " + idle.hits + ")");
         Game g4 = started();
-        Drive fusca = new Drive(g4, Drive.FUSCA);
-        float tf = driveCourse(g4, fusca, true);
-        check(fusca.finished && fusca.stopSeg == city.stopSeg, "drive: the little green car drives the same long road (" + (int) tf + " s)");
+        Drive classicCar = new Drive(g4, Drive.CLASSIC_CAR);
+        float tf = driveCourse(g4, classicCar, true);
+        check(classicCar.finished && classicCar.stopSeg == city.stopSeg, "drive: the little green car drives the same long road (" + (int) tf + " s)");
     }
 
     /** Every segment (and every window of 4) leaves at least one lane free of solid obstacles, on every road, several seeds. */
@@ -397,7 +397,7 @@ public final class GameTest {
         int worst = 0;
         boolean ok = true, okWindow = true;
         String bad = "";
-        for (int kind : new int[]{Drive.TRUCK, Drive.FUSCA, Drive.JEEP, Drive.PLANE}) {
+        for (int kind : new int[]{Drive.TRUCK, Drive.CLASSIC_CAR, Drive.JEEP, Drive.PLANE}) {
             for (long seed = 1; seed <= 6; seed++) {
                 Game g = started();
                 g.tripSeed = seed * 977;
@@ -426,7 +426,7 @@ public final class GameTest {
     }
 
     static void tunnelsOfTwoKindsAndStructures() {
-        for (int kind : new int[]{Drive.TRUCK, Drive.FUSCA}) {
+        for (int kind : new int[]{Drive.TRUCK, Drive.CLASSIC_CAR}) {
             for (long seed = 1; seed <= 4; seed++) {
                 Game g = started();
                 g.tripSeed = seed * 31;
@@ -522,6 +522,7 @@ public final class GameTest {
             d.lightGreen = true;
             check(!d.moto, "moto: it starts as the car");
             // drive a bit as the car to know its normal top speed
+            d.motoCourseEnd = Integer.MAX_VALUE; // this test is about speed and hits: the ride course (ramps, pads, arcs) has its own tests
             d.z = (padSeg - 40) * Drive.SEG;
             d.lane = laneOf(pad.offset);
             d.playerX = Drive.LANES[d.lane];
@@ -621,7 +622,7 @@ public final class GameTest {
         check(!d.finished, "police: after getting away the drive goes on");
     }
 
-    static void policeStopsTheCarAndTheFuscaComes() {
+    static void policeStopsTheCarAndTheClassicCarComes() {
         Game g = started();
         g.truckUnlocked = true;
         Drive d = cityDrive(g);
@@ -636,7 +637,7 @@ public final class GameTest {
         for (int i = 0; i < 60 * 6 && g.phase == Game.Phase.DRIVE; i++) g.update(DT);
         check(g.phase == Game.Phase.RUN && g.truckLost && g.x > Game.GARAGE_X, "police: the pickup is taken away, they go on foot");
         Run r = run(g, true);
-        check(g.fuscaUsed && r.drove, "police: with " + Game.FRUITS_FOR_FUSCA + " more fruits the little green car comes and they drive again");
+        check(g.classicCarUsed && r.drove, "police: with " + Game.FRUITS_FOR_CLASSIC_CAR + " more fruits the little green car comes and they drive again");
         check(r.finished, "police: still reaches the school (" + (int) r.seconds + " s more)");
     }
 

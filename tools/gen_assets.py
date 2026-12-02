@@ -1144,7 +1144,7 @@ SKATEBOARD = [
 ]
 
 
-def fusca(view):
+def classic_car(view):
     """A round little classic car, pistachio green (no brand, no logo)."""
     green, dark, glass = (160, 206, 120, 255), (118, 164, 86, 255), (190, 230, 250, 255)
     if view == "side":
@@ -1278,8 +1278,8 @@ def family_sprites(out):
         out[f"zombie_cone_{i}"] = frame(ZOMBIE_CONE_TOP, ZOMBIE_LEGS[i])
         out[f"zombie_cool_{i}"] = frame(ZOMBIE_COOL_TOP, ZOMBIE_LEGS[i])
     out["zombie_skate"] = frame(ZOMBIE_TOP, ZOMBIE_LEGS[0] + SKATEBOARD)
-    out["fusca_side"] = fusca("side")
-    out["fusca_rear"] = fusca("rear")
+    out["classic_car_side"] = classic_car("side")
+    out["classic_car_rear"] = classic_car("rear")
     for i in range(2):
         out[f"police_front_{i}"] = police("front", i)
         out[f"police_rear_{i}"] = police("rear", i)

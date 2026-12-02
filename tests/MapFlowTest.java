@@ -209,6 +209,7 @@ public final class MapFlowTest {
         b = playNode(g, s5);
         List<Integer> gate = new ArrayList<>(crossing);
         gate.add(Stages.BOSS);
+        gate.add(Stages.FINALE); // after the boss the week ends with the finale, not at the gate
         k.check(b != null && b.stages.equals(gate), "the last phase: the crossing and the boss at the gate are the ESCOLA node " + (b == null ? "" : b.stages));
     }
 
@@ -269,6 +270,11 @@ public final class MapFlowTest {
             all = g.chapterNo == ch && child.playChapter(g, 700);
             k.check(all, "an idle child flags every node of phase " + ch + " through the map (" + (int) child.seconds + " s so far)");
             if (!all) break;
+            if (ch == Chapter.COUNT) { // the last phase ends with the finale: an idle child ends on the title, the week is new
+                k.check(g.mode == Game.Mode.TITLE, "the last phase ends with the finale and the title, for an idle child");
+                cards++;
+                break;
+            }
             k.check(g.bestChapter >= Math.min(Chapter.COUNT, ch + 1), "phase " + ch + " complete: the next phase opens");
             cards++;
             float[] b = MapBot.mid(g.buttonRect());
@@ -276,7 +282,7 @@ public final class MapFlowTest {
             g.onDown(b[0], b[1]);
         }
         k.check(all && cards == Chapter.COUNT, "the whole game is played from the map with no screen out of nowhere");
-        k.check(g.mode == Game.Mode.MAP && g.chapterNo == 1 && g.map.next() == 0, "after the last phase JOGAR NOVAMENTE starts a new game on the first map");
+        k.check(g.mode == Game.Mode.TITLE && g.chapterNo == 1 && g.flags[Chapter.COUNT] == 0, "after the last phase the new week starts clean (the title for an idle child)");
     }
 
     static void everyKindShowsOverTwoGames(BonusKit k) {
